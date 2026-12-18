@@ -5,6 +5,15 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>hui — Reactive UI Framework Demo</title>
         <script src="https://cdn.tailwindcss.com"></script>
+        <script>
+            tailwind.config = { darkMode: 'class' };
+            (function() {
+                const theme = localStorage.getItem('hui_theme') || 'system';
+                const isDark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                if (isDark) document.documentElement.classList.add('dark');
+                else document.documentElement.classList.remove('dark');
+            })();
+        </script>
         <script src="./hui.js"></script>
         <script src="./todoApp.js"></script>
         <script src="./userTable.js"></script>
@@ -20,51 +29,65 @@
         </style>
     </head>
 
-    <body class="bg-slate-100 min-h-screen text-slate-800 antialiased font-sans flex flex-col justify-between">
+    <body class="bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen antialiased font-sans flex flex-col justify-between transition-colors duration-200">
         <div>
-            <!-- Hero Header -->
-            <header class="bg-white border-b border-slate-200 shadow-sm pt-8 pb-6 px-4 sm:px-6 lg:px-8">
+            <!-- Header with Top Navbar and Hero Section -->
+            <header class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-sm px-4 sm:px-6 lg:px-8 transition-colors duration-200">
                 <div class="max-w-[96%] 2xl:max-w-[1750px] mx-auto">
-                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                        <div>
-                            <div class="flex items-center gap-2.5 mb-2">
-                                <span class="px-2.5 py-1 text-xs font-black tracking-widest uppercase bg-indigo-600 text-white rounded-md shadow-sm">
-                                    hui
-                                </span>
-                                <span class="px-2.5 py-0.5 text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full">
-                                    zero-build
-                                </span>
-                                <span class="px-2.5 py-0.5 text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full">
-                                    reactive vanilla js
-                                </span>
-                            </div>
-                            <h1 class="text-3xl font-extrabold text-slate-900 tracking-tight sm:text-4xl">
-                                Reactive HTML UI Framework
-                            </h1>
-                            <p class="mt-2 text-base text-slate-500 max-w-2xl">
-                                Minimalist, build-free fluent DOM builder with deterministic re-rendering for simple web apps.
-                            </p>
+                    <!-- Top Navigation Bar (Single clean row) -->
+                    <div class="h-16 flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 gap-4">
+                        <div class="flex items-center gap-2.5">
+                            <span class="px-2.5 py-1 text-xs font-black tracking-widest uppercase bg-indigo-600 text-white rounded-md shadow-sm">
+                                hui
+                            </span>
+                            <span class="px-2.5 py-0.5 text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/80 rounded-full">
+                                zero-build
+                            </span>
+                            <span class="px-2.5 py-0.5 text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/80 rounded-full hidden sm:inline-block">
+                                reactive vanilla js
+                            </span>
                         </div>
-                        <div class="flex items-center gap-3">
-                            <a href="https://github.com/FS-Frost/hui" target="_blank" class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition shadow-sm">
-                                <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
+
+                        <!-- Top Action Links -->
+                        <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+                            <a href="docs.html" class="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800/80 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition shadow-2xs">
+                                <svg class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+                                Documentation
+                            </a>
+                            <a href="hui.js" download="hui.js" class="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition shadow-2xs">
+                                <svg class="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                                Download
+                            </a>
+                            <a href="https://github.com/FS-Frost/hui" target="_blank" class="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition shadow-2xs">
+                                <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
                                 GitHub Repo
                             </a>
-                            <a href="hui.js" target="_blank" class="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition shadow-sm">
-                                Core Source (hui.js)
-                            </a>
+                            <button class="theme-toggle-btn inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition shadow-2xs cursor-pointer" title="Toggle Theme (Light / Dark / System)">
+                                <span class="theme-icon text-sm">💻</span>
+                                <span class="theme-label">System</span>
+                            </button>
                         </div>
                     </div>
 
+                    <!-- Hero Section -->
+                    <div class="pt-8 pb-6">
+                        <h1 class="text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight sm:text-4xl">
+                            Reactive HTML UI Framework
+                        </h1>
+                        <p class="mt-2 text-base text-slate-500 dark:text-slate-400 max-w-2xl">
+                            Minimalist, build-free fluent DOM builder with deterministic re-rendering for simple web apps.
+                        </p>
+                    </div>
+
                     <!-- Navigation Tabs -->
-                    <div class="flex items-center gap-2 mt-8 border-b border-slate-200">
+                    <div class="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800">
                         <button class="demo-tab px-4 py-2.5 text-sm font-semibold border-b-2 border-indigo-600 text-indigo-600 flex items-center gap-2 transition cursor-pointer" data-target="app-todo">
                             <span>Task Manager</span>
                         </button>
-                        <button class="demo-tab px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer" data-target="app-table">
+                        <button class="demo-tab px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 flex items-center gap-2 transition cursor-pointer" data-target="app-table">
                             <span>User Directory</span>
                         </button>
-                        <button class="demo-tab px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer" data-target="app-counter">
+                        <button class="demo-tab px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 flex items-center gap-2 transition cursor-pointer" data-target="app-counter">
                             <span>Goal Tracker</span>
                         </button>
                     </div>
@@ -76,24 +99,24 @@
                 <!-- Toolbar for View Mode -->
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
                     <div>
-                        <h2 id="current-demo-title" class="text-lg font-bold text-slate-900">Task Manager</h2>
-                        <p id="current-demo-desc" class="text-xs text-slate-500">Interactive todo list with live filters, state badges, and localStorage persistence.</p>
+                        <h2 id="current-demo-title" class="text-lg font-bold text-slate-900 dark:text-white">Task Manager</h2>
+                        <p id="current-demo-desc" class="text-xs text-slate-500 dark:text-slate-400">Interactive todo list with live filters, state badges, and localStorage persistence.</p>
                     </div>
 
                     <div class="flex items-center gap-3">
-                        <div class="bg-white p-1 rounded-lg border border-slate-200 shadow-sm flex items-center">
-                            <button id="mode-preview" class="view-mode-btn px-3 py-1.5 text-xs font-semibold rounded-md bg-indigo-50 text-indigo-700 transition cursor-pointer" data-mode="preview">
+                        <div class="bg-white dark:bg-slate-900 p-1 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm flex items-center">
+                            <button id="mode-preview" class="view-mode-btn px-3 py-1.5 text-xs font-semibold rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 transition cursor-pointer" data-mode="preview">
                                 Live Preview
                             </button>
-                            <button id="mode-split" class="view-mode-btn px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 rounded-md transition cursor-pointer" data-mode="split">
+                            <button id="mode-split" class="view-mode-btn px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 rounded-md transition cursor-pointer" data-mode="split">
                                 Split View
                             </button>
-                            <button id="mode-code" class="view-mode-btn px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 rounded-md transition cursor-pointer" data-mode="code">
+                            <button id="mode-code" class="view-mode-btn px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 rounded-md transition cursor-pointer" data-mode="code">
                                 Source Code
                             </button>
                         </div>
-                        <button id="copy-code-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition shadow-sm cursor-pointer">
-                            <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                        <button id="copy-code-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition shadow-sm cursor-pointer">
+                            <svg class="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
                             <span id="copy-btn-text">Copy Code</span>
                         </button>
                     </div>
@@ -116,7 +139,10 @@
                                     <span class="w-3 h-3 rounded-full bg-rose-500/80 inline-block"></span>
                                     <span class="w-3 h-3 rounded-full bg-amber-500/80 inline-block"></span>
                                     <span class="w-3 h-3 rounded-full bg-emerald-500/80 inline-block"></span>
-                                    <span id="code-filename" class="ml-2 font-mono text-xs text-slate-400">todoApp.js</span>
+                                    <a id="code-filename" href="todoApp.js" target="_blank" rel="noopener noreferrer" class="ml-2 font-mono text-xs text-slate-400 hover:text-indigo-400 hover:underline transition inline-flex items-center gap-1 cursor-pointer" title="Open source file in new tab">
+                                        <span id="code-filename-text">todoApp.js</span>
+                                        <svg class="w-3 h-3 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                                    </a>
                                 </div>
                                 <span class="font-mono text-xs text-slate-500">JavaScript</span>
                             </div>
@@ -130,722 +156,12 @@
         </div>
 
         <!-- Footer -->
-        <footer class="bg-white border-t border-slate-200 py-6 text-center text-xs text-slate-500">
+        <footer class="bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 py-6 text-center text-xs text-slate-500 dark:text-slate-400 transition-colors duration-200">
             <div class="max-w-[96%] 2xl:max-w-[1750px] mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
                 <p><strong>hui</strong> — Reactive HTML UI framework for simple web applications.</p>
                 <p>Zero external runtime dependencies • Tailwind CSS CDN</p>
             </div>
         </footer>
-
-        <!-- Source Code Repository for offline/local viewer -->
-        <script id="raw-todo" type="text/plain">// Load initial tasks from localStorage or provide sensible defaults
-const STORAGE_KEY = "hui_tasks_data";
-
-function loadTasks() {
-    try {
-        const stored = localStorage.getItem(STORAGE_KEY);
-        if (stored) return JSON.parse(stored);
-    } catch (e) {
-        console.warn("Could not read from localStorage", e);
-    }
-    return [
-        { id: 1, text: "Explore hui fluent builders", completed: true },
-        { id: 2, text: "Build a reactive application", completed: false },
-        { id: 3, text: "Deploy without any build step", completed: false }
-    ];
-}
-
-let tasks = loadTasks();
-let currentFilter = "all"; // 'all' | 'active' | 'completed'
-let newTodoInput = "";
-let nextTaskId = tasks.length > 0 ? Math.max(...tasks.map(t => t.id)) + 1 : 1;
-
-function saveTasks() {
-    try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
-    } catch (e) {
-        console.warn("Could not save to localStorage", e);
-    }
-}
-
-function todoApp() {
-    function addTask() {
-        const trimmed = newTodoInput.trim();
-        if (!trimmed) return;
-
-        tasks.push({
-            id: nextTaskId++,
-            text: trimmed,
-            completed: false
-        });
-        newTodoInput = "";
-        saveTasks();
-        render();
-    }
-
-    function toggleTask(id) {
-        const item = tasks.find(t => t.id === id);
-        if (item) {
-            item.completed = !item.completed;
-            saveTasks();
-            render();
-        }
-    }
-
-    function deleteTask(id) {
-        tasks = tasks.filter(t => t.id !== id);
-        saveTasks();
-        render();
-    }
-
-    function clearCompleted() {
-        tasks = tasks.filter(t => !t.completed);
-        saveTasks();
-        render();
-    }
-
-    function setFilter(filter) {
-        currentFilter = filter;
-        render();
-    }
-
-    // Filter calculations
-    const activeCount = tasks.filter(t => !t.completed).length;
-    const completedCount = tasks.filter(t => t.completed).length;
-
-    const filteredTasks = tasks.filter(task => {
-        if (currentFilter === "active") return !task.completed;
-        if (currentFilter === "completed") return task.completed;
-        return true;
-    });
-
-    return div()
-        .$class("p-6 bg-white rounded-xl shadow-sm border border-slate-200")
-        .$append(
-            // Header
-            div(
-                div(
-                    h1("Task Manager").$class("text-2xl font-bold text-slate-800 mb-1"),
-                    p("Interactive todo list demonstrating collections, filters, and localStorage persistence.").$class("text-slate-500 text-sm")
-                ).$class("flex-1 min-w-0"),
-                div(
-                    span(`${activeCount} pending`).$class("px-3 py-1 text-xs font-semibold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 whitespace-nowrap inline-flex items-center")
-                ).$class("shrink-0")
-            ).$class("flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6"),
-
-            // Add Input Bar
-            div(
-                input()
-                    .$class("flex-1 px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition")
-                    .$placeholder("What needs to be done? (Press Enter to add)")
-                    .$value(newTodoInput)
-                    .$onInput((e) => newTodoInput = e.target.value)
-                    .$onKeyDown((e) => {
-                        if (e.key === "Enter") addTask();
-                    }),
-                button("+ Add Task")
-                    .$class("px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-medium text-sm rounded-lg shadow-sm transition cursor-pointer shrink-0")
-                    .$onClick(addTask)
-            ).$class("flex items-center gap-3 mb-6"),
-
-            // Filter Tabs & Clear Actions
-            div(
-                div(
-                    button(`All (${tasks.length})`)
-                        .$class(`px-3 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer ${
-                            currentFilter === "all"
-                                ? "bg-indigo-600 text-white shadow-sm"
-                                : "text-slate-600 hover:bg-slate-100"
-                        }`)
-                        .$onClick(() => setFilter("all")),
-                    button(`Active (${activeCount})`)
-                        .$class(`px-3 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer ${
-                            currentFilter === "active"
-                                ? "bg-indigo-600 text-white shadow-sm"
-                                : "text-slate-600 hover:bg-slate-100"
-                        }`)
-                        .$onClick(() => setFilter("active")),
-                    button(`Completed (${completedCount})`)
-                        .$class(`px-3 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer ${
-                            currentFilter === "completed"
-                                ? "bg-indigo-600 text-white shadow-sm"
-                                : "text-slate-600 hover:bg-slate-100"
-                        }`)
-                        .$onClick(() => setFilter("completed"))
-                ).$class("flex items-center gap-1.5 bg-slate-100 p-1 rounded-lg"),
-
-                completedCount > 0 ? button("Clear Completed")
-                    .$class("text-xs font-medium text-slate-500 hover:text-rose-600 transition cursor-pointer")
-                    .$onClick(clearCompleted) : div()
-            ).$class("flex items-center justify-between gap-4 mb-4 pb-3 border-b border-slate-100"),
-
-            // Task List
-            filteredTasks.length === 0 
-                ? div(
-                    p("No tasks in this view.").$class("text-sm text-slate-400 text-center py-8 italic")
-                )
-                : div(
-                    ...filteredTasks.map(task =>
-                        div(
-                            div(
-                                input()
-                                    .$type("checkbox")
-                                    .$checked(task.completed)
-                                    .$class("w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500 cursor-pointer")
-                                    .$onChange(() => toggleTask(task.id)),
-                                p(task.text).$class(`text-sm transition ${
-                                    task.completed 
-                                        ? "line-through text-slate-400" 
-                                        : "text-slate-700 font-medium"
-                                }`)
-                            ).$class("flex items-center gap-3 flex-1"),
-
-                            button("Delete")
-                                .$class("px-2.5 py-1 text-xs font-medium text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition cursor-pointer")
-                                .$onClick(() => deleteTask(task.id))
-                        ).$class("flex items-center justify-between p-3 rounded-lg border border-slate-100 hover:border-slate-200 hover:bg-slate-50/50 transition mb-2")
-                    )
-                ).$class("space-y-1")
-        );
-}
-
-function initTodoApp(selector) {
-    newApp(todoApp, selector);
-}</script>
-
-        <script id="raw-table" type="text/plain">let users = [
-    { id: 1, name: "Alice Freeman", role: "Engineering", age: 28, mail: "alice@example.com", status: "Active" },
-    { id: 2, name: "Bob Smith", role: "Product Design", age: 34, mail: "bob@example.com", status: "Active" },
-    { id: 3, name: "Charlie Davis", role: "Marketing", age: 26, mail: "charlie@example.com", status: "Pending" },
-    { id: 4, name: "Diana Prince", role: "Operations", age: 31, mail: "diana@example.com", status: "Active" }
-];
-
-let searchQuery = "";
-let nextId = 5;
-
-let addFormData = {
-    name: "",
-    role: "",
-    age: "",
-    mail: ""
-};
-
-let editFormData = {
-    id: null,
-    name: "",
-    role: "",
-    age: "",
-    mail: "",
-    status: "Active"
-};
-
-let deleteTarget = null;
-
-function userTableApp() {
-    // Add Member Modal handlers
-    function openAddModal() {
-        const modal = document.getElementById("add-member-modal");
-        if (modal) modal.showModal();
-    }
-
-    function closeAddModal() {
-        const modal = document.getElementById("add-member-modal");
-        if (modal) modal.close();
-        addFormData = { name: "", role: "", age: "", mail: "" };
-    }
-
-    function addMember() {
-        if (addFormData.name && addFormData.age && addFormData.mail) {
-            users.push({
-                id: nextId++,
-                name: addFormData.name,
-                role: addFormData.role || "General",
-                age: parseInt(addFormData.age, 10),
-                mail: addFormData.mail,
-                status: "Active"
-            });
-            closeAddModal();
-            render();
-        } else {
-            alert("Please fill all required fields (Name, Age, Email)");
-        }
-    }
-
-    // Edit Member Modal handlers
-    function openEditModal(user) {
-        editFormData = { ...user };
-        render();
-        const modal = document.getElementById("edit-member-modal");
-        if (modal) modal.showModal();
-    }
-
-    function closeEditModal() {
-        const modal = document.getElementById("edit-member-modal");
-        if (modal) modal.close();
-    }
-
-    function saveEdit() {
-        if (editFormData.name && editFormData.age && editFormData.mail) {
-            const idx = users.findIndex(u => u.id === editFormData.id);
-            if (idx !== -1) {
-                users[idx] = {
-                    ...users[idx],
-                    name: editFormData.name,
-                    role: editFormData.role || "General",
-                    age: parseInt(editFormData.age, 10),
-                    mail: editFormData.mail,
-                    status: editFormData.status
-                };
-            }
-            closeEditModal();
-            render();
-        } else {
-            alert("Please fill all required fields");
-        }
-    }
-
-    // Delete Confirmation Modal handlers
-    function openDeleteConfirm(user) {
-        deleteTarget = user;
-        render();
-        const modal = document.getElementById("delete-confirm-modal");
-        if (modal) modal.showModal();
-    }
-
-    function closeDeleteModal() {
-        const modal = document.getElementById("delete-confirm-modal");
-        if (modal) modal.close();
-        deleteTarget = null;
-    }
-
-    function confirmDelete() {
-        if (deleteTarget) {
-            users = users.filter(u => u.id !== deleteTarget.id);
-            closeDeleteModal();
-            render();
-        }
-    }
-
-    // Filter users based on search
-    const filteredUsers = users.filter(user => {
-        const query = searchQuery.toLowerCase().trim();
-        if (!query) return true;
-        return user.name.toLowerCase().includes(query) ||
-               user.mail.toLowerCase().includes(query) ||
-               user.role.toLowerCase().includes(query);
-    });
-
-    return div()
-        .$class("p-6 bg-white rounded-xl shadow-sm border border-slate-200")
-        .$append(
-            // Top Bar
-            div(
-                div(
-                    h1("User Directory").$class("text-2xl font-bold text-slate-800 mb-1"),
-                    p("Interactive management table with search, role badges, edit modals, and delete confirmations.").$class("text-slate-500 text-sm")
-                ),
-                div(
-                    button("+ Add Member")
-                        .$class("px-4 py-2 font-medium text-sm rounded-lg transition shadow-sm cursor-pointer bg-indigo-600 text-white hover:bg-indigo-700 active:scale-95")
-                        .$onClick(openAddModal)
-                )
-            ).$class("flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6"),
-
-            // Search Filter Bar
-            div(
-                div(
-                    input()
-                        .$class("w-full sm:w-80 px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition")
-                        .$placeholder("Search by name, role or email...")
-                        .$value(searchQuery)
-                        .$onInput((e) => {
-                            searchQuery = e.target.value;
-                            render();
-                        })
-                ),
-                div(
-                    span(`Showing ${filteredUsers.length} of ${users.length} members`).$class("text-xs font-medium text-slate-500")
-                )
-            ).$class("flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5"),
-
-            // 1. Native HTML5 Modal: Add Member
-            dialog(
-                div(
-                    div(
-                        div(
-                            h1("New Team Member").$class("text-lg font-bold text-slate-900"),
-                            p("Fill in the member's profile to add them to the team directory.").$class("text-xs text-slate-500")
-                        ),
-                        button("✕")
-                            .$class("text-slate-400 hover:text-slate-700 text-base font-bold p-1 rounded-lg hover:bg-slate-100 transition cursor-pointer")
-                            .$onClick(closeAddModal)
-                    ).$class("flex items-center justify-between pb-4 border-b border-slate-100 mb-5"),
-
-                    div(
-                        div().$class("space-y-1.5").$append(
-                            label("Full Name").$class("block text-xs font-semibold text-slate-600 uppercase tracking-wide"),
-                            input()
-                                .$class("w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition")
-                                .$placeholder("e.g. Elena Rostova")
-                                .$value(addFormData.name)
-                                .$onInput((e) => addFormData.name = e.target.value)
-                        ),
-                        div().$class("space-y-1.5").$append(
-                            label("Role / Team").$class("block text-xs font-semibold text-slate-600 uppercase tracking-wide"),
-                            input()
-                                .$class("w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition")
-                                .$placeholder("e.g. Engineering")
-                                .$value(addFormData.role)
-                                .$onInput((e) => addFormData.role = e.target.value)
-                        ),
-                        div(
-                            div().$class("space-y-1.5").$append(
-                                label("Age").$class("block text-xs font-semibold text-slate-600 uppercase tracking-wide"),
-                                input()
-                                    .$class("w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition")
-                                    .$type("number")
-                                    .$placeholder("28")
-                                    .$value(addFormData.age)
-                                    .$onInput((e) => addFormData.age = e.target.value)
-                            ),
-                            div().$class("space-y-1.5").$append(
-                                label("Email Address").$class("block text-xs font-semibold text-slate-600 uppercase tracking-wide"),
-                                input()
-                                    .$class("w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition")
-                                    .$type("email")
-                                    .$placeholder("elena@example.com")
-                                    .$value(addFormData.mail)
-                                    .$onInput((e) => addFormData.mail = e.target.value)
-                            )
-                        ).$class("grid grid-cols-1 sm:grid-cols-2 gap-4")
-                    ).$class("space-y-4 mb-6"),
-
-                    div(
-                        button("Cancel")
-                            .$class("px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg transition cursor-pointer")
-                            .$onClick(closeAddModal),
-                        button("Save Member")
-                            .$class("px-5 py-2 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-medium text-sm rounded-lg shadow-sm transition cursor-pointer")
-                            .$onClick(addMember)
-                    ).$class("flex items-center justify-end gap-3 pt-4 border-t border-slate-100")
-                ).$class("p-6")
-            )
-            .$id("add-member-modal")
-            .$class("rounded-2xl shadow-2xl border border-slate-200 backdrop:bg-slate-900/40 backdrop:backdrop-blur-sm max-w-lg w-full bg-white p-0"),
-
-            // 2. Native HTML5 Modal: Edit Member
-            dialog(
-                div(
-                    div(
-                        div(
-                            h1("Edit Team Member").$class("text-lg font-bold text-slate-900"),
-                            p("Update the member's profile details and directory status.").$class("text-xs text-slate-500")
-                        ),
-                        button("✕")
-                            .$class("text-slate-400 hover:text-slate-700 text-base font-bold p-1 rounded-lg hover:bg-slate-100 transition cursor-pointer")
-                            .$onClick(closeEditModal)
-                    ).$class("flex items-center justify-between pb-4 border-b border-slate-100 mb-5"),
-
-                    div(
-                        div().$class("space-y-1.5").$append(
-                            label("Full Name").$class("block text-xs font-semibold text-slate-600 uppercase tracking-wide"),
-                            input()
-                                .$class("w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition")
-                                .$value(editFormData.name)
-                                .$onInput((e) => editFormData.name = e.target.value)
-                        ),
-                        div().$class("space-y-1.5").$append(
-                            label("Role / Team").$class("block text-xs font-semibold text-slate-600 uppercase tracking-wide"),
-                            input()
-                                .$class("w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition")
-                                .$value(editFormData.role)
-                                .$onInput((e) => editFormData.role = e.target.value)
-                        ),
-                        div(
-                            div().$class("space-y-1.5").$append(
-                                label("Age").$class("block text-xs font-semibold text-slate-600 uppercase tracking-wide"),
-                                input()
-                                    .$class("w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition")
-                                    .$type("number")
-                                    .$value(editFormData.age.toString())
-                                    .$onInput((e) => editFormData.age = e.target.value)
-                            ),
-                            div().$class("space-y-1.5").$append(
-                                label("Email Address").$class("block text-xs font-semibold text-slate-600 uppercase tracking-wide"),
-                                input()
-                                    .$class("w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition")
-                                    .$type("email")
-                                    .$value(editFormData.mail)
-                                    .$onInput((e) => editFormData.mail = e.target.value)
-                            )
-                        ).$class("grid grid-cols-1 sm:grid-cols-2 gap-4"),
-                        div().$class("space-y-1.5").$append(
-                            label("Member Status").$class("block text-xs font-semibold text-slate-600 uppercase tracking-wide"),
-                            div(
-                                button("Active")
-                                    .$class(`flex-1 py-1.5 text-xs font-semibold rounded-lg transition cursor-pointer border ${
-                                        editFormData.status === "Active"
-                                            ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
-                                            : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
-                                    }`)
-                                    .$onClick(() => {
-                                        editFormData.status = "Active";
-                                        render();
-                                        const modal = document.getElementById("edit-member-modal");
-                                        if (modal) modal.showModal();
-                                    }),
-                                button("Pending")
-                                    .$class(`flex-1 py-1.5 text-xs font-semibold rounded-lg transition cursor-pointer border ${
-                                        editFormData.status === "Pending"
-                                            ? "bg-amber-600 text-white border-amber-600 shadow-sm"
-                                            : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
-                                    }`)
-                                    .$onClick(() => {
-                                        editFormData.status = "Pending";
-                                        render();
-                                        const modal = document.getElementById("edit-member-modal");
-                                        if (modal) modal.showModal();
-                                    })
-                            ).$class("flex gap-2")
-                        )
-                    ).$class("space-y-4 mb-6"),
-
-                    div(
-                        button("Cancel")
-                            .$class("px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg transition cursor-pointer")
-                            .$onClick(closeEditModal),
-                        button("Save Changes")
-                            .$class("px-5 py-2 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-medium text-sm rounded-lg shadow-sm transition cursor-pointer")
-                            .$onClick(saveEdit)
-                    ).$class("flex items-center justify-end gap-3 pt-4 border-t border-slate-100")
-                ).$class("p-6")
-            )
-            .$id("edit-member-modal")
-            .$class("rounded-2xl shadow-2xl border border-slate-200 backdrop:bg-slate-900/40 backdrop:backdrop-blur-sm max-w-lg w-full bg-white p-0"),
-
-            // 3. Native HTML5 Modal: Delete Confirmation
-            dialog(
-                div(
-                    div(
-                        div(
-                            span("⚠️").$class("text-2xl"),
-                            div(
-                                h1("Delete Member").$class("text-lg font-bold text-slate-900"),
-                                p(`Are you sure you want to remove ${deleteTarget ? deleteTarget.name : "this member"} from the directory?`).$class("text-xs text-slate-500")
-                            )
-                        ).$class("flex items-start gap-3.5"),
-                        button("✕")
-                            .$class("text-slate-400 hover:text-slate-700 text-base font-bold p-1 rounded-lg hover:bg-slate-100 transition cursor-pointer")
-                            .$onClick(closeDeleteModal)
-                    ).$class("flex items-start justify-between pb-4 border-b border-slate-100 mb-4"),
-
-                    p("This action is permanent and cannot be undone.").$class("text-xs text-rose-600 font-medium mb-6 bg-rose-50 p-2.5 rounded-lg border border-rose-100"),
-
-                    div(
-                        button("Cancel")
-                            .$class("px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg transition cursor-pointer")
-                            .$onClick(closeDeleteModal),
-                        button("Yes, Delete Member")
-                            .$class("px-4 py-2 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-medium text-sm rounded-lg shadow-sm transition cursor-pointer")
-                            .$onClick(confirmDelete)
-                    ).$class("flex items-center justify-end gap-3 pt-3 border-t border-slate-100")
-                ).$class("p-6")
-            )
-            .$id("delete-confirm-modal")
-            .$class("rounded-2xl shadow-2xl border border-slate-200 backdrop:bg-slate-900/40 backdrop:backdrop-blur-sm max-w-md w-full bg-white p-0"),
-
-            // Data Table
-            div(
-                table()
-                    .$class("w-full text-left border-collapse text-sm text-slate-600")
-                    .$append(
-                        thead(
-                            tr(
-                                th("ID").$class("px-4 py-3 bg-slate-50 font-semibold text-slate-700 text-center w-16 border-b border-slate-200"),
-                                th("Member").$class("px-4 py-3 bg-slate-50 font-semibold text-slate-700 border-b border-slate-200"),
-                                th("Role").$class("px-4 py-3 bg-slate-50 font-semibold text-slate-700 border-b border-slate-200"),
-                                th("Status").$class("px-4 py-3 bg-slate-50 font-semibold text-slate-700 text-center border-b border-slate-200 w-28"),
-                                th("Age").$class("px-4 py-3 bg-slate-50 font-semibold text-slate-700 border-b border-slate-200 w-20"),
-                                th("Email").$class("px-4 py-3 bg-slate-50 font-semibold text-slate-700 border-b border-slate-200"),
-                                th("Actions").$class("px-4 py-3 bg-slate-50 font-semibold text-slate-700 text-center w-36 border-b border-slate-200")
-                            )
-                        ),
-                        tbody(
-                            ...(filteredUsers.length === 0
-                                ? [
-                                    tr(
-                                        td("No members match the search query.").$class("px-4 py-8 text-center text-slate-400 italic")
-                                    )
-                                ]
-                                : filteredUsers.map(user => 
-                                    tr(
-                                        td(user.id.toString()).$class("px-4 py-3 border-b border-slate-100 text-center font-mono text-xs text-slate-400"),
-                                        td(user.name).$class("px-4 py-3 border-b border-slate-100 font-semibold text-slate-900"),
-                                        td(user.role).$class("px-4 py-3 border-b border-slate-100 text-slate-600"),
-                                        td(
-                                            span(user.status).$class(`px-2.5 py-0.5 text-xs font-semibold rounded-full ${
-                                                user.status === "Active"
-                                                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                                    : "bg-amber-50 text-amber-700 border border-amber-200"
-                                            }`)
-                                        ).$class("px-4 py-3 border-b border-slate-100 text-center"),
-                                        td(user.age.toString()).$class("px-4 py-3 border-b border-slate-100 text-slate-600"),
-                                        td(user.mail).$class("px-4 py-3 border-b border-slate-100 text-slate-500 font-mono text-xs"),
-                                        td(
-                                            button("Edit")
-                                                .$class("px-2.5 py-1 text-xs font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-md transition cursor-pointer mr-1.5")
-                                                .$onClick(() => openEditModal(user)),
-                                            button("Delete")
-                                                .$class("px-2.5 py-1 text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-md transition cursor-pointer")
-                                                .$onClick(() => openDeleteConfirm(user))
-                                        ).$class("px-4 py-3 border-b border-slate-100 text-center whitespace-nowrap")
-                                    ).$class("hover:bg-slate-50/70 transition")
-                                )
-                            )
-                        )
-                    )
-            ).$class("overflow-x-auto rounded-lg border border-slate-200")
-        );
-}
-
-function initUserTable(selector) {
-    newApp(userTableApp, selector);
-}</script>
-
-        <script id="raw-counter" type="text/plain">let count = 0;
-const GOAL = 100;
-
-function counter() {
-    function add(amount) {
-        count += amount;
-        render();
-    }
-
-    function sub(amount) {
-        count -= amount;
-        render();
-    }
-
-    function reset() {
-        count = 0;
-        render();
-    }
-
-    const percentage = Math.min(100, Math.max(0, Math.round((count / GOAL) * 100)));
-    const remaining = Math.max(0, GOAL - count);
-    const isCompleted = count >= GOAL;
-    const isEven = count % 2 === 0;
-
-    return div()
-        .$class("p-6 bg-white rounded-xl shadow-sm border border-slate-200")
-        .$append(
-            // Top Header
-            div(
-                div(
-                    h1("Goal Tracker & Counter").$class("text-2xl font-bold text-slate-800 mb-1"),
-                    p("Interactive counter demonstrating reactive state calculations and dynamic progress tracking.").$class("text-slate-500 text-sm")
-                ).$class("flex-1 min-w-0"),
-                div(
-                    span(isCompleted ? "Goal Reached!" : `${percentage}% Completed`)
-                        .$class(`px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap inline-flex items-center ${
-                            isCompleted
-                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                : "bg-indigo-50 text-indigo-700 border border-indigo-200"
-                        }`)
-                ).$class("shrink-0")
-            ).$class("flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6"),
-
-            // Progress Bar Section
-            div(
-                div(
-                    span("Progress toward goal (100)").$class("text-xs font-semibold text-slate-500 uppercase tracking-wide"),
-                    span(`${count} / ${GOAL}`).$class("text-xs font-bold text-slate-700 font-mono")
-                ).$class("flex items-center justify-between mb-2"),
-
-                div(
-                    div()
-                        .$class(`h-full rounded-full transition-all duration-300 ${
-                            isCompleted ? "bg-emerald-500" : "bg-indigo-600"
-                        }`)
-                        .$style("width", `${percentage}%`)
-                ).$class("w-full bg-slate-100 rounded-full h-3.5 p-0.5 border border-slate-200 overflow-hidden mb-6")
-            ),
-
-            // Controls Toolbar
-            div(
-                // Increment Group
-                div(
-                    span("Increment:").$class("text-xs font-semibold text-slate-400 uppercase tracking-wider mr-1"),
-                    button("+1")
-                        .$class("px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-medium text-xs rounded-md shadow-sm transition cursor-pointer")
-                        .$onClick(() => add(1)),
-                    button("+5")
-                        .$class("px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-medium text-xs rounded-md shadow-sm transition cursor-pointer")
-                        .$onClick(() => add(5)),
-                    button("+10")
-                        .$class("px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-medium text-xs rounded-md shadow-sm transition cursor-pointer")
-                        .$onClick(() => add(10))
-                ).$class("flex items-center gap-1.5"),
-
-                // Decrement Group
-                div(
-                    span("Decrement:").$class("text-xs font-semibold text-slate-400 uppercase tracking-wider mr-1"),
-                    button("-1")
-                        .$class("px-3 py-1.5 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-medium text-xs rounded-md shadow-sm transition cursor-pointer")
-                        .$onClick(() => sub(1)),
-                    button("-5")
-                        .$class("px-3 py-1.5 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-medium text-xs rounded-md shadow-sm transition cursor-pointer")
-                        .$onClick(() => sub(5)),
-                    button("-10")
-                        .$class("px-3 py-1.5 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-medium text-xs rounded-md shadow-sm transition cursor-pointer")
-                        .$onClick(() => sub(10))
-                ).$class("flex items-center gap-1.5"),
-
-                // Reset Action
-                div(
-                    button("Reset to 0")
-                        .$class("px-3.5 py-1.5 bg-slate-600 hover:bg-slate-700 active:scale-95 text-white font-medium text-xs rounded-md shadow-sm transition cursor-pointer")
-                        .$onClick(reset)
-                )
-            ).$class("flex flex-wrap items-center justify-between gap-4 p-3.5 bg-slate-50 rounded-xl border border-slate-200 mb-6"),
-
-            // Derived Metrics Cards Grid
-            div(
-                // Metric 1: Current Count
-                div(
-                    p("Current Value").$class("text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1"),
-                    p(count.toString()).$class("text-2xl font-black text-slate-900 tracking-tight")
-                ).$class("p-3.5 bg-slate-50 rounded-lg border border-slate-200/80"),
-
-                // Metric 2: Remaining
-                div(
-                    p("Remaining to Goal").$class("text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1"),
-                    p(remaining.toString()).$class("text-2xl font-black text-slate-900 tracking-tight")
-                ).$class("p-3.5 bg-slate-50 rounded-lg border border-slate-200/80"),
-
-                // Metric 3: Progress %
-                div(
-                    p("Target Reached").$class("text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1"),
-                    p(`${percentage}%`).$class("text-2xl font-black text-indigo-600 tracking-tight")
-                ).$class("p-3.5 bg-slate-50 rounded-lg border border-slate-200/80"),
-
-                // Metric 4: Parity / Status
-                div(
-                    p("Number Parity").$class("text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1"),
-                    span(isEven ? "Even number" : "Odd number")
-                        .$class(`px-2 py-0.5 text-xs font-semibold rounded-md inline-block ${
-                            isEven
-                                ? "bg-indigo-100/70 text-indigo-800"
-                                : "bg-amber-100/70 text-amber-800"
-                        }`)
-                ).$class("p-3.5 bg-slate-50 rounded-lg border border-slate-200/80")
-            ).$class("grid grid-cols-2 sm:grid-cols-4 gap-3")
-        );
-}
-
-function huiCounter(selector) {
-    newApp(counter, selector);
-}</script>
 
         <!-- Logic Controller -->
         <script>
@@ -860,20 +176,17 @@ function huiCounter(selector) {
                     "app-todo": {
                         title: "Task Manager",
                         desc: "Interactive todo list demonstrating collections, filter criteria, and localStorage persistence.",
-                        filename: "todoApp.js",
-                        rawId: "raw-todo"
+                        filename: "todoApp.js"
                     },
                     "app-table": {
                         title: "User Directory",
                         desc: "Dynamic management table with real-time search, status badges, and dynamic rows.",
-                        filename: "userTable.js",
-                        rawId: "raw-table"
+                        filename: "userTable.js"
                     },
                     "app-counter": {
                         title: "Goal Tracker & Counter",
                         desc: "Interactive progress tracker demonstrating reactive calculations, dynamic progress bar, and step controls.",
-                        filename: "counter.js",
-                        rawId: "raw-counter"
+                        filename: "counter.js"
                     }
                 };
 
@@ -894,39 +207,82 @@ function huiCounter(selector) {
                 const modeBtns = document.querySelectorAll('.view-mode-btn');
 
                 // Simple syntax highlighter for clean reading
-                function highlightJS(code) {
-                    let escaped = code
-                        .replace(/&/g, "&amp;")
-                        .replace(/</g, "&lt;")
-                        .replace(/>/g, "&gt;");
+                // Robust single-pass syntax highlighter without tag collisions
+                function highlightJS(raw) {
+                    const tokens = [
+                        { type: 'comm', regex: /\/\/[^\n]*/ },
+                        { type: 'str',  regex: /(?:'[^'\\]*(?:\\.[^'\\]*)*'|"[^"\\]*(?:\\.[^"\\]*)*"|`[\s\S]*?`)/ },
+                        { type: 'kw',   regex: /\b(function|return|let|const|var|if|else|for|typeof|new|async|await)\b/ },
+                        { type: 'num',  regex: /\b\d+\b/ },
+                        { type: 'hui',  regex: /\b(div|h1|p|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|newApp|render)\b|\$(?:class|append|style|id|onClick|onInput|onChange|onKeyDown|value|checked|placeholder|type|href|target)\b/ }
+                    ];
 
-                    const huiBuilders = ["div", "h1", "p", "a", "button", "input", "table", "thead", "tbody", "tr", "th", "td", "label", "span", "dialog", "newApp", "render", "\\$class", "\\$append", "\\$style", "\\$id", "\\$onClick", "\\$onInput", "\\$onChange", "\\$onKeyDown", "\\$value", "\\$checked", "\\$placeholder", "\\$type", "\\$href", "\\$target"];
-                    const huiRegex = new RegExp(`\\b(${huiBuilders.join("|")})\\b`, "g");
+                    const masterRegex = new RegExp(tokens.map(t => '(' + t.regex.source + ')').join('|'), 'g');
+                    function escapeHtml(s) {
+                        return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    }
 
-                    return escaped
-                        .replace(/(\/\/[^\n]*)/g, '<span class="tok-comm">$1</span>')
-                        .replace(/(".*?"|'.*?'|`[\s\S]*?`)/g, '<span class="tok-str">$1</span>')
-                        .replace(/\b(function|return|let|const|var|if|else|for|typeof|new)\b/g, '<span class="tok-kw">$1</span>')
-                        .replace(/\b([0-9]+)\b/g, '<span class="tok-num">$1</span>')
-                        .replace(huiRegex, '<span class="tok-hui">$1</span>');
+                    let lastIndex = 0;
+                    let result = '';
+                    let match;
+
+                    while ((match = masterRegex.exec(raw)) !== null) {
+                        result += escapeHtml(raw.slice(lastIndex, match.index));
+                        lastIndex = match.index + match[0].length;
+                        masterRegex.lastIndex = lastIndex;
+
+                        const matchedText = match[0];
+                        const groupIdx = tokens.findIndex((t, i) => match[i + 1] !== undefined);
+                        const type = groupIdx !== -1 ? tokens[groupIdx].type : null;
+
+                        if (type) {
+                            result += '<span class="tok-' + type + '">' + escapeHtml(matchedText) + '</span>';
+                        } else {
+                            result += escapeHtml(matchedText);
+                        }
+                    }
+
+                    result += escapeHtml(raw.slice(lastIndex));
+                    return result;
                 }
 
-                function updateCodeView(targetId) {
+                // Dynamic source code loader from real files on disk
+                const sourceCodeCache = new Map();
+
+                async function getSourceCode(filename) {
+                    if (sourceCodeCache.has(filename)) {
+                        return sourceCodeCache.get(filename);
+                    }
+                    try {
+                        const response = await fetch(filename);
+                        if (!response.ok) throw new Error("HTTP " + response.status);
+                        const code = await response.text();
+                        sourceCodeCache.set(filename, code);
+                        return code;
+                    } catch (err) {
+                        console.warn("Could not fetch " + filename + ":", err);
+                        return "// Could not load " + filename + " directly: " + err.message;
+                    }
+                }
+
+                async function updateCodeView(targetId) {
                     const meta = demoMeta[targetId];
                     if (!meta) return;
-                    filenameEl.textContent = meta.filename;
-                    const rawEl = document.getElementById(meta.rawId);
-                    const rawCode = rawEl ? rawEl.textContent.trim() : "";
-                    codeDisplayEl.innerHTML = highlightJS(rawCode);
+                    filenameEl.href = meta.filename;
+                    const filenameTextEl = document.getElementById("code-filename-text");
+                    if (filenameTextEl) filenameTextEl.textContent = meta.filename;
+                    else filenameEl.textContent = meta.filename;
+                    const code = await getSourceCode(meta.filename);
+                    codeDisplayEl.innerHTML = highlightJS(code);
                 }
 
                 function setViewMode(mode) {
                     currentMode = mode;
                     modeBtns.forEach(btn => {
                         if (btn.getAttribute('data-mode') === mode) {
-                            btn.className = "view-mode-btn px-3 py-1.5 text-xs font-semibold rounded-md bg-indigo-50 text-indigo-700 transition cursor-pointer";
+                            btn.className = "view-mode-btn px-3 py-1.5 text-xs font-semibold rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 transition cursor-pointer";
                         } else {
-                            btn.className = "view-mode-btn px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 rounded-md transition cursor-pointer";
+                            btn.className = "view-mode-btn px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 rounded-md transition cursor-pointer";
                         }
                     });
 
@@ -956,9 +312,9 @@ function huiCounter(selector) {
                     tabs.forEach(t => {
                         const isMatch = t.getAttribute('data-target') === targetId;
                         if (isMatch) {
-                            t.className = "demo-tab px-4 py-2.5 text-sm font-semibold border-b-2 border-indigo-600 text-indigo-600 flex items-center gap-2 transition cursor-pointer";
+                            t.className = "demo-tab px-4 py-2.5 text-sm font-semibold border-b-2 border-indigo-600 text-indigo-600 dark:text-indigo-400 flex items-center gap-2 transition cursor-pointer";
                         } else {
-                            t.className = "demo-tab px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition cursor-pointer";
+                            t.className = "demo-tab px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 flex items-center gap-2 transition cursor-pointer";
                         }
                     });
 
@@ -992,11 +348,10 @@ function huiCounter(selector) {
                 });
 
                 // Copy Code functionality
-                copyBtn.addEventListener('click', () => {
+                copyBtn.addEventListener('click', async () => {
                     const meta = demoMeta[currentTargetId];
-                    const rawEl = document.getElementById(meta.rawId);
-                    const rawCode = rawEl ? rawEl.textContent.trim() : "";
-                    navigator.clipboard.writeText(rawCode).then(() => {
+                    const code = await getSourceCode(meta.filename);
+                    navigator.clipboard.writeText(code).then(() => {
                         copyBtnText.textContent = "Copied!";
                         setTimeout(() => {
                             copyBtnText.textContent = "Copy Code";
@@ -1008,6 +363,62 @@ function huiCounter(selector) {
                         }, 2000);
                     });
                 });
+
+                // Theme Manager (Light / Dark / System global toggle)
+                const ThemeManager = {
+                    key: 'hui_theme',
+                    get() {
+                        return localStorage.getItem(this.key) || 'system';
+                    },
+                    set(theme) {
+                        localStorage.setItem(this.key, theme);
+                        this.apply();
+                    },
+                    cycle() {
+                        const current = this.get();
+                        const next = current === 'light' ? 'dark' : (current === 'dark' ? 'system' : 'light');
+                        this.set(next);
+                        return next;
+                    },
+                    apply() {
+                        const theme = this.get();
+                        const isDark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                        if (isDark) document.documentElement.classList.add('dark');
+                        else document.documentElement.classList.remove('dark');
+
+                        document.querySelectorAll('.theme-toggle-btn').forEach(btn => {
+                            const iconEl = btn.querySelector('.theme-icon');
+                            const labelEl = btn.querySelector('.theme-label');
+                            if (theme === 'light') {
+                                if (iconEl) iconEl.textContent = '☀️';
+                                if (labelEl) labelEl.textContent = 'Light';
+                                btn.title = 'Theme: Light (Click for Dark)';
+                            } else if (theme === 'dark') {
+                                if (iconEl) iconEl.textContent = '🌙';
+                                if (labelEl) labelEl.textContent = 'Dark';
+                                btn.title = 'Theme: Dark (Click for System)';
+                            } else {
+                                if (iconEl) iconEl.textContent = '💻';
+                                if (labelEl) labelEl.textContent = 'System';
+                                btn.title = 'Theme: System (Click for Light)';
+                            }
+                        });
+                    },
+                    init() {
+                        this.apply();
+                        if (this._initialized) return;
+                        this._initialized = true;
+                        document.querySelectorAll('.theme-toggle-btn').forEach(btn => {
+                            btn.addEventListener('click', () => this.cycle());
+                        });
+                        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+                            if (this.get() === 'system') this.apply();
+                        });
+                    }
+                };
+
+                ThemeManager.init();
+                window.ThemeManager = ThemeManager;
 
                 // Read initial tab from query string
                 const params = new URLSearchParams(window.location.search);
