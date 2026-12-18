@@ -1,54 +1,131 @@
 let count = 0;
+const GOAL = 100;
 
 function counter() {
-    function increaseCounter() {
-        count++;
-        console.log("up it goes!", { count });
+    function add(amount) {
+        count += amount;
         render();
     }
 
-    function decreaseCounter() {
-        count--;
-        console.log("and down it went!", { count });
+    function sub(amount) {
+        count -= amount;
         render();
     }
 
-    function resetCounter() {
+    function reset() {
         count = 0;
         render();
     }
 
-    function generateList(count) {
-        let list = [];
-
-        for (let i = 1; i <= count; i++) {
-            list.push(p(`${i > 1 ? "," : ""}${i}`));
-        }
-
-        for (let i = -1; i >= count; i--) {
-            list.unshift(p(`${i}${i < -1 ? "," : ""}`));
-        }
-
-        return list;
-    }
+    const percentage = Math.min(100, Math.max(0, Math.round((count / GOAL) * 100)));
+    const remaining = Math.max(0, GOAL - count);
+    const isCompleted = count >= GOAL;
+    const isEven = count % 2 === 0;
 
     return div()
-        .$class("m-5")
+        .$class("p-6 bg-white rounded-xl shadow-sm border border-slate-200")
         .$append(
+            // Top Header
             div(
-                h1("hui demo").$class("title is-1 mb-1"),
-                p("Reactive HTML UI framework for simple web applications"),
-                a("(hui source code)").$href("hui.js").$target("_blank")
-            ).$class("mb-5"),
+                div(
+                    h1("Goal Tracker & Counter").$class("text-2xl font-bold text-slate-800 mb-1"),
+                    p("Interactive counter demonstrating reactive state calculations and dynamic progress tracking.").$class("text-slate-500 text-sm")
+                ).$class("flex-1 min-w-0"),
+                div(
+                    span(isCompleted ? "Goal Reached!" : `${percentage}% Completed`)
+                        .$class(`px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap inline-flex items-center ${
+                            isCompleted
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                : "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                        }`)
+                ).$class("shrink-0")
+            ).$class("flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6"),
+
+            // Progress Bar Section
             div(
-                h1("hui component").$class("title is-3 mb-1"),
-                a("(Source code)").$href("counter.js").$target("_blank"),
-                p(`Count: ${count}`),
-                button("+").$class("button is-success mr-1").$onClick(increaseCounter),
-                button("-").$class("button is-danger mr-1").$onClick(decreaseCounter),
-                button("Reset").$class("button is-info mr-1").$onClick(resetCounter)
+                div(
+                    span("Progress toward goal (100)").$class("text-xs font-semibold text-slate-500 uppercase tracking-wide"),
+                    span(`${count} / ${GOAL}`).$class("text-xs font-bold text-slate-700 font-mono")
+                ).$class("flex items-center justify-between mb-2"),
+
+                div(
+                    div()
+                        .$class(`h-full rounded-full transition-all duration-300 ${
+                            isCompleted ? "bg-emerald-500" : "bg-indigo-600"
+                        }`)
+                        .$style("width", `${percentage}%`)
+                ).$class("w-full bg-slate-100 rounded-full h-3.5 p-0.5 border border-slate-200 overflow-hidden mb-6")
             ),
-            div(...generateList(count)).$class("list")
+
+            // Controls Toolbar
+            div(
+                // Increment Group
+                div(
+                    span("Increment:").$class("text-xs font-semibold text-slate-400 uppercase tracking-wider mr-1"),
+                    button("+1")
+                        .$class("px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-medium text-xs rounded-md shadow-sm transition cursor-pointer")
+                        .$onClick(() => add(1)),
+                    button("+5")
+                        .$class("px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-medium text-xs rounded-md shadow-sm transition cursor-pointer")
+                        .$onClick(() => add(5)),
+                    button("+10")
+                        .$class("px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-medium text-xs rounded-md shadow-sm transition cursor-pointer")
+                        .$onClick(() => add(10))
+                ).$class("flex items-center gap-1.5"),
+
+                // Decrement Group
+                div(
+                    span("Decrement:").$class("text-xs font-semibold text-slate-400 uppercase tracking-wider mr-1"),
+                    button("-1")
+                        .$class("px-3 py-1.5 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-medium text-xs rounded-md shadow-sm transition cursor-pointer")
+                        .$onClick(() => sub(1)),
+                    button("-5")
+                        .$class("px-3 py-1.5 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-medium text-xs rounded-md shadow-sm transition cursor-pointer")
+                        .$onClick(() => sub(5)),
+                    button("-10")
+                        .$class("px-3 py-1.5 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-medium text-xs rounded-md shadow-sm transition cursor-pointer")
+                        .$onClick(() => sub(10))
+                ).$class("flex items-center gap-1.5"),
+
+                // Reset Action
+                div(
+                    button("Reset to 0")
+                        .$class("px-3.5 py-1.5 bg-slate-600 hover:bg-slate-700 active:scale-95 text-white font-medium text-xs rounded-md shadow-sm transition cursor-pointer")
+                        .$onClick(reset)
+                )
+            ).$class("flex flex-wrap items-center justify-between gap-4 p-3.5 bg-slate-50 rounded-xl border border-slate-200 mb-6"),
+
+            // Derived Metrics Cards Grid
+            div(
+                // Metric 1: Current Count
+                div(
+                    p("Current Value").$class("text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1"),
+                    p(count.toString()).$class("text-2xl font-black text-slate-900 tracking-tight")
+                ).$class("p-3.5 bg-slate-50 rounded-lg border border-slate-200/80"),
+
+                // Metric 2: Remaining
+                div(
+                    p("Remaining to Goal").$class("text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1"),
+                    p(remaining.toString()).$class("text-2xl font-black text-slate-900 tracking-tight")
+                ).$class("p-3.5 bg-slate-50 rounded-lg border border-slate-200/80"),
+
+                // Metric 3: Progress %
+                div(
+                    p("Target Reached").$class("text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1"),
+                    p(`${percentage}%`).$class("text-2xl font-black text-indigo-600 tracking-tight")
+                ).$class("p-3.5 bg-slate-50 rounded-lg border border-slate-200/80"),
+
+                // Metric 4: Parity / Status
+                div(
+                    p("Number Parity").$class("text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1"),
+                    span(isEven ? "Even number" : "Odd number")
+                        .$class(`px-2 py-0.5 text-xs font-semibold rounded-md inline-block ${
+                            isEven
+                                ? "bg-indigo-100/70 text-indigo-800"
+                                : "bg-amber-100/70 text-amber-800"
+                        }`)
+                ).$class("p-3.5 bg-slate-50 rounded-lg border border-slate-200/80")
+            ).$class("grid grid-cols-2 sm:grid-cols-4 gap-3")
         );
 }
 

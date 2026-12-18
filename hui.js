@@ -1,6 +1,7 @@
 /**
  * @typedef {Object} DivProps
  * @property {(classes: string) => Div} $class
+ * @property {(property: string, value: string) => Div} $style
  * @property {(...children: HTMLElement[]) => Div} $append
  *
  * @typedef {HTMLDivElement & DivProps} Div
@@ -30,6 +31,11 @@ function div(...children) {
 
     element.$class = (value) => {
         element.classList.add(...value.split(" ").filter((x) => x.length > 0));
+        return element;
+    };
+
+    element.$style = (property, value) => {
+        element.style[property] = value;
         return element;
     };
 
@@ -156,7 +162,10 @@ function button(text = "") {
  * @property {(value: string) => Input} $value
  * @property {(value: string) => Input} $placeholder
  * @property {(value: string) => Input} $type
+ * @property {(checked: boolean) => Input} $checked
  * @property {(handler: (e: Event) => void) => Input} $onInput
+ * @property {(handler: (e: Event) => void) => Input} $onChange
+ * @property {(handler: (e: KeyboardEvent) => void) => Input} $onKeyDown
  *
  * @typedef {HTMLInputElement & InputProps} Input
  */
@@ -188,8 +197,23 @@ function input() {
         return element;
     };
 
+    element.$checked = (value) => {
+        element.checked = Boolean(value);
+        return element;
+    };
+
     element.$onInput = (handler) => {
         element.oninput = handler;
+        return element;
+    };
+
+    element.$onChange = (handler) => {
+        element.onchange = handler;
+        return element;
+    };
+
+    element.$onKeyDown = (handler) => {
+        element.onkeydown = handler;
         return element;
     };
 
@@ -303,27 +327,29 @@ function th(text = "") {
     return element;
 }
 
-function td(text = "") {
+function td(...children) {
     let element = document.createElement("td");
-    if (text instanceof HTMLElement) {
-        element.appendChild(text);
-    } else {
-        element.innerText = text;
-    }
-    element.$class = (value) => {
-        element.classList.add(...value.split(" ").filter((x) => x.length > 0));
-        return element;
-    };
+
     element.$append = (...children) => {
         for (const child of children) {
             if (Array.isArray(child)) {
                 element.append(...child);
-            } else {
+            } else if (child instanceof HTMLElement) {
                 element.appendChild(child);
+            } else if (child !== undefined && child !== null) {
+                element.appendChild(document.createTextNode(child.toString()));
             }
         }
         return element;
     };
+
+    element.$append(...children);
+
+    element.$class = (value) => {
+        element.classList.add(...value.split(" ").filter((x) => x.length > 0));
+        return element;
+    };
+
     return element;
 }
 
@@ -334,6 +360,88 @@ function label(text = "") {
         element.classList.add(...value.split(" ").filter((x) => x.length > 0));
         return element;
     };
+    return element;
+}
+
+/**
+ * @typedef {Object} SpanProps
+ * @property {(classes: string) => Span} $class
+ * @property {(...children: HTMLElement[]) => Span} $append
+ *
+ * @typedef {HTMLSpanElement & SpanProps} Span
+ */
+
+/**
+ * @param {string|HTMLElement} [content]
+ * @returns {Span}
+ */
+function span(content = "") {
+    let element = document.createElement("span");
+    if (content instanceof HTMLElement) {
+        element.appendChild(content);
+    } else {
+        element.innerText = content;
+    }
+
+    element.$append = (...children) => {
+        for (const child of children) {
+            if (Array.isArray(child)) {
+                element.append(...child);
+            } else {
+                element.appendChild(child);
+            }
+        }
+        return element;
+    };
+
+    element.$class = (value) => {
+        element.classList.add(...value.split(" ").filter((x) => x.length > 0));
+        return element;
+    };
+
+    return element;
+}
+
+
+/**
+ * @typedef {Object} DialogProps
+ * @property {(classes: string) => Dialog} $class
+ * @property {(id: string) => Dialog} $id
+ * @property {(...children: HTMLElement[]) => Dialog} $append
+ *
+ * @typedef {HTMLDialogElement & DialogProps} Dialog
+ */
+
+/**
+ * @param {...HTMLElement} [children]
+ * @returns {Dialog}
+ */
+function dialog(...children) {
+    let element = document.createElement("dialog");
+
+    element.$append = (...children) => {
+        for (const child of children) {
+            if (Array.isArray(child)) {
+                element.append(...child);
+            } else {
+                element.appendChild(child);
+            }
+        }
+        return element;
+    };
+
+    element.$append(...children);
+
+    element.$class = (value) => {
+        element.classList.add(...value.split(" ").filter((x) => x.length > 0));
+        return element;
+    };
+
+    element.$id = (value) => {
+        element.id = value;
+        return element;
+    };
+
     return element;
 }
 
