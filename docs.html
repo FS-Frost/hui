@@ -6,6 +6,7 @@
         <title>hui Documentation — Reactive HTML UI Framework</title>
         <script src="https://cdn.tailwindcss.com"></script>
         <script>
+            window.HUI_BUILD_HASH = "__BUILD_HASH__";
             tailwind.config = { darkMode: 'class' };
             (function() {
                 const theme = localStorage.getItem('hui_theme') || 'system';

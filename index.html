@@ -13,11 +13,12 @@
                 if (isDark) document.documentElement.classList.add('dark');
                 else document.documentElement.classList.remove('dark');
             })();
+            window.HUI_BUILD_HASH = "__BUILD_HASH__";
         </script>
-        <script src="./hui.js?v=2.0.0"></script>
-        <script src="./todoApp.js?v=2.0.0"></script>
-        <script src="./userTable.js?v=2.0.0"></script>
-        <script src="./counter.js?v=2.0.0"></script>
+        <script src="./hui.js?v=__BUILD_HASH__"></script>
+        <script src="./todoApp.js?v=__BUILD_HASH__"></script>
+        <script src="./userTable.js?v=__BUILD_HASH__"></script>
+        <script src="./counter.js?v=__BUILD_HASH__"></script>
         <style>
             /* Syntax highlighting styles */
             .tok-kw { color: #c084fc; font-weight: 600; }
@@ -254,7 +255,10 @@
                         return sourceCodeCache.get(filename);
                     }
                     try {
-                        const response = await fetch(filename);
+                        const versionParam = (window.HUI_BUILD_HASH && !window.HUI_BUILD_HASH.startsWith("__"))
+                            ? "?v=" + encodeURIComponent(window.HUI_BUILD_HASH)
+                            : "";
+                        const response = await fetch(filename + versionParam);
                         if (!response.ok) throw new Error("HTTP " + response.status);
                         const code = await response.text();
                         sourceCodeCache.set(filename, code);
