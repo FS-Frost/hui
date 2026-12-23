@@ -6,6 +6,8 @@ Reactive HTML UI framework for simple web applications.
 
 https://fs-frost.github.io/hui/
 
+The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are built with hui. See the source of the documentation in [`docsApp.js`](docsApp.js).
+
 ## Features
 
 - **No build steps**: Pure vanilla JavaScript running directly in any modern browser.
@@ -15,20 +17,22 @@ https://fs-frost.github.io/hui/
 
 ## Available Elements & Methods
 
-| Element / Function | Helper Methods |
+All builders have `.$class(names)` and `.$id(id)`, and all except `input()` have `.$append(...children)`. Children can be elements, text, numbers, or arrays; `null` and `undefined` are skipped.
+
+| Element / Function | Additional methods |
 |---|---|
-| `div(...children)` | `.$class(names)`, `.$append(...children)` |
-| `h1(text)` | `.$class(names)` |
-| `p(text)` | `.$class(names)` |
-| `a(text)` | `.$class(names)`, `.$href(url)`, `.$target(target)` |
-| `button(text)` | `.$class(names)`, `.$onClick(handler)` |
-| `input()` | `.$class(names)`, `.$id(id)`, `.$value(val)`, `.$placeholder(txt)`, `.$type(type)`, `.$checked(bool)`, `.$onInput(fn)`, `.$onChange(fn)`, `.$onKeyDown(fn)` |
-| `table(...children)` | `.$class(names)`, `.$append(...children)` |
-| `thead`, `tbody`, `tr` | `.$class(names)`, `.$append(...children)` |
-| `th(text)` | `.$class(names)` |
-| `td(content)` | `.$class(names)`, `.$append(...children)`, `.$colSpan(columns)` |
-| `label(text)` | `.$class(names)`, `.$for(inputId)` |
-| `span(content)` | `.$class(names)`, `.$append(...children)` |
+| `div(...children)` | `.$style(property, value)` |
+| `header`, `nav`, `main`, `section`, `aside`, `footer` | |
+| `h1(text)`, `h2(text)`, `h3(text)`, `h4(text)`, `p(text)` | |
+| `span(content)`, `strong(...children)`, `code(...children)`, `pre(...children)` | |
+| `ul(...children)`, `ol(...children)`, `li(...children)` | |
+| `a(text)` | `.$href(url)`, `.$target(target)` |
+| `button(text)` | `.$onClick(handler)` |
+| `input()` | `.$value(val)`, `.$placeholder(txt)`, `.$type(type)`, `.$checked(bool)`, `.$onInput(fn)`, `.$onChange(fn)`, `.$onKeyDown(fn)` |
+| `label(text)` | `.$for(inputId)` |
+| `table`, `thead`, `tbody`, `tr`, `th(text)` | |
+| `td(content)` | `.$colSpan(columns)` |
+| `dialog(...children)` | |
 | `newApp(component, selector)` | Registers and renders a root component to a CSS selector (default: `#app`). |
 | `render()` | Re-renders all registered HUI applications. The focused input keeps its focus, matched by `$id` or, without one, by position. |
 

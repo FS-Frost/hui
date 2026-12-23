@@ -1,0 +1,1020 @@
+// ---------------------------------------------------------------------------
+// Example state and handlers: the page shows this same code next to its result
+// ---------------------------------------------------------------------------
+
+let count = 0;
+
+function counter() {
+    function increment() {
+        count++;
+        render();
+    }
+
+    return div(
+        h1("HUI Counter"),
+        p(`Current count: ${count}`),
+        button("+ Add 1").$onClick(increment)
+    );
+}
+
+let saves = 0;
+
+function saveData() {
+    saves++;
+    render();
+}
+
+let memberName = "";
+
+let clicks = 0;
+
+function clicker() {
+    return button(`Clicked ${clicks} times`)
+        .$class("px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg shadow-sm")
+        .$onClick(() => {
+            clicks++;
+            render();
+        });
+}
+
+let items = [
+    { id: 1, title: "Write the docs" },
+    { id: 2, title: "Build them with hui" },
+    { id: 3, title: "Ship it" }
+];
+
+function removeItem(id) {
+    items = items.filter(item => item.id !== id);
+    render();
+}
+
+const members = ["Alice", "Bob", "Carol"];
+let form = { query: "" };
+
+let deletions = 0;
+
+function openModal() {
+    const modal = document.getElementById("confirm-dialog");
+    if (modal) modal.showModal();
+}
+
+function closeModal() {
+    const modal = document.getElementById("confirm-dialog");
+    if (modal) modal.close();
+}
+
+function deleteConfirmed() {
+    closeModal();
+    deletions++;
+    render();
+}
+
+let isActive = false;
+let progressPercentage = 40;
+
+function toggleActive() {
+    isActive = !isActive;
+    progressPercentage = isActive ? 100 : 40;
+    render();
+}
+
+// ---------------------------------------------------------------------------
+// Page content
+// ---------------------------------------------------------------------------
+
+// In these texts, `code` is rendered with code()
+
+const NAV_GROUPS = [
+    {
+        title: "Getting Started",
+        links: [
+            { id: "introduction", text: "Introduction & Philosophy" },
+            { id: "quick-start", text: "Quick Start Guide" },
+            { id: "reactivity-model", text: "Reactivity & Rendering" },
+            { id: "built-with-hui", text: "Built with hui" }
+        ]
+    },
+    {
+        title: "API Reference",
+        isApi: true,
+        links: [
+            { id: "api-div", text: "div(...children)", terms: "div" },
+            { id: "api-containers", text: "section, header, nav...", terms: "section header nav main aside footer containers" },
+            { id: "api-span", text: "span(content)", terms: "span" },
+            { id: "api-typography", text: "h1(text), p(text)", terms: "h1 h2 h3 h4 p typography" },
+            { id: "api-lists", text: "ul, ol, li", terms: "ul ol li lists" },
+            { id: "api-code", text: "code, pre, strong", terms: "code pre strong" },
+            { id: "api-a", text: "a(text)", terms: "a link" },
+            { id: "api-button", text: "button(text)", terms: "button" },
+            { id: "api-input", text: "input()", terms: "input" },
+            { id: "api-dialog", text: "dialog(...children)", terms: "dialog modal" },
+            { id: "api-table", text: "table, thead, tbody, tr, td", terms: "table thead tbody tr th td" },
+            { id: "api-label", text: "label(text)", terms: "label" },
+            { id: "api-core", text: "newApp() & render()", terms: "newApp render core" }
+        ]
+    },
+    {
+        title: "Cookbook & Patterns",
+        links: [
+            { id: "pattern-lists", text: "Rendering Collections" },
+            { id: "pattern-forms", text: "Forms & Inputs" },
+            { id: "pattern-modals", text: "Native HTML5 Dialogs" },
+            { id: "pattern-styles", text: "Dynamic Styles & Classes" }
+        ]
+    }
+];
+
+const API_ITEMS = [
+    {
+        id: "api-div",
+        title: "div(...children)",
+        tag: "Container",
+        intro: "Creates an `<div>` element with optional child elements passed as parameters.",
+        methods: [
+            ["`.$class(classes)`", "Appends space-separated CSS classes."],
+            ["`.$append(...children)`", "Appends additional child elements or arrays."],
+            ["`.$style(property, value)`", "Sets inline CSS style properties."]
+        ],
+        example: {
+            view: () =>
+                div(
+                    h1("Card Title"),
+                    p("Card content goes here...")
+                )
+                    .$class("p-6 bg-white dark:bg-slate-800 rounded-xl shadow-sm")
+                    .$style("minHeight", "120px")
+        }
+    },
+    {
+        id: "api-containers",
+        title: "section, header, nav, main, aside, footer",
+        tag: "Container",
+        intro: "Semantic containers. They work like `div()`, without `.$style()`.",
+        methods: [
+            ["`.$class(classes)`", "Appends space-separated CSS classes."],
+            ["`.$id(id)`", "Sets the element ID, for example to link to it."],
+            ["`.$append(...children)`", "Appends additional children."]
+        ],
+        example: {
+            view: () =>
+                section(
+                    header(h2("Release notes").$class("font-bold")),
+                    p("Semantic elements help screen readers and search engines."),
+                    footer("Updated today").$class("text-xs text-slate-500 dark:text-slate-400")
+                )
+                    .$id("release-notes")
+                    .$class("space-y-2")
+        }
+    },
+    {
+        id: "api-span",
+        title: "span(content)",
+        tag: "Inline",
+        intro: "Creates an inline `<span>` element accepting a string or an HTMLElement.",
+        methods: [
+            ["`.$class(classes)`", "Appends space-separated CSS classes."],
+            ["`.$append(...children)`", "Appends nested child elements."]
+        ],
+        example: {
+            view: () =>
+                span("Active Status")
+                    .$class("px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-700 rounded-full")
+        }
+    },
+    {
+        id: "api-typography",
+        title: "h1(text), h2(text), h3(text), h4(text), p(text)",
+        tag: "Typography",
+        intro: "Creates heading `<h1>` to `<h4>` and paragraph `<p>` text elements.",
+        methods: [
+            ["`.$class(classes)`", "Appends styling classes."]
+        ],
+        example: {
+            view: () =>
+                div(
+                    h1("Dashboard Overview").$class("text-3xl font-bold text-slate-900 dark:text-white"),
+                    p("Welcome back to your workspace.").$class("text-slate-500 dark:text-slate-400 text-sm")
+                )
+        }
+    },
+    {
+        id: "api-lists",
+        title: "ul(...children), ol(...children), li(...children)",
+        tag: "List",
+        intro: "Creates unordered `<ul>` and ordered `<ol>` lists with `<li>` items.",
+        methods: [
+            ["`.$class(classes)`", "Appends styling classes."],
+            ["`.$append(...children)`", "Appends additional items or content."]
+        ],
+        example: {
+            view: () =>
+                ol(
+                    li("Mutate your state"),
+                    li("Call ", code("render()")),
+                    li("Enjoy the updated page")
+                ).$class("list-decimal list-inside")
+        }
+    },
+    {
+        id: "api-code",
+        title: "code(...children), pre(...children), strong(...children)",
+        tag: "Text",
+        intro: "Creates code fragments `<code>`, preformatted blocks `<pre>` and strong text `<strong>`.",
+        methods: [
+            ["`.$class(classes)`", "Appends styling classes."],
+            ["`.$append(...children)`", "Appends additional content."]
+        ],
+        example: {
+            view: () =>
+                div(
+                    p("Text and elements ", strong("can be mixed"), " as children."),
+                    pre(code("let count = 0;\ncount++;")).$class("mt-2 font-mono text-xs")
+                )
+        }
+    },
+    {
+        id: "api-a",
+        title: "a(text)",
+        tag: "Hyperlink",
+        intro: "Creates an anchor `<a>` link element.",
+        methods: [
+            ["`.$href(url)`", "Sets destination URL."],
+            ["`.$target(target)`", "Sets target window."],
+            ["`.$class(classes)`", "Appends styling classes."]
+        ],
+        example: {
+            view: () =>
+                a("Read Documentation")
+                    .$href("https://github.com/FS-Frost/hui")
+                    .$target("_blank")
+                    .$class("text-indigo-600 dark:text-indigo-400 hover:underline font-semibold")
+        }
+    },
+    {
+        id: "api-button",
+        title: "button(text)",
+        tag: "Action",
+        intro: "Creates a clickable `<button>` element.",
+        methods: [
+            ["`.$class(classes)`", "Appends CSS classes."],
+            ["`.$onClick(handler)`", "Attaches click event listener."]
+        ],
+        example: {
+            setup: ["let saves = 0;", saveData],
+            view: () =>
+                div(
+                    button("Save Changes")
+                        .$class("px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg shadow-sm")
+                        .$onClick(saveData),
+                    p(`Saved ${saves} times`).$class("mt-2")
+                )
+        }
+    },
+    {
+        id: "api-input",
+        title: "input()",
+        tag: "Form Field",
+        intro: "Creates an `<input>` element with fluent properties for value, type, and events.",
+        methods: [
+            ["`.$class(classes)`", "Appends CSS classes."],
+            ["`.$id(id)`", "Sets the element ID, to link a label or keep the focus across renders."],
+            ["`.$value(string)`", "Sets the element value."],
+            ["`.$placeholder(string)`", "Sets placeholder text."],
+            ["`.$type(string)`", "Sets input type (`\"text\"`, `\"checkbox\"`, `\"number\"`, etc.)."],
+            ["`.$checked(boolean)`", "Sets checked property for checkboxes."],
+            ["`.$onInput(handler)`", "Attaches input change listener (`oninput`)."],
+            ["`.$onChange(handler)`", "Attaches change listener (`onchange`)."],
+            ["`.$onKeyDown(handler)`", "Attaches keyboard event listener (`onkeydown`)."]
+        ],
+        example: {
+            setup: ["let memberName = \"\";"],
+            view: () =>
+                div(
+                    input()
+                        .$type("text")
+                        .$placeholder("Search members...")
+                        .$class("px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg")
+                        .$value(memberName)
+                        .$onInput(e => {
+                            memberName = e.target.value;
+                            render();
+                        }),
+                    p(`Searching: ${memberName || "nothing yet"}`).$class("mt-2")
+                )
+        }
+    },
+    {
+        id: "api-dialog",
+        title: "dialog(...children)",
+        tag: "HTML5 Modal",
+        tagClasses: "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/80",
+        intro: "Creates a native HTML5 `<dialog>` element with modal backdrop and native Escape closing.",
+        methods: [
+            ["`.$id(id)`", "Sets element ID for DOM lookup (`showModal()`)."],
+            ["`.$class(classes)`", "Appends styling (including `backdrop:bg-black/50`)."],
+            ["`.$append(...children)`", "Appends modal content."]
+        ],
+        example: {
+            view: () =>
+                div(
+                    button("Open").$onClick(() => document.getElementById("my-modal").showModal()),
+                    dialog(
+                        h1("Modal Title").$class("text-lg font-bold mb-2"),
+                        p("Are you sure?"),
+                        button("Close").$onClick(() => document.getElementById("my-modal").close())
+                    )
+                        .$id("my-modal")
+                        .$class("rounded-2xl p-6 shadow-2xl backdrop:bg-slate-900/40")
+                )
+        }
+    },
+    {
+        id: "api-table",
+        title: "table, thead, tbody, tr, th, td",
+        tag: "Tabular Data",
+        intro: "Complete set of builders for semantic HTML tables.",
+        hideMethodsTitle: true,
+        methods: [
+            ["`table(...children)`", "Wraps table structure."],
+            ["`thead(...children)` & `tbody(...children)`", "Table partitions."],
+            ["`tr(...children)`", "Table rows."],
+            ["`th(text)`", "Header cell."],
+            ["`td(...children)`", "Content cell accepting multiple elements or text. `.$colSpan(number)` makes it span several columns."]
+        ],
+        example: {
+            view: () =>
+                table(
+                    thead(
+                        tr(th("ID"), th("Name"), th("Role"))
+                    ),
+                    tbody(
+                        tr(td("1"), td("Alice"), td("Engineering")),
+                        tr(td("2"), td("Bob"), td("Design"))
+                    )
+                ).$class("w-full text-left border-collapse")
+        }
+    },
+    {
+        id: "api-label",
+        title: "label(text)",
+        tag: "Form Label",
+        intro: "Creates a semantic form `<label>` element.",
+        methods: [
+            ["`.$class(classes)`", "Appends styling classes."],
+            ["`.$for(inputId)`", "Links the label to the input with that ID."]
+        ],
+        example: {
+            view: () =>
+                div(
+                    label("Full Name")
+                        .$for("full-name")
+                        .$class("block text-xs font-semibold uppercase text-slate-600 dark:text-slate-300"),
+                    input()
+                        .$id("full-name")
+                        .$class("px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg")
+                )
+        }
+    },
+    {
+        id: "api-core",
+        title: "newApp() & render()",
+        tag: "Core Registry",
+        tagClasses: "bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400",
+        borderClasses: "border-indigo-200 dark:border-indigo-800/80",
+        intro: "Core orchestration functions exported globally by HUI.",
+        hideMethodsTitle: true,
+        methods: [
+            ["`newApp(componentFn, selector = \"#app\")`", "Registers and mounts an application."],
+            ["`render()`", "Re-renders all registered HUI applications immediately."]
+        ],
+        example: {
+            setup: [
+                "let clicks = 0;",
+                clicker,
+                "// Register root component to DOM selector\nnewApp(clicker, \"#clicker\");",
+                "// Trigger deterministic re-render of all apps\nrender();"
+            ],
+            // Mounted by its own newApp() call at the end of this file
+            result: () => div().$id("clicker")
+        }
+    }
+];
+
+const PATTERNS = [
+    {
+        id: "pattern-lists",
+        title: "Rendering Dynamic Collections",
+        intro: "Use standard JavaScript `Array.prototype.map()` with the spread operator `...`:",
+        example: {
+            setup: [
+                "let items = [\n    { id: 1, title: \"Write the docs\" },\n    { id: 2, title: \"Build them with hui\" },\n    { id: 3, title: \"Ship it\" }\n];",
+                removeItem
+            ],
+            view: () =>
+                div(
+                    ...items.map(item =>
+                        div(
+                            span(item.title).$class("font-medium text-slate-800 dark:text-slate-100"),
+                            button("Delete")
+                                .$class("text-xs text-rose-600 dark:text-rose-400 hover:underline cursor-pointer")
+                                .$onClick(() => removeItem(item.id))
+                        ).$class("flex items-center justify-between p-3 border-b border-slate-100 dark:border-slate-800")
+                    )
+                )
+        }
+    },
+    {
+        id: "pattern-forms",
+        title: "Controlled Forms & Inputs",
+        intro: "Bind state directly through `.$onInput()` or `.$onKeyDown()`:",
+        example: {
+            setup: ["const members = [\"Alice\", \"Bob\", \"Carol\"];\nlet form = { query: \"\" };"],
+            view: () =>
+                div(
+                    input()
+                        .$type("text")
+                        .$value(form.query)
+                        .$placeholder("Search...")
+                        .$class("w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100")
+                        .$onInput(e => {
+                            form.query = e.target.value;
+                            render(); // trigger live filter
+                        }),
+                    ...members
+                        .filter(name => name.toLowerCase().includes(form.query.toLowerCase()))
+                        .map(name => p(name).$class("mt-2"))
+                )
+        }
+    },
+    {
+        id: "pattern-modals",
+        title: "Native HTML5 Dialogs",
+        intro: "Leverage `dialog()` and the browser's built-in `.showModal()` and `.close()` methods:",
+        example: {
+            setup: ["let deletions = 0;", openModal, closeModal, deleteConfirmed],
+            view: () =>
+                div(
+                    button("Delete").$class("px-3 py-1.5 rounded-lg bg-rose-600 text-white").$onClick(openModal),
+                    p(`Confirmed ${deletions} times`).$class("mt-2"),
+                    dialog(
+                        h1("Confirm Deletion").$class("text-lg font-bold text-slate-900 dark:text-white mb-2"),
+                        p("This action cannot be undone.").$class("text-sm text-slate-500 dark:text-slate-400 mb-4"),
+                        div(
+                            button("Cancel").$class("px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800").$onClick(closeModal),
+                            button("Confirm").$class("px-3 py-1.5 rounded-lg bg-rose-600 text-white").$onClick(deleteConfirmed)
+                        ).$class("flex justify-end gap-2")
+                    )
+                        .$id("confirm-dialog")
+                        .$class("rounded-xl p-6 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-800 backdrop:bg-slate-900/50 max-w-md w-full")
+                )
+        }
+    },
+    {
+        id: "pattern-styles",
+        title: "Dynamic Styles & Classes",
+        intro: "Apply dynamic Tailwind classes or native styles conditionally based on state:",
+        example: {
+            setup: ["let isActive = false;\nlet progressPercentage = 40;", toggleActive],
+            view: () =>
+                div(
+                    button("Toggle").$class("mb-3 px-3 py-1.5 rounded-lg bg-indigo-600 text-white").$onClick(toggleActive),
+                    div()
+                        .$class(`p-4 rounded-xl transition ${isActive ? "bg-emerald-500 text-white" : "bg-slate-100 dark:bg-slate-800"}`)
+                        .$style("width", `${progressPercentage}%`)
+                )
+        }
+    }
+];
+
+// ---------------------------------------------------------------------------
+// Page state
+// ---------------------------------------------------------------------------
+
+const THEME_KEY = "hui_theme";
+const THEMES = {
+    light: { icon: "☀️", text: "Light", title: "Theme: Light (Click for Dark)", next: "dark" },
+    dark: { icon: "🌙", text: "Dark", title: "Theme: Dark (Click for System)", next: "system" },
+    system: { icon: "💻", text: "System", title: "Theme: System (Click for Light)", next: "light" }
+};
+
+let apiFilter = "";
+let activeSectionId = "introduction";
+let sidebarScroll = 0;
+
+function getTheme() {
+    const theme = localStorage.getItem(THEME_KEY);
+    return Object.hasOwn(THEMES, theme) ? theme : "system";
+}
+
+function applyTheme() {
+    const theme = getTheme();
+    const isDark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    document.documentElement.classList.toggle("dark", isDark);
+}
+
+function cycleTheme() {
+    localStorage.setItem(THEME_KEY, THEMES[getTheme()].next);
+    applyTheme();
+    render();
+
+    // render() only restores the focus of inputs
+    document.getElementById("theme-toggle").focus({ preventScroll: true });
+}
+
+// ---------------------------------------------------------------------------
+// Components
+// ---------------------------------------------------------------------------
+
+const INLINE_CODE = "text-indigo-600 dark:text-indigo-400";
+const CARD = "bg-white dark:bg-slate-900 rounded-xl border shadow-2xs";
+const CARD_BORDER = "border-slate-200 dark:border-slate-800";
+const PAGE_WIDTH = "max-w-[96%] 2xl:max-w-[1750px] mx-auto";
+
+// Splits a text into strings and code() elements
+function withCode(text, codeClasses = "font-mono") {
+    return text.split("`").map((part, index) => index % 2 === 0 ? part : code(part).$class(codeClasses));
+}
+
+// SVG has no builder: hui creates HTML elements
+function icon(svg) {
+    const template = document.createElement("template");
+    template.innerHTML = svg;
+    return template.content.firstElementChild;
+}
+
+function headerLink(text, url, svg, classes) {
+    return a(icon(svg), text)
+        .$href(url)
+        .$class(`inline-flex items-center gap-1.5 py-1.5 text-xs rounded-lg transition ${classes}`);
+}
+
+function builtWithBadge() {
+    const badge = a("Built with hui")
+        .$href("#built-with-hui")
+        .$class("px-2 py-0.5 text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/80 rounded-full whitespace-nowrap hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition");
+    badge.title = "This page is a hui app";
+    return badge;
+}
+
+function themeButton() {
+    const theme = THEMES[getTheme()];
+    const element = button(
+        span(theme.icon).$class("theme-icon text-sm"),
+        span(theme.text).$class("theme-label")
+    )
+        .$id("theme-toggle")
+        .$class("inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition shadow-xs cursor-pointer")
+        .$onClick(cycleTheme);
+    element.title = theme.title;
+    return element;
+}
+
+function pageHeader() {
+    const neutral = "text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700";
+
+    const download = headerLink("Download", "hui.js", DOWNLOAD_ICON, `px-3 font-medium shadow-xs ${neutral}`);
+    download.download = "hui.js";
+
+    return header(
+        div(
+            div(
+                a(
+                    span("hui").$class("px-2.5 py-1 text-xs font-black tracking-widest uppercase bg-indigo-600 text-white rounded-md shadow-sm"),
+                    span("Docs").$class("text-lg font-extrabold text-slate-900 dark:text-white tracking-tight")
+                ).$href("docs.html").$class("flex items-center gap-2.5"),
+                span("v1.0 • zero-build").$class("px-2 py-0.5 text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/80 rounded-full hidden sm:inline-block"),
+                div(builtWithBadge()).$class("hidden lg:block")
+            ).$class("flex items-center gap-3"),
+            div(
+                headerLink("Interactive Demos", "index.html", PLAY_ICON, `px-3.5 font-semibold shadow-sm ${neutral}`),
+                download,
+                headerLink("GitHub", "https://github.com/FS-Frost/hui", GITHUB_ICON, "px-3.5 font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm")
+                    .$target("_blank"),
+                themeButton()
+            ).$class("flex items-center gap-3")
+        ).$class(`${PAGE_WIDTH} h-16 flex items-center justify-between gap-4`)
+    ).$class("bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-40 shadow-xs px-4 sm:px-6 lg:px-8 transition-colors duration-200");
+}
+
+function navLinkClasses(id, isApi) {
+    const font = isApi ? "font-mono text-xs" : "text-sm";
+    return id === activeSectionId
+        ? `nav-link block font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50/80 dark:bg-indigo-950/70 border-l-2 border-indigo-600 dark:border-indigo-400 -ml-[14px] pl-3 py-1 rounded-r-md transition ${font}`
+        : `nav-link block text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 pl-0 py-0.5 transition ${font}`;
+}
+
+function navGroup({ title, links, isApi = false }) {
+    const term = apiFilter.toLowerCase().trim();
+    const visibleLinks = isApi ? links.filter(link => link.terms.toLowerCase().includes(term)) : links;
+
+    return div(
+        h3(title).$class("text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white mb-2.5"),
+        ul(
+            visibleLinks.map(({ id, text }) => li(
+                a(text)
+                    .$id(`nav-${id}`)
+                    .$href(`#${id}`)
+                    .$class(navLinkClasses(id, isApi))
+            ))
+        ).$class("space-y-1.5 border-l-2 border-slate-200 dark:border-slate-800 pl-3")
+    );
+}
+
+function sidebar() {
+    const content = div(
+        div(
+            label("Filter Reference")
+                .$for("api-search-input")
+                .$class("block text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2"),
+            input()
+                .$id("api-search-input")
+                .$type("text")
+                .$placeholder("Filter API elements...")
+                .$value(apiFilter)
+                .$class("w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition shadow-2xs")
+                .$onInput(e => {
+                    apiFilter = e.target.value;
+                    render();
+                })
+        ),
+        nav(NAV_GROUPS.map(navGroup)).$id("docs-nav").$class("space-y-6 text-sm")
+    )
+        .$id("docs-sidebar")
+        .$class("lg:sticky lg:top-24 space-y-6 max-h-[calc(100vh-8rem)] overflow-y-auto pr-2");
+
+    content.onscroll = () => { sidebarScroll = content.scrollTop; };
+
+    return aside(content).$class("w-full lg:w-72 shrink-0");
+}
+
+function sectionTitle(overline, title, buildHeading = h2) {
+    const size = buildHeading === h1 ? "text-3xl sm:text-4xl" : "text-2xl sm:text-3xl";
+    return [
+        span(overline).$class("text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-1 block"),
+        buildHeading(title).$class(`${size} font-extrabold text-slate-900 dark:text-white tracking-tight`)
+    ];
+}
+
+function docsSection(id, titleElements, ...children) {
+    return section(
+        div(titleElements).$class("border-b border-slate-200 dark:border-slate-800 pb-6 mb-6"),
+        children
+    ).$id(id).$class("scroll-mt-24");
+}
+
+function lead(...children) {
+    return p(...children).$class("text-base text-slate-600 dark:text-slate-300 leading-relaxed mb-4");
+}
+
+function codeBlock(source, filename = "JavaScript") {
+    const highlighted = code();
+    highlighted.innerHTML = highlightCode(source);
+
+    const copyButton = button("Copy")
+        .$class("copy-btn text-xs text-slate-400 hover:text-white transition cursor-pointer")
+        .$onClick(() => copyCode(source, copyButton));
+
+    return div(
+        div(
+            span(filename).$class("font-mono text-xs text-slate-400"),
+            copyButton
+        ).$class("flex items-center justify-between px-4 py-2 bg-slate-950/70 border-b border-slate-800"),
+        pre(highlighted).$class("p-4 overflow-x-auto text-xs font-mono text-slate-200 leading-relaxed")
+    ).$class("bg-slate-900 rounded-xl border border-slate-800 overflow-hidden shadow-md");
+}
+
+function liveResult(result) {
+    return div(
+        p("Live result").$class("text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-3"),
+        result
+    ).$class("live-result mt-3 p-4 text-sm bg-slate-50 dark:bg-slate-950/50 rounded-xl border border-dashed border-slate-300 dark:border-slate-700");
+}
+
+// Shows the source of an example and runs that same source
+function liveExample({ setup = [], view, result = view }) {
+    const parts = view ? [...setup, view] : setup;
+    return [codeBlock(parts.map(sourceOf).join("\n\n")), liveResult(result())];
+}
+
+function apiCard({ id, title, tag, tagClasses, borderClasses, intro, methods, hideMethodsTitle, example }) {
+    return div(
+        div(
+            h3(title).$class("text-xl font-bold font-mono text-indigo-600 dark:text-indigo-400"),
+            span(tag).$class(`px-2.5 py-0.5 text-xs font-semibold rounded-md whitespace-nowrap ${tagClasses ?? "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300"}`)
+        ).$class("flex items-center justify-between gap-3 mb-3"),
+        p(withCode(intro)).$class("text-sm text-slate-600 dark:text-slate-300 mb-4"),
+        hideMethodsTitle
+            ? null
+            : h4("Chained Methods").$class("text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2"),
+        ul(
+            methods.map(([name, description]) => li(
+                withCode(name, "font-bold"), " — ", withCode(description, INLINE_CODE)
+            ))
+        ).$class("text-xs font-mono text-slate-700 dark:text-slate-300 space-y-1.5 mb-4 pl-3 border-l-2 border-indigo-200 dark:border-indigo-900/60"),
+        liveExample(example)
+    ).$id(id).$class(`api-item scroll-mt-24 p-6 ${CARD} ${borderClasses ?? CARD_BORDER}`);
+}
+
+function patternCard({ id, title, intro, example }) {
+    return div(
+        h3(title).$class("text-lg font-bold text-slate-900 dark:text-white mb-2"),
+        p(withCode(intro)).$class("text-xs text-slate-600 dark:text-slate-300 mb-4"),
+        liveExample(example)
+    ).$id(id).$class(`scroll-mt-24 p-6 ${CARD} ${CARD_BORDER}`);
+}
+
+function featureCard(title, text) {
+    return div(
+        h3(title).$class("font-bold text-slate-900 dark:text-white text-base mb-1.5"),
+        p(withCode(text, INLINE_CODE)).$class("text-xs text-slate-500 dark:text-slate-400 leading-relaxed")
+    ).$class(`p-5 ${CARD} ${CARD_BORDER}`);
+}
+
+function introduction() {
+    return docsSection("introduction", sectionTitle("Overview", "Introduction & Philosophy", h1),
+        lead(
+            strong("hui"),
+            " (HTML UI) is an ultra-minimalist, build-free JavaScript library for building reactive web applications without the baggage of complex toolchains, compilers, bundlers, or heavy virtual DOM abstractions."
+        ),
+        div(
+            featureCard("⚡ Zero Build Steps", "No Webpack, Vite, Babel, or npm required. Import with a single standard `<script src=\"hui.js\">` tag and start coding instantly."),
+            featureCard("🔗 Fluent Builder API", "Pure JavaScript composition instead of JSX or template strings. Chain modifiers like `.$class()`, `.$onClick()`, and `.$append()`."),
+            featureCard("🎯 Deterministic Updates", "A crystal-clear reactivity model: mutate your state, invoke `render()`, and HUI deterministically rebuilds the component tree without hidden magic.")
+        ).$class("grid grid-cols-1 md:grid-cols-3 gap-4 mb-8")
+    );
+}
+
+function quickStart() {
+    return docsSection("quick-start", sectionTitle("Getting Started", "Quick Start Guide"),
+        lead(withCode("Getting started with HUI takes less than a minute. Create a basic HTML file, include `hui.js`, and register your first reactive component:", INLINE_CODE)),
+        codeBlock(quickStartSource(), "index.html"),
+        // This example has no classes, so give it the look of an unstyled page
+        div(liveResult(counter())).$class("[&_h1]:text-2xl [&_h1]:font-bold [&_button]:mt-2 [&_button]:px-2 [&_button]:py-0.5 [&_button]:border [&_button]:border-slate-400 [&_button]:rounded")
+    );
+}
+
+function reactivityModel() {
+    const step = (title, ...text) => li(strong(title), ": ", ...text);
+    const call = text => code(text).$class("font-mono font-bold");
+
+    return docsSection("reactivity-model", sectionTitle("Architecture", "Reactivity & Rendering Model"),
+        lead(
+            "Unlike React or Vue, which employ complex virtual DOM diffing algorithms and proxy observers, ",
+            strong("hui"),
+            " relies on an explicit and deterministic update cycle:"
+        ),
+        div(
+            h4("The HUI Reactivity Cycle").$class("font-bold text-indigo-900 dark:text-indigo-200 text-sm mb-2"),
+            ol(
+                step("Application Registration", call("newApp(componentFn, selector)"), " mounts the root component to the DOM."),
+                step("State Modification", "User interactions trigger event handlers that mutate regular JavaScript variables or data structures."),
+                step("Deterministic Re-render", "Calling ", call("render()"), " executes registered component functions and mounts the updated DOM tree cleanly.")
+            ).$class("list-decimal list-inside space-y-1.5 text-xs text-indigo-800 dark:text-indigo-300")
+        ).$class("p-5 bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/50 rounded-xl mb-6"),
+        p(withCode("The DOM is rebuilt on every render, but the focused `input()` keeps its focus and, for text inputs, its cursor. It is found again by its `.$id()` or, without one, by its position. Set an ID when the elements around the input can change between renders."))
+            .$class("text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-6")
+    );
+}
+
+function builtWithHui() {
+    const link = (text, url) => a(text)
+        .$href(url)
+        .$class("text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:underline");
+
+    return docsSection("built-with-hui", sectionTitle("Proof", "This Page Is Built with hui"),
+        lead(withCode("The header, the sidebar, its filter, and every section you are reading are hui components. `docs.html` only has an empty root element, and `docsApp.js` mounts the page on it:", INLINE_CODE)),
+        codeBlock("newApp(docsApp, \"#app\");", "docsApp.js"),
+        p("The live results below run the same code shown above them, and each interaction re-renders the whole page.")
+            .$class("mt-4 mb-4 text-sm text-slate-600 dark:text-slate-300 leading-relaxed"),
+        div(
+            link("Browse the source of this page", "index.html?tab=app-docs"),
+            link("Try the demos, also built with hui", "index.html")
+        ).$class("flex flex-wrap gap-x-6 gap-y-2")
+    );
+}
+
+function apiReference() {
+    return section(
+        div(
+            sectionTitle("API Reference", "Element Builders & Methods"),
+            p("Every builder returns a real DOM element augmented with chainable helper methods returning the element itself.")
+                .$class("text-sm text-slate-500 dark:text-slate-400 mt-2"),
+            p(withCode("All builders have `.$class()` and `.$id()`, and all except `input()` have `.$append()`. Children can be elements, text, numbers, or arrays; `null` and `undefined` are skipped."))
+                .$class("text-sm text-slate-500 dark:text-slate-400 mt-2")
+        ).$class("border-b border-slate-200 dark:border-slate-800 pb-6"),
+        API_ITEMS.map(apiCard)
+    ).$id("api-reference").$class("scroll-mt-24 space-y-12");
+}
+
+function cookbook() {
+    return section(
+        div(sectionTitle("Guides", "Cookbook & Common Patterns")).$class("border-b border-slate-200 dark:border-slate-800 pb-6"),
+        PATTERNS.map(patternCard)
+    ).$id("cookbook").$class("scroll-mt-24 space-y-8");
+}
+
+function pageFooter() {
+    return footer(
+        div(
+            p(strong("hui"), " — Reactive HTML UI framework for simple web applications."),
+            p("Zero external runtime dependencies • Build-free Vanilla JS • ", a("Built with hui").$href("#built-with-hui").$class("font-semibold hover:underline"))
+        ).$class(`${PAGE_WIDTH} px-4 flex flex-col sm:flex-row items-center justify-between gap-2`)
+    ).$class("bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 py-6 text-center text-xs text-slate-500 dark:text-slate-400 transition-colors duration-200");
+}
+
+function docsApp() {
+    // Runs once the new DOM is in place
+    queueMicrotask(() => {
+        document.getElementById("docs-sidebar").scrollTop = sidebarScroll;
+        updateActiveSection();
+    });
+
+    return div(
+        div(
+            pageHeader(),
+            div(
+                sidebar(),
+                main(
+                    introduction(),
+                    quickStart(),
+                    reactivityModel(),
+                    builtWithHui(),
+                    apiReference(),
+                    cookbook()
+                ).$class("flex-1 min-w-0 space-y-16")
+            ).$class(`${PAGE_WIDTH} px-4 sm:px-6 lg:px-8 py-8 flex flex-col lg:flex-row gap-8`)
+        ),
+        pageFooter()
+    ).$class("min-h-screen flex flex-col justify-between");
+}
+
+// ---------------------------------------------------------------------------
+// Navigation
+// ---------------------------------------------------------------------------
+
+// Highlights the link of the section being read. It updates the links in place:
+// a render() on every scroll would be wasteful.
+function updateActiveSection() {
+    // Reading line: 50% of viewport height (captures elements once they reach the upper half/center)
+    const readingLine = Math.max(250, window.innerHeight * 0.5);
+    const isAtBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 60;
+    const ids = NAV_GROUPS.flatMap(group => group.links.map(link => link.id));
+
+    activeSectionId = isAtBottom
+        ? ids.at(-1)
+        : ids.findLast(id => document.getElementById(id).getBoundingClientRect().top <= readingLine) ?? ids[0];
+
+    for (const { links, isApi = false } of NAV_GROUPS) {
+        for (const { id } of links) {
+            // Filtered links are not in the page
+            const link = document.getElementById(`nav-${id}`);
+            if (link) link.className = navLinkClasses(id, isApi);
+        }
+    }
+}
+
+function scrollToAnchor(event) {
+    const link = event.target.closest("a[href^='#']");
+    const target = link && document.getElementById(link.getAttribute("href").slice(1));
+    if (!target || event.ctrlKey || event.metaKey || event.shiftKey) return;
+
+    event.preventDefault();
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+    history.pushState(null, "", link.getAttribute("href"));
+}
+
+// The browser jumps to the linked section before Tailwind styles the page, which moves it
+function scrollToLinkedSection() {
+    document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: "instant", block: "start" });
+}
+
+// ---------------------------------------------------------------------------
+// Source code: extraction, copy and highlighting
+// ---------------------------------------------------------------------------
+
+// Source of a function, or of what an arrow function returns. Texts are used as they are.
+function sourceOf(part) {
+    if (typeof part === "string") return part;
+
+    const source = part.toString().replaceAll("\r\n", "\n");
+    if (!source.startsWith("() =>")) return source;
+
+    const lines = source.replace("() =>", "").split("\n").filter(line => line.trim() !== "");
+    const indentation = lines[0].search(/\S/);
+    return lines.map(line => line.slice(indentation)).join("\n");
+}
+
+function quickStartSource() {
+    const component = sourceOf(counter).split("\n").map(line => line && `        ${line}`).join("\n");
+
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>My First HUI App</title>
+    <script src="./hui.js"></script>
+</head>
+<body>
+    <div id="app"></div>
+
+    <script>
+        let count = 0;
+
+${component}
+
+        newApp(counter, "#app");
+    </script>
+</body>
+</html>`;
+}
+
+async function copyCode(source, copyButton) {
+    let text = "Copied!";
+    try {
+        await navigator.clipboard.writeText(source);
+    } catch {
+        if (!copyWithTextarea(source)) text = "Press Ctrl+C";
+    }
+
+    copyButton.textContent = text;
+    setTimeout(() => { copyButton.textContent = "Copy"; }, 2000);
+}
+
+// For pages without access to the clipboard API, such as http:// ones
+function copyWithTextarea(source) {
+    const textarea = document.createElement("textarea");
+    textarea.value = source;
+    textarea.style.position = "fixed";
+    textarea.style.left = "-9999px";
+    document.body.append(textarea);
+    textarea.select();
+    const isCopied = document.execCommand("copy");
+    textarea.remove();
+    return isCopied;
+}
+
+const PLAY_ICON = `<svg class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`;
+const DOWNLOAD_ICON = `<svg class="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>`;
+const GITHUB_ICON = `<svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>`;
+
+const highlightCache = new Map();
+
+function escapeHtml(text) {
+    return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+// Syntax highlighter for HTML, JS and HUI
+function highlightCode(raw) {
+    if (highlightCache.has(raw)) return highlightCache.get(raw);
+
+    const tokens = [
+        { type: 'comm', regex: /\/\/[^\n]*/ },
+        { type: 'str',  regex: /(?:'[^'\\]*(?:\\.[^'\\]*)*'|"[^"\\]*(?:\\.[^"\\]*)*"|`[\s\S]*?`)/ },
+        { type: 'tag',  regex: /<!DOCTYPE\s+\w+>|<\/?[a-zA-Z][\w-]*(?:\s+[^>]*?)?\/?>/ },
+        { type: 'kw',   regex: /\b(?:function|return|let|const|var|if|else|for|typeof|new|async|await)\b/ },
+        { type: 'num',  regex: /\b\d+\b/ },
+        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|newApp|render)\b|\$(?:class|append|style|id|onClick|onInput|onChange|onKeyDown|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
+    ];
+
+    const masterRegex = new RegExp(tokens.map(t => "(" + t.regex.source + ")").join("|"), "g");
+    let lastIndex = 0;
+    let result = "";
+
+    for (const match of raw.matchAll(masterRegex)) {
+        const text = match[0];
+        const { type } = tokens[tokens.findIndex((t, i) => match[i + 1] !== undefined)];
+
+        result += escapeHtml(raw.slice(lastIndex, match.index));
+        result += type === "tag" ? highlightTag(text) : `<span class="tok-${type}">${escapeHtml(text)}</span>`;
+        lastIndex = match.index + text.length;
+    }
+
+    result += escapeHtml(raw.slice(lastIndex));
+    highlightCache.set(raw, result);
+    return result;
+}
+
+function highlightTag(text) {
+    const parts = text.match(/^(<\/?)([\w-]+)([\s\S]*?)(\/?>)$/);
+    if (!parts) return `<span class="tok-tag">${escapeHtml(text)}</span>`;
+
+    const [, open, name, attributes, close] = parts;
+    const highlightedAttributes = attributes.replace(/\s*\b([\w-]+)=("[^"]*"|'[^']*')/g, ' <span class="tok-attr">$1</span>=<span class="tok-str">$2</span>');
+    return `<span class="tok-comm">${escapeHtml(open)}</span><span class="tok-tag">${name}</span>${highlightedAttributes}<span class="tok-comm">${escapeHtml(close)}</span>`;
+}
+
+// ---------------------------------------------------------------------------
+// Start
+// ---------------------------------------------------------------------------
+
+// Start clean at the top, or at the linked section
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+
+applyTheme();
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+window.addEventListener("scroll", updateActiveSection, { passive: true });
+document.addEventListener("click", scrollToAnchor);
+window.addEventListener("load", scrollToLinkedSection);
+
+newApp(docsApp, "#app");
+newApp(clicker, "#clicker"); // Example of the newApp() section, mounted inside the page

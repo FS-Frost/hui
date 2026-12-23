@@ -11,7 +11,8 @@ Reactive HTML UI framework for simple web applications.
 ## Project Structure
 - `hui.js`: Core library implementation containing element builders and application registry (`newApp`, `render`).
 - `index.html`: Main demo page with tabbed showcase and integrated source code viewer.
-- `docs.html`: Static documentation portal with guides, API reference, and interactive examples.
+- `docs.html`: Shell of the documentation page (root element, theme setup, scripts).
+- `docsApp.js`: Documentation built with hui: guides, API reference, and live examples. Each example shows the source of the function it runs.
 - `todoApp.js`: Task manager example with filters and localStorage persistence.
 - `userTable.js`: User directory example demonstrating tables, search, inputs, and state updates with hui.
 - `counter.js`: Minimal quick start counter example.
