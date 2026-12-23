@@ -542,8 +542,11 @@ function icon(svg) {
     return template.content.firstElementChild;
 }
 
+// On narrow screens the header only has room for icons; the text stays for screen readers
+const HEADER_TEXT = "sr-only md:not-sr-only";
+
 function headerLink(text, url, svg, classes) {
-    return a(icon(svg), text)
+    return a(icon(svg), span(text).$class(HEADER_TEXT))
         .$href(url)
         .$class(`inline-flex items-center gap-1.5 py-1.5 text-xs rounded-lg transition ${classes}`);
 }
@@ -560,10 +563,10 @@ function themeButton() {
     const theme = THEMES[getTheme()];
     const element = button(
         span(theme.icon).$class("theme-icon text-sm"),
-        span(theme.text).$class("theme-label")
+        span(theme.text).$class(`theme-label ${HEADER_TEXT}`)
     )
         .$id("theme-toggle")
-        .$class("inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition shadow-xs cursor-pointer")
+        .$class("inline-flex items-center gap-1.5 px-2 md:px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition shadow-xs cursor-pointer")
         .$onClick(cycleTheme);
     element.title = theme.title;
     return element;
@@ -572,7 +575,7 @@ function themeButton() {
 function pageHeader() {
     const neutral = "text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700";
 
-    const download = headerLink("Download", "hui.js", DOWNLOAD_ICON, `px-3 font-medium shadow-xs ${neutral}`);
+    const download = headerLink("Download", "hui.js", DOWNLOAD_ICON, `px-2 md:px-3 font-medium shadow-xs ${neutral}`);
     download.download = "hui.js";
 
     return header(
@@ -586,12 +589,12 @@ function pageHeader() {
                 div(builtWithBadge()).$class("hidden lg:block")
             ).$class("flex items-center gap-3"),
             div(
-                headerLink("Interactive Demos", "index.html", PLAY_ICON, `px-3.5 font-semibold shadow-sm ${neutral}`),
+                headerLink("Interactive Demos", "index.html", PLAY_ICON, `px-2 md:px-3.5 font-semibold shadow-sm ${neutral}`),
                 download,
-                headerLink("GitHub", "https://github.com/FS-Frost/hui", GITHUB_ICON, "px-3.5 font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm")
+                headerLink("GitHub", "https://github.com/FS-Frost/hui", GITHUB_ICON, "px-2 md:px-3.5 font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm")
                     .$target("_blank"),
                 themeButton()
-            ).$class("flex items-center gap-3")
+            ).$class("flex items-center gap-1.5 sm:gap-3")
         ).$class(`${PAGE_WIDTH} h-16 flex items-center justify-between gap-4`)
     ).$class("bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-40 shadow-xs px-4 sm:px-6 lg:px-8 transition-colors duration-200");
 }
@@ -701,7 +704,7 @@ function apiCard({ id, title, tag, tagClasses, borderClasses, intro, methods, hi
         div(
             h3(title).$class("text-xl font-bold font-mono text-indigo-600 dark:text-indigo-400"),
             span(tag).$class(`px-2.5 py-0.5 text-xs font-semibold rounded-md whitespace-nowrap ${tagClasses ?? "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300"}`)
-        ).$class("flex items-center justify-between gap-3 mb-3"),
+        ).$class("flex flex-wrap items-center justify-between gap-x-3 gap-y-2 mb-3"),
         p(withCode(intro)).$class("text-sm text-slate-600 dark:text-slate-300 mb-4"),
         hideMethodsTitle
             ? null

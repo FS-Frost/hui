@@ -128,7 +128,7 @@ function todoApp() {
             div(
                 input()
                     .$id("new-task")
-                    .$class("flex-1 px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-800 transition")
+                    .$class("flex-1 min-w-0 px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-800 transition")
                     .$placeholder("What needs to be done? (Press Enter to add)")
                     .$value(newTodoInput)
                     .$onInput((e) => newTodoInput = e.target.value)
@@ -151,7 +151,7 @@ function todoApp() {
                 completedCount > 0 ? button("Clear Completed")
                     .$class("text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition cursor-pointer")
                     .$onClick(clearCompleted) : div()
-            ).$class("flex items-center justify-between gap-4 mb-4 pb-3 border-b border-slate-100 dark:border-slate-800"),
+            ).$class("flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-4 pb-3 border-b border-slate-100 dark:border-slate-800"),
 
             // Task List
             filteredTasks.length === 0 
