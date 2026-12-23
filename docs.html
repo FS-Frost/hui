@@ -9,7 +9,7 @@
             window.HUI_BUILD_HASH = "__BUILD_HASH__";
             tailwind.config = { darkMode: 'class' };
             (function() {
-                const theme = localStorage.getItem('hui_theme') || 'system';
+                const theme = localStorage.getItem('hui_theme') || 'light';
                 const isDark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
                 if (isDark) document.documentElement.classList.add('dark');
                 else document.documentElement.classList.remove('dark');

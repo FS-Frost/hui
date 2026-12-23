@@ -8,7 +8,7 @@
         <script>
             tailwind.config = { darkMode: 'class' };
             (function() {
-                const theme = localStorage.getItem('hui_theme') || 'system';
+                const theme = localStorage.getItem('hui_theme') || 'light';
                 const isDark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
                 if (isDark) document.documentElement.classList.add('dark');
                 else document.documentElement.classList.remove('dark');
@@ -64,8 +64,8 @@
                                 GitHub Repo
                             </a>
                             <button class="theme-toggle-btn inline-flex items-center gap-1.5 h-8 px-3 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition shadow-2xs cursor-pointer" title="Toggle Theme (Light / Dark / System)">
-                                <span class="theme-icon text-sm">💻</span>
-                                <span class="theme-label">System</span>
+                                <span class="theme-icon text-sm">☀️</span>
+                                <span class="theme-label">Light</span>
                             </button>
                         </div>
                     </div>
@@ -398,7 +398,7 @@
                 const ThemeManager = {
                     key: 'hui_theme',
                     get() {
-                        return localStorage.getItem(this.key) || 'system';
+                        return localStorage.getItem(this.key) || 'light';
                     },
                     set(theme) {
                         localStorage.setItem(this.key, theme);

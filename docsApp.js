@@ -503,7 +503,7 @@ let sidebarScroll = 0;
 
 function getTheme() {
     const theme = localStorage.getItem(THEME_KEY);
-    return Object.hasOwn(THEMES, theme) ? theme : "system";
+    return Object.hasOwn(THEMES, theme) ? theme : "light";
 }
 
 function applyTheme() {
