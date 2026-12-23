@@ -28,6 +28,37 @@ function saveTasks() {
     }
 }
 
+function filterButton(text, isSelected, onClick) {
+    return button(text)
+        .$class(`px-3 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer ${
+            isSelected
+                ? "bg-indigo-600 text-white shadow-sm"
+                : "text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
+        }`)
+        .$onClick(onClick);
+}
+
+function taskItem(task, onToggle, onDelete) {
+    return div(
+        div(
+            input()
+                .$type("checkbox")
+                .$checked(task.completed)
+                .$class("w-4 h-4 text-indigo-600 rounded border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:ring-indigo-500 cursor-pointer")
+                .$onChange(onToggle),
+            p(task.text).$class(`text-sm transition ${
+                task.completed
+                    ? "line-through text-slate-400 dark:text-slate-500"
+                    : "text-slate-700 dark:text-slate-200 font-medium"
+            }`)
+        ).$class("flex items-center gap-3 flex-1"),
+
+        button("Delete")
+            .$class("px-2.5 py-1 text-xs font-medium text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded transition cursor-pointer")
+            .$onClick(onDelete)
+    ).$class("flex items-center justify-between p-3 rounded-lg border border-slate-100 dark:border-slate-800 hover:border-slate-200 dark:hover:border-slate-700 hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition mb-2");
+}
+
 function todoApp() {
     function addTask() {
         const trimmed = newTodoInput.trim();
@@ -96,6 +127,7 @@ function todoApp() {
             // Add Input Bar
             div(
                 input()
+                    .$id("new-task")
                     .$class("flex-1 px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-800 transition")
                     .$placeholder("What needs to be done? (Press Enter to add)")
                     .$value(newTodoInput)
@@ -111,27 +143,9 @@ function todoApp() {
             // Filter Tabs & Clear Actions
             div(
                 div(
-                    button(`All (${tasks.length})`)
-                        .$class(`px-3 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer ${
-                            currentFilter === "all"
-                                ? "bg-indigo-600 text-white shadow-sm"
-                                : "text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
-                        }`)
-                        .$onClick(() => setFilter("all")),
-                    button(`Active (${activeCount})`)
-                        .$class(`px-3 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer ${
-                            currentFilter === "active"
-                                ? "bg-indigo-600 text-white shadow-sm"
-                                : "text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
-                        }`)
-                        .$onClick(() => setFilter("active")),
-                    button(`Completed (${completedCount})`)
-                        .$class(`px-3 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer ${
-                            currentFilter === "completed"
-                                ? "bg-indigo-600 text-white shadow-sm"
-                                : "text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
-                        }`)
-                        .$onClick(() => setFilter("completed"))
+                    filterButton(`All (${tasks.length})`, currentFilter === "all", () => setFilter("all")),
+                    filterButton(`Active (${activeCount})`, currentFilter === "active", () => setFilter("active")),
+                    filterButton(`Completed (${completedCount})`, currentFilter === "completed", () => setFilter("completed"))
                 ).$class("flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg"),
 
                 completedCount > 0 ? button("Clear Completed")
@@ -146,24 +160,7 @@ function todoApp() {
                 )
                 : div(
                     ...filteredTasks.map(task =>
-                        div(
-                            div(
-                                input()
-                                    .$type("checkbox")
-                                    .$checked(task.completed)
-                                    .$class("w-4 h-4 text-indigo-600 rounded border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:ring-indigo-500 cursor-pointer")
-                                    .$onChange(() => toggleTask(task.id)),
-                                p(task.text).$class(`text-sm transition ${
-                                    task.completed 
-                                        ? "line-through text-slate-400 dark:text-slate-500" 
-                                        : "text-slate-700 dark:text-slate-200 font-medium"
-                                }`)
-                            ).$class("flex items-center gap-3 flex-1"),
-
-                            button("Delete")
-                                .$class("px-2.5 py-1 text-xs font-medium text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded transition cursor-pointer")
-                                .$onClick(() => deleteTask(task.id))
-                        ).$class("flex items-center justify-between p-3 rounded-lg border border-slate-100 dark:border-slate-800 hover:border-slate-200 dark:hover:border-slate-700 hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition mb-2")
+                        taskItem(task, () => toggleTask(task.id), () => deleteTask(task.id))
                     )
                 ).$class("space-y-1")
         );

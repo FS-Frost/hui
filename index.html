@@ -89,7 +89,7 @@
                             <span>User Directory</span>
                         </button>
                         <button class="demo-tab px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 flex items-center gap-2 transition cursor-pointer" data-target="app-counter">
-                            <span>Goal Tracker</span>
+                            <span>Counter</span>
                         </button>
                     </div>
                 </div>
@@ -185,8 +185,8 @@
                         filename: "userTable.js"
                     },
                     "app-counter": {
-                        title: "Goal Tracker & Counter",
-                        desc: "Interactive progress tracker demonstrating reactive calculations, dynamic progress bar, and step controls.",
+                        title: "Counter",
+                        desc: "Minimal example: a variable, a component function, and render().",
                         filename: "counter.js"
                     }
                 };
@@ -213,9 +213,9 @@
                     const tokens = [
                         { type: 'comm', regex: /\/\/[^\n]*/ },
                         { type: 'str',  regex: /(?:'[^'\\]*(?:\\.[^'\\]*)*'|"[^"\\]*(?:\\.[^"\\]*)*"|`[\s\S]*?`)/ },
-                        { type: 'kw',   regex: /\b(function|return|let|const|var|if|else|for|typeof|new|async|await)\b/ },
+                        { type: 'kw',   regex: /\b(?:function|return|let|const|var|if|else|for|typeof|new|async|await)\b/ },
                         { type: 'num',  regex: /\b\d+\b/ },
-                        { type: 'hui',  regex: /\b(div|h1|p|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|newApp|render)\b|\$(?:class|append|style|id|onClick|onInput|onChange|onKeyDown|value|checked|placeholder|type|href|target)\b/ }
+                        { type: 'hui',  regex: /\b(?:div|h1|p|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|newApp|render)\b|\$(?:class|append|style|id|onClick|onInput|onChange|onKeyDown|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
                     ];
 
                     const masterRegex = new RegExp(tokens.map(t => '(' + t.regex.source + ')').join('|'), 'g');
@@ -310,8 +310,9 @@
                 }
 
                 function activateTab(targetId) {
+                    if (!Object.hasOwn(demoMeta, targetId)) targetId = "app-todo";
                     currentTargetId = targetId;
-                    const meta = demoMeta[targetId] || demoMeta["app-todo"];
+                    const meta = demoMeta[targetId];
 
                     tabs.forEach(t => {
                         const isMatch = t.getAttribute('data-target') === targetId;
@@ -339,6 +340,7 @@
                 tabs.forEach(tab => {
                     tab.addEventListener('click', () => {
                         const targetId = tab.getAttribute('data-target');
+                        if (targetId === currentTargetId) return;
                         activateTab(targetId);
                         window.history.pushState({}, "", `?tab=${targetId}`);
                     });
@@ -424,10 +426,12 @@
                 ThemeManager.init();
                 window.ThemeManager = ThemeManager;
 
-                // Read initial tab from query string
-                const params = new URLSearchParams(window.location.search);
-                const initialTab = params.get('tab') || "app-todo";
-                activateTab(initialTab);
+                // Keep the active tab in sync with the URL, on load and on back/forward
+                function activateTabFromUrl() {
+                    activateTab(new URLSearchParams(window.location.search).get('tab'));
+                }
+                window.addEventListener('popstate', activateTabFromUrl);
+                activateTabFromUrl();
                 setViewMode("split");
             });
         </script>

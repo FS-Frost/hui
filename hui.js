@@ -159,6 +159,7 @@ function button(text = "") {
 /**
  * @typedef {Object} InputProps
  * @property {(classes: string) => Input} $class
+ * @property {(id: string) => Input} $id
  * @property {(value: string) => Input} $value
  * @property {(value: string) => Input} $placeholder
  * @property {(value: string) => Input} $type
@@ -179,6 +180,11 @@ function input() {
 
     element.$class = (value) => {
         element.classList.add(...value.split(" ").filter((x) => x.length > 0));
+        return element;
+    };
+
+    element.$id = (value) => {
+        element.id = value;
         return element;
     };
 
@@ -327,6 +333,19 @@ function th(text = "") {
     return element;
 }
 
+/**
+ * @typedef {Object} TableCellProps
+ * @property {(classes: string) => TableCell} $class
+ * @property {(...children: (HTMLElement|string|number)[]) => TableCell} $append
+ * @property {(columns: number) => TableCell} $colSpan
+ *
+ * @typedef {HTMLTableCellElement & TableCellProps} TableCell
+ */
+
+/**
+ * @param {...(HTMLElement|string|number)} [children]
+ * @returns {TableCell}
+ */
 function td(...children) {
     let element = document.createElement("td");
 
@@ -350,14 +369,35 @@ function td(...children) {
         return element;
     };
 
+    element.$colSpan = (value) => {
+        element.colSpan = value;
+        return element;
+    };
+
     return element;
 }
 
+/**
+ * @typedef {Object} LabelProps
+ * @property {(classes: string) => Label} $class
+ * @property {(inputId: string) => Label} $for
+ *
+ * @typedef {HTMLLabelElement & LabelProps} Label
+ */
+
+/**
+ * @param {string} text
+ * @returns {Label}
+ */
 function label(text = "") {
     let element = document.createElement("label");
     element.innerText = text;
     element.$class = (value) => {
         element.classList.add(...value.split(" ").filter((x) => x.length > 0));
+        return element;
+    };
+    element.$for = (value) => {
+        element.htmlFor = value;
         return element;
     };
     return element;
@@ -465,7 +505,41 @@ function newApp(component, selector = "#app") {
 }
 
 /**
- * Re-renders all registered HUI applications.
+ * Remembers the focused input of an app, so it can be focused again after its DOM is rebuilt.
+ * Only inputs are tracked: restoring a button could leave the focus on a different action.
+ * @param {Element} root
+ * @returns {(() => void) | null} Restores the focus, or null if there is nothing to restore.
+ */
+function captureFocus(root) {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLInputElement) || !root.contains(active)) return null;
+
+    const { id, type, selectionStart, selectionEnd, selectionDirection } = active;
+
+    // Position of the input inside the root, used when it has no id
+    const path = [];
+    for (let node = active; node !== root; node = node.parentElement) {
+        path.unshift(Array.prototype.indexOf.call(node.parentElement.children, node));
+    }
+
+    return () => {
+        const target = id
+            ? document.getElementById(id)
+            : path.reduce((node, index) => node?.children[index], root);
+
+        if (!(target instanceof HTMLInputElement) || target.type !== type || !root.contains(target)) return;
+
+        target.focus({ preventScroll: true });
+
+        // Types such as "number" or "email" do not expose the cursor position
+        if (selectionStart !== null) {
+            target.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+        }
+    };
+}
+
+/**
+ * Re-renders all registered HUI applications, keeping the focus and cursor of the active input.
  */
 function render() {
     for (const app of apps) {
@@ -475,8 +549,10 @@ function render() {
             continue;
         }
 
+        const restoreFocus = captureFocus(root);
         root.innerHTML = "";
         root.appendChild(app.component());
+        restoreFocus?.();
     }
 }
 

@@ -22,15 +22,15 @@ https://fs-frost.github.io/hui/
 | `p(text)` | `.$class(names)` |
 | `a(text)` | `.$class(names)`, `.$href(url)`, `.$target(target)` |
 | `button(text)` | `.$class(names)`, `.$onClick(handler)` |
-| `input()` | `.$class(names)`, `.$value(val)`, `.$placeholder(txt)`, `.$type(type)`, `.$checked(bool)`, `.$onInput(fn)`, `.$onChange(fn)`, `.$onKeyDown(fn)` |
+| `input()` | `.$class(names)`, `.$id(id)`, `.$value(val)`, `.$placeholder(txt)`, `.$type(type)`, `.$checked(bool)`, `.$onInput(fn)`, `.$onChange(fn)`, `.$onKeyDown(fn)` |
 | `table(...children)` | `.$class(names)`, `.$append(...children)` |
 | `thead`, `tbody`, `tr` | `.$class(names)`, `.$append(...children)` |
 | `th(text)` | `.$class(names)` |
-| `td(content)` | `.$class(names)`, `.$append(...children)` |
-| `label(text)` | `.$class(names)` |
+| `td(content)` | `.$class(names)`, `.$append(...children)`, `.$colSpan(columns)` |
+| `label(text)` | `.$class(names)`, `.$for(inputId)` |
 | `span(content)` | `.$class(names)`, `.$append(...children)` |
 | `newApp(component, selector)` | Registers and renders a root component to a CSS selector (default: `#app`). |
-| `render()` | Re-renders all registered HUI applications. |
+| `render()` | Re-renders all registered HUI applications. The focused input keeps its focus, matched by `$id` or, without one, by position. |
 
 ## Quick Start
 
