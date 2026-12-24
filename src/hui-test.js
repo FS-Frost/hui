@@ -1,0 +1,192 @@
+// hui-test: uses a component like a person would, to test it. Optional, load it after hui.js, only in the page of your tests.
+// With modules, import from "./hui-test.module.js".
+
+/**
+ * A component mounted for a test. A target is an element, or a CSS selector.
+ * After each action the page is already updated, and an error of the component makes the action fail.
+ * @typedef {Object} TestScreen
+ * @property {HTMLElement} root - The element that contains the component.
+ * @property {() => string} text - All its text, with single spaces.
+ * @property {(selector: string, text?: string) => any} find - The first element with that selector and, if given, that text inside. It fails if there is none.
+ * @property {(selector: string, text?: string) => any[]} findAll - All of them, or an empty array.
+ * @property {(label: string) => any} field - The field with that label, or with that aria-label.
+ * @property {(target: string | Element) => Promise<void>} click
+ * @property {(target: string | Element, value: string | number) => Promise<void>} type - Replaces what a field contains. In a select, chooses the option with that value or text.
+ * @property {(key: string) => Promise<void>} press - Presses a key where the focus is, such as "Escape". "Enter" in a field sends its form.
+ * @property {() => Promise<void>} leave - Takes the focus away from the current field.
+ * @property {<T>(check: () => T, options?: { timeout?: number }) => Promise<T>} waitFor - Waits until the function returns something true, for example when data arrives, and returns it.
+ * @property {() => void} remove - Removes the component. Call it at the end of the test.
+ */
+
+/** @param {ReturnType<typeof createHui>} hui */
+function createHuiTest({ newApp, guard, flushUpdates }) {
+    const DEFAULT_TIMEOUT = 2000; // Milliseconds
+    let mountCount = 0;
+
+    /**
+     * Shows a component in the page and returns what a test needs to use it.
+     * @param {() => Child} component
+     * @returns {TestScreen}
+     */
+    function mountTest(component) {
+        const root = document.createElement("div");
+        root.id = `hui-test-${++mountCount}`;
+        document.body.append(root);
+
+        let failure = null;
+        const removeApp = newApp(() => guard(component, (reason) => {
+            failure = { reason };
+            return null;
+        }), `#${root.id}`);
+
+        /** Applies the pending changes, and fails if the component failed. */
+        function update() {
+            flushUpdates();
+            if (!failure) return;
+            const { reason } = failure;
+            failure = null;
+            throw reason;
+        }
+
+        /** Waits for the code that runs right after an event, such as the errors of a form. */
+        async function settle() {
+            await new Promise(resolve => setTimeout(resolve));
+            update();
+        }
+
+        function remove() {
+            removeApp();
+            root.remove();
+        }
+
+        function findAll(selector, text = "") {
+            update();
+            return [...root.querySelectorAll(selector)].filter(element => readText(element).includes(text));
+        }
+
+        function find(selector, text = "") {
+            const [element] = findAll(selector, text);
+            if (element) return element;
+            throw new Error(`hui-test: there is no "${selector}"${text && ` with "${text}"`} in: ${readText(root)}`);
+        }
+
+        function field(name) {
+            const byLabel = findAll("label", name).map(label => /** @type {HTMLLabelElement} */ (label).control);
+            const byAttribute = findAll("[aria-label]").filter(element => element.getAttribute("aria-label").includes(name));
+            const element = [...byLabel, ...byAttribute].find(Boolean);
+            if (element) return element;
+            throw new Error(`hui-test: there is no field "${name}" in: ${readText(root)}`);
+        }
+
+        const getElement = (target) => typeof target === "string" ? find(target) : target;
+
+        async function click(target) {
+            const element = getElement(target);
+            if (element.disabled) throw new Error(`hui-test: "${readText(element)}" is disabled, so it cannot be clicked`);
+
+            const options = { bubbles: true, cancelable: true, composed: true };
+            element.dispatchEvent(new PointerEvent("pointerdown", options));
+            const mustFocus = element.dispatchEvent(new MouseEvent("mousedown", options));
+            if (mustFocus) moveFocus(element);
+            element.dispatchEvent(new PointerEvent("pointerup", options));
+            element.dispatchEvent(new MouseEvent("mouseup", options));
+            element.click();
+            await settle();
+        }
+
+        async function type(target, value) {
+            const element = getElement(target);
+            if (element.disabled) throw new Error("hui-test: the field is disabled, so nothing can be written in it");
+            moveFocus(element);
+
+            if (element instanceof HTMLSelectElement) {
+                const option = [...element.options].find(option => option.value === String(value) || option.text === String(value));
+                if (!option) throw new Error(`hui-test: the list has no option "${value}"`);
+                option.selected = true;
+            } else {
+                element.value = String(value);
+            }
+            element.dispatchEvent(new InputEvent("input", { bubbles: true }));
+            element.dispatchEvent(new Event("change", { bubbles: true }));
+            await settle();
+        }
+
+        async function press(key) {
+            const element = /** @type {any} */ (document.activeElement ?? document.body);
+            const isAllowed = element.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+            const isSending = key === "Enter" && element instanceof HTMLInputElement;
+            if (isAllowed && isSending) element.form?.requestSubmit();
+            element.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true }));
+            await settle();
+        }
+
+        async function leave() {
+            moveFocus(null);
+            await settle();
+        }
+
+        async function waitFor(check, { timeout = DEFAULT_TIMEOUT } = {}) {
+            const start = Date.now();
+            for (;;) {
+                update();
+                let result;
+                let reason = null;
+                try {
+                    result = check();
+                } catch (error) {
+                    reason = error; // For example, find() before the element exists
+                }
+                if (result) return result;
+                if (Date.now() - start >= timeout) {
+                    throw reason ?? new Error(`hui-test: it did not happen in ${timeout} ms: ${check}. The page shows: ${readText(root)}`);
+                }
+                await new Promise(resolve => setTimeout(resolve, 10));
+            }
+        }
+
+        const text = () => {
+            update();
+            return readText(root);
+        };
+
+        try {
+            update();
+        } catch (reason) {
+            remove();
+            throw reason;
+        }
+        return { root, text, find, findAll, field, click, type, press, leave, waitFor, remove };
+    }
+
+    /** The text of an element, with single spaces. */
+    function readText(element) {
+        return element.textContent.replace(/\s+/g, " ").trim();
+    }
+
+    /** Moves the focus. If the window is not in front, the browser does not send its events, so they are sent here. */
+    function moveFocus(element) {
+        const previous = document.activeElement;
+        const next = element?.closest("a[href], button, input, select, textarea, [tabindex]") ?? null;
+        if (next === previous) return;
+
+        const sendIfMissing = (target, names, change) => {
+            const missing = new Set(names);
+            const controller = new AbortController();
+            for (const name of names) target?.addEventListener(name, () => missing.delete(name), { signal: controller.signal });
+            change();
+            controller.abort();
+            for (const name of missing) target?.dispatchEvent(new FocusEvent(name, { bubbles: name.startsWith("focus") }));
+        };
+
+        if (previous !== document.body) sendIfMissing(previous, ["blur", "focusout"], () => /** @type {any} */ (previous)?.blur());
+        if (next) sendIfMissing(next, ["focus", "focusin"], () => next.focus({ preventScroll: true }));
+    }
+
+    return { mountTest };
+}
+
+if (!globalThis.hui) throw new Error("hui: load hui.js before hui-test.js");
+if (!globalThis.hui.mountTest) Object.assign(globalThis.hui, createHuiTest(globalThis.hui));
+
+/** @type {ReturnType<typeof createHuiTest>["mountTest"]} */
+globalThis.mountTest = globalThis.hui.mountTest;

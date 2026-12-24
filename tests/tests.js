@@ -556,7 +556,7 @@ test("render: explains how to migrate", () => {
 });
 
 test("module: shares its signals with the script", async () => {
-    const files = ["../src/hui.module.js", "../src/hui-data.module.js", "../src/hui-router.module.js", "../src/hui-forms.module.js", "../src/hui-list.module.js"];
+    const files = ["../src/hui.module.js", "../src/hui-data.module.js", "../src/hui-router.module.js", "../src/hui-forms.module.js", "../src/hui-list.module.js", "../src/hui-test.module.js"];
     const modules = Object.assign({}, ...await Promise.all(files.map(file => import(file))));
     const missing = Object.keys(hui).filter(name => modules[name] !== hui[name]);
     equal(missing, ["render"]);
@@ -1776,6 +1776,66 @@ test("virtualList: explains what is missing", () => {
     const create = (options) => () => virtualList([], item => item, showItem, options);
     throws(create({ height: "400px" }), "rowHeight");
     throws(create({ rowHeight: 40, height: 400 }), "unit");
+});
+
+// --- hui-test ---
+
+function contactForm(save) {
+    const contact = createForm({
+        initial: { name: "", mail: "", role: "a" },
+        validate: ({ name, mail }) => ({ name: !name && "Write a name", mail: !mail.includes("@") && "Invalid email" }),
+        save
+    });
+    const line = (text, name, control) => div(label(text, control.$field(contact, name)), when(contact.error(name), () => p(contact.error(name))));
+    return form(
+        line("Name", "name", input()),
+        line("Email", "mail", input()),
+        line("Role", "role", select(option("Admin").$value("a"), option("Guest").$value("g"))),
+        button("Save").$attr("disabled", contact.isSaving),
+        p(contact.result)
+    ).$onSubmit(contact.submit);
+}
+
+test("mountTest: uses a form like a person", async () => {
+    const screen = mountTest(() => contactForm(values => new Promise(resolve => setTimeout(() => resolve(`Saved ${values.name}, ${values.role}`), 30))));
+    await screen.type(screen.field("Email"), "ana");
+    equal(screen.text().includes("Invalid email"), false);
+    await screen.click(screen.field("Name")); // Leaves the previous field
+    equal(screen.text().includes("Invalid email"), true);
+    await screen.type(screen.field("Email"), "ana@example.com");
+    await screen.click(screen.find("button", "Save"));
+    equal([screen.text().includes("Write a name"), document.activeElement === screen.field("Name")], [true, true]);
+    await screen.type(screen.field("Name"), "Ana");
+    await screen.type(screen.field("Role"), "Guest");
+    await screen.leave();
+    screen.field("Name").focus();
+    await screen.press("Enter");
+    let message;
+    await screen.click(screen.find("button")).catch(error => { message = error.message; });
+    equal(message, 'hui-test: "Save" is disabled, so it cannot be clicked');
+    await screen.waitFor(() => screen.text().includes("Saved Ana, g"));
+    screen.remove();
+    equal(document.getElementById(screen.root.id), null);
+});
+
+test("mountTest: an error of the component makes the test fail", async () => {
+    throws(() => mountTest(() => { throw new Error("broken"); }), "broken");
+    const user = signal({ name: "Ana" });
+    const screen = mountTest(() => div(button("Log out").$onClick(() => user.set(null)), p(() => user().name)));
+    let message;
+    await screen.click("button").catch(error => { message = error.message; });
+    equal(message.includes("null"), true);
+    screen.remove();
+});
+
+test("mountTest: explains what it did not find", async () => {
+    const screen = mountTest(() => p("Hello"));
+    throws(() => screen.find("button", "Save"), 'there is no "button" with "Save" in: Hello');
+    throws(() => screen.field("Name"), 'no field "Name"');
+    let message;
+    await screen.waitFor(() => screen.text() === "Bye", { timeout: 30 }).catch(error => { message = error.message; });
+    equal(message.includes("did not happen in 30 ms") && message.includes("The page shows: Hello"), true);
+    screen.remove();
 });
 
 // --- Performance ---
