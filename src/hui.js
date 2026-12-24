@@ -66,6 +66,12 @@ function createHui() {
     let isUpdateScheduled = false;
 
     /**
+     * What hui-dev.js needs to know. Without it, this is null and costs nothing.
+     * @type {{ created: (node: any) => void, changed: (node: any, previous: any, value: any) => void, ran: (node: any) => void, failed: (scope: any, reason: any) => void, flushed: () => void } | null}
+     */
+    let inspector = null;
+
+    /**
      * Creates a value that updates whatever reads it.
      * Replace the value with set() or update(): changing an object or array in place goes unnoticed.
      * @template T
@@ -74,6 +80,7 @@ function createHui() {
      */
     function signal(initialValue) {
         const node = { value: initialValue, observers: new Set() };
+        inspector?.created(node);
         let hasWarned = false;
 
         const read = () => {
@@ -91,6 +98,7 @@ function createHui() {
                 }
                 return;
             }
+            inspector?.changed(node, node.value, value);
             node.value = value;
             for (const observer of node.observers) markOutdated(observer, DIRTY);
         };
@@ -147,7 +155,12 @@ function createHui() {
      * @returns {() => void} Stops the effect.
      */
     function effect(run) {
-        const node = createObserver(run, true);
+        return createEffect(run, null);
+    }
+
+    /** An effect that knows which node of the page it keeps up to date, so that hui-dev.js can point at it. */
+    function createEffect(run, target) {
+        const node = createObserver(run, true, target);
         refresh(node);
         return () => dispose(node);
     }
@@ -189,6 +202,7 @@ function createHui() {
             pendingEffects.clear();
             effects.forEach(refresh);
         }
+        inspector?.flushed();
     }
 
     function createScope() {
@@ -197,8 +211,8 @@ function createHui() {
         return scope;
     }
 
-    function createObserver(run, isEffect) {
-        return Object.assign(createScope(), {
+    function createObserver(run, isEffect, target = null) {
+        const node = Object.assign(createScope(), {
             id: nextNodeId++,
             run,
             isEffect,
@@ -207,8 +221,11 @@ function createHui() {
             value: undefined,
             error: null,
             sources: new Set(),
-            observers: new Set()
+            observers: new Set(),
+            target
         });
+        inspector?.created(node);
+        return node;
     }
 
     function runAs(observer, owner, run) {
@@ -270,6 +287,7 @@ function createHui() {
     }
 
     function runObserver(node) {
+        if (node.isEffect) inspector?.ran(node);
         clearScope(node);
         unsubscribe(node);
 
@@ -296,6 +314,7 @@ function createHui() {
     // Logs an error, and passes it to the closest guard()
     function reportError(scope, reason) {
         console.error(reason);
+        inspector?.failed(scope, reason);
         for (let owner = scope; owner; owner = owner.owner) {
             if (owner.handleError) return owner.handleError(reason);
         }
@@ -508,7 +527,7 @@ function createHui() {
         const end = document.createComment("");
         const region = document.createDocumentFragment();
         region.append(start, end);
-        effect(() => update(start, end));
+        createEffect(() => update(start, end), start);
         return region;
     }
 
@@ -586,8 +605,8 @@ function createHui() {
     // ---------------------------------------------------------------------------
 
     // Applies a value now or, if it is a function, every time its signals change
-    function bind(value, apply) {
-        if (typeof value === "function") effect(() => apply(value()));
+    function bind(element, value, apply) {
+        if (typeof value === "function") createEffect(() => apply(value()), element);
         else apply(value);
     }
 
@@ -598,7 +617,7 @@ function createHui() {
     function addSharedMethods(element) {
         element.$class = (classes) => {
             let current = [];
-            bind(classes, (value) => {
+            bind(element, classes, (value) => {
                 const next = String(value ?? "").split(/\s+/).filter(name => name !== "");
                 element.classList.remove(...current.filter(name => !next.includes(name)));
                 element.classList.add(...next);
@@ -608,7 +627,7 @@ function createHui() {
         };
 
         element.$style = (property, value) => {
-            bind(value, (text) => {
+            bind(element, value, (text) => {
                 if (property.startsWith("--")) element.style.setProperty(property, text);
                 else element.style[property] = text;
             });
@@ -616,7 +635,7 @@ function createHui() {
         };
 
         element.$attr = (name, value) => {
-            bind(value, (content) => {
+            bind(element, value, (content) => {
                 if (content === null || content === undefined || content === false) element.removeAttribute(name);
                 else element.setAttribute(name, content === true ? "" : String(content));
             });
@@ -649,7 +668,7 @@ function createHui() {
     function addProperties(element, properties) {
         for (const [method, property] of Object.entries(properties)) {
             element[method] = (value) => {
-                bind(value, (content) => { element[property] = content; });
+                bind(element, value, (content) => { element[property] = content; });
                 return element;
             };
         }
@@ -715,7 +734,7 @@ function createHui() {
     }
 
     function bindField(element, value, show) {
-        bind(value, show);
+        bind(element, value, show);
         if (typeof value !== "function") return;
 
         const sources = fieldSources.get(element) ?? [];
@@ -1265,7 +1284,7 @@ function createHui() {
         throw new Error("hui: render() was removed in v2. Keep your state in signal() and the page updates itself, or load hui-v1.js instead. See docs.html#migration");
     }
 
-    return {
+    const publicNames = {
         signal, computed, effect, onCleanup, untracked, flushUpdates, each, when, newApp,
         tag, guard,
         div, header, nav, main, section, aside, footer, ul, ol,
@@ -1273,6 +1292,10 @@ function createHui() {
         p, a, img, button, form, label, input, textarea, select,
         option, table, thead, tbody, tr, th, td, dialog, render
     };
+
+    // Only for hui-dev.js, so it is not listed with the public names
+    Object.defineProperty(publicNames, "setInspector", { value: (nextInspector) => { inspector = nextInspector; } });
+    return publicNames;
 }
 
 // If a page loads hui twice, the first copy wins: signals only work within the same copy

@@ -11,7 +11,12 @@
             const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
             document.documentElement.classList.toggle("dark", theme === "dark" || (theme === "system" && prefersDark));
         </script>
-        <script type="module" src="./main.js"></script>
+        <script type="module">
+            // Open the demo with ?dev to see the panel of hui-dev.js, until the tab is closed
+            if (new URLSearchParams(location.search).has("dev")) sessionStorage.setItem("hui_backoffice_dev", "on");
+            if (sessionStorage.getItem("hui_backoffice_dev")) await import("../../src/hui-dev.module.js");
+            import("./main.js");
+        </script>
     </head>
 
     <body class="bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen antialiased font-sans">

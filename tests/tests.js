@@ -1838,6 +1838,38 @@ test("mountTest: explains what it did not find", async () => {
     screen.remove();
 });
 
+// --- hui-dev ---
+
+// Opens a page with the panel, which reads the names of the signals from the files
+async function openDevPage() {
+    const frame = document.createElement("iframe");
+    frame.src = new URL("./dev.html", document.baseURI).href;
+    const isLoaded = new Promise(resolve => frame.addEventListener("load", resolve));
+    sandbox.append(frame);
+    await isLoaded;
+    const view = /** @type {any} */ (frame.contentWindow);
+    const readPanel = () => [...view.document.getElementById("hui-dev").shadowRoot.querySelectorAll("li")].map(item => item.textContent);
+    return { view, readPanel };
+}
+
+test("hui-dev: tells which signal changed and how many parts were updated", async () => {
+    const { view, readPanel } = await openDevPage();
+    view.document.querySelector("button").click();
+    await settle(100);
+    const [last] = readPanel();
+    equal([last.includes("count (dev.js:"), last.includes("0 → 1"), last.includes("2 parts updated")], [true, true, true]);
+});
+
+test("hui-dev: tells which component has an error, and names what is inside a resource", async () => {
+    const { view, readPanel } = await openDevPage();
+    await settle(100);
+    equal(readPanel().some(text => text.includes("user.data (dev.js:") && text.includes('"Ana"')), true);
+    view.document.querySelectorAll("button")[1].click();
+    await settle(100);
+    const [last] = readPanel();
+    equal([/, in profile \(dev\.js:\d+\) in devPage \(dev\.js:\d+\)$/.test(last), view.document.getElementById("hui-dev").shadowRoot.getElementById("open").className], [true, "failed"]);
+});
+
 // --- Performance ---
 
 test("performance: changing 1 of 1,000 rows takes less than 16 ms", () => {
