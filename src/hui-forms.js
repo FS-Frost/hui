@@ -51,6 +51,7 @@ function createHuiForms({ signal, computed, untracked }) {
         const saveError = signal(/** @type {any} */ (null));
         const result = signal(/** @type {T | undefined} */ (undefined));
         const elements = new Map(); // The element of each field
+        let resetCount = 0;
 
         const errors = computed(() => {
             const current = validate(values());
@@ -126,7 +127,12 @@ function createHuiForms({ signal, computed, untracked }) {
          */
         function onBlur(name) {
             checkName(name);
-            return () => afterPointer(() => visit(name));
+            return () => {
+                const count = resetCount;
+                afterPointer(() => {
+                    if (count === resetCount) visit(name); // Otherwise, that click was on a button such as "Cancel"
+                });
+            };
         }
 
         // Used by $field()
@@ -191,6 +197,7 @@ function createHuiForms({ signal, computed, untracked }) {
          * @param {V} [nextValues]
          */
         function reset(nextValues = initial) {
+            resetCount++;
             saved.set({ ...nextValues });
             values.set({ ...nextValues });
             visited.set({});

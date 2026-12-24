@@ -1,12 +1,6 @@
-import { createRouter } from "../../src/hui-router.module.js";
+import { createRouter, lazy } from "../../src/hui-router.module.js";
 import { canEdit, session } from "./session.js";
 import { errorPage } from "./pages/error.js";
-import { homePage } from "./pages/home.js";
-import { loginPage } from "./pages/login.js";
-import { notFoundPage } from "./pages/notFound.js";
-import { userPage } from "./pages/user.js";
-import { userFormPage } from "./pages/userForm.js";
-import { usersPage } from "./pages/users.js";
 
 const EDIT_ROUTES = ["/users/new", "/users/:id/edit"];
 
@@ -16,15 +10,25 @@ function getNextUrl({ next }) {
 }
 
 export const router = createRouter({
+    // The file of each screen is downloaded the first time it is opened. Its name lets the editor check the export
     routes: {
-        "/": homePage,
-        "/login": loginPage,
-        "/users": usersPage,
-        "/users/new": userFormPage,
-        "/users/:id": userPage,
-        "/users/:id/edit": userFormPage
+        "/": lazy(() => import("./pages/home.js"), "homePage"),
+        "/login": lazy(() => import("./pages/login.js"), "loginPage"),
+        "/activity": lazy(() => import("./pages/activity.js"), "activityPage"),
+        "/users": lazy(() => import("./pages/users.js"), "usersPage"),
+        "/users/new": lazy(() => import("./pages/userForm.js"), "userFormPage"),
+        "/users/:id/edit": lazy(() => import("./pages/userForm.js"), "userFormPage"),
+
+        // The layout stays while the user moves between its tabs
+        "/users/:id": {
+            layout: lazy(() => import("./pages/user.js"), "userLayout"),
+            routes: {
+                "/": lazy(() => import("./pages/user.js"), "userDetails"),
+                "/notes": lazy(() => import("./pages/userNotes.js"), "userNotes")
+            }
+        }
     },
-    notFound: notFoundPage,
+    notFound: lazy(() => import("./pages/notFound.js"), "notFoundPage"),
     onError: errorPage,
 
     // This only decides which screen to show. A real API must check the permissions again

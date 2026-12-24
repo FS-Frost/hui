@@ -20,6 +20,22 @@ let users = [
     { id: 8, name: "Hugo Reyes", mail: "hugo.reyes@example.com", role: "Support" }
 ];
 
+let notes = [
+    { id: 1, userId: 5, text: "Prefers to be contacted by email." },
+    { id: 2, userId: 5, text: "Back from vacation in March." }
+];
+
+const ACTIONS = ["logged in", "changed their password", "downloaded a report", "updated their profile", "logged out"];
+const MINUTE = 60_000;
+
+// From the newest to the oldest
+const activity = Array.from({ length: 5000 }, (_, index) => ({
+    id: 5000 - index,
+    date: new Date(Date.UTC(2026, 0, 31, 18) - index * 7 * MINUTE).toISOString(),
+    person: users[index * 5 % users.length].name,
+    action: ACTIONS[index * 3 % ACTIONS.length]
+}));
+
 export const ROLES = ["Designer", "Developer", "Manager", "Support"];
 
 // Like fetch(), it stops when the request is cancelled
@@ -56,10 +72,29 @@ export function getUser(id, abortSignal) {
 export function saveUser(user) {
     return send(() => {
         const isMailTaken = users.some(other => other.id !== user.id && other.mail === user.mail);
-        if (isMailTaken) throw new Error("Another user has this email.");
+        if (isMailTaken) {
+            // The form shows each message next to its field
+            throw Object.assign(new Error("The data was rejected."), { fields: { mail: "Another user has this email." } });
+        }
 
         const saved = { ...user, id: user.id ?? Math.max(...users.map(({ id }) => id)) + 1 };
         users = user.id ? users.map(other => other.id === user.id ? saved : other) : [...users, saved];
         return saved;
     });
+}
+
+export function getNotes(userId, abortSignal) {
+    return send(() => notes.filter(note => String(note.userId) === userId), abortSignal);
+}
+
+export function addNote(userId, text) {
+    return send(() => {
+        const note = { id: notes.length + 1, userId: Number(userId), text };
+        notes = [...notes, note];
+        return note;
+    });
+}
+
+export function getActivity(abortSignal) {
+    return send(() => activity, abortSignal);
 }

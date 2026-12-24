@@ -1,5 +1,6 @@
-// A small system with several screens, built with hui, hui-data and hui-router. Its API is simulated in api.js.
+// A small system with several screens, built with hui and its optional files. Its API is simulated in api.js.
 import { a, button, div, header, main, nav, newApp, span, strong, when } from "../../src/hui.module.js";
+import { loadingBar } from "./components.js";
 import { router } from "./router.js";
 import { logOut, session } from "./session.js";
 
@@ -20,7 +21,7 @@ function topBar() {
     return header(
         div(
             strong("hui backoffice"),
-            nav(navLink("Home", "/"), navLink("Users", "/users"), demosLink()).$class("flex gap-4")
+            nav(navLink("Home", "/"), navLink("Users", "/users"), navLink("Activity", "/activity"), demosLink()).$class("flex flex-wrap gap-x-4 gap-y-2")
         ).$class("flex flex-wrap items-center gap-x-6 gap-y-2"),
         div(
             span(() => session()?.name).$class("text-sm font-medium"),
@@ -31,6 +32,7 @@ function topBar() {
 
 function app() {
     return div(
+        when(router.isLoading, loadingBar),
         when(session, topBar),
         main(router.view()).$class("max-w-4xl mx-auto px-4 sm:px-6 py-8")
     );

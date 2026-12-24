@@ -61,9 +61,9 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
             reloadCount.update(count => count + 1);
         }
 
-        function show(nextData, nextError, isStillLoading) {
+        function show(nextData, nextError, isStillLoading, isErrorShown = false) {
             replace(data, nextData);
-            error.set(nextError);
+            error.set(nextError, isErrorShown);
             isLoading.set(isStillLoading);
             isRetrying.set(false);
         }
@@ -75,7 +75,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
 
             const announceRetry = () => {
                 request.isRetrying = true;
-                for (const listener of request.listeners) listener();
+                for (const { showRetry } of request.listeners) showRetry();
             };
             request.promise = loadWithRetries(currentSource, controller.signal, announceRetry);
             return request;
@@ -132,13 +132,13 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
             };
 
             let isNeeded = true;
-            const showRetry = () => isRetrying.set(true);
-            request.listeners.add(showRetry);
-            if (request.isRetrying) showRetry();
+            const listener = { showRetry: () => isRetrying.set(true), isErrorShown: error.isShown };
+            request.listeners.add(listener);
+            if (request.isRetrying) listener.showRetry();
 
             onCleanup(() => {
                 isNeeded = false;
-                request.listeners.delete(showRetry);
+                request.listeners.delete(listener);
                 if (request.listeners.size > 0) return;
                 forgetRequest();
                 request.controller.abort();
@@ -155,7 +155,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
                 (reason) => {
                     if (!isNeeded) return;
                     forgetRequest();
-                    show(data.peek(), reason, false);
+                    show(data.peek(), reason, false, [...request.listeners].some(({ isErrorShown }) => isErrorShown()));
                 }
             );
         });
@@ -250,9 +250,10 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
                 isShown = true;
                 return error();
             },
-            set: (reason) => {
+            isShown: () => isShown,
+            set: (reason, isShownElsewhere = false) => {
                 replace(error, reason);
-                if (reason !== null && !isShown) console.error(reason);
+                if (reason !== null && !isShown && !isShownElsewhere) console.error(reason);
             }
         };
     }

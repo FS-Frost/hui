@@ -1,5 +1,5 @@
 // Pieces shared by several screens
-import { a, button, div, h1, onCleanup, p, signal, when } from "../../src/hui.module.js";
+import { a, button, div, h1, label, onCleanup, p, signal, span, when } from "../../src/hui.module.js";
 import { router } from "./router.js";
 
 const LOADING_DELAY = 200; // Milliseconds
@@ -48,13 +48,39 @@ export function errorMessage(getError, ...actions) {
     ).$class("flex flex-wrap items-center justify-between gap-3 mb-4 px-4 py-3 text-sm rounded-lg text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50"));
 }
 
+// A field of a form made with createForm(), with its error below
+export function formField(form, name, text, control) {
+    const errorId = `${name}-error`;
+    const error = form.error(name);
+
+    return div(
+        label(
+            span(text).$class("block mb-1 text-sm font-medium"),
+            control.$field(form, name).$attr("aria-describedby", () => error() ? errorId : null).$class(fieldClass)
+        ).$class("block"),
+        when(error, () => p(error).$id(errorId).$class("mt-1 text-sm text-rose-700 dark:text-rose-300"))
+    );
+}
+
 // Appears only if the wait is noticeable, so that fast answers do not make the page flicker
-function loadingMessage() {
+function afterDelay(view) {
     const isVisible = signal(false);
     const timer = setTimeout(() => isVisible.set(true), LOADING_DELAY);
     onCleanup(() => clearTimeout(timer));
 
-    return when(isVisible, () => p("Loading…").$class(mutedClass));
+    return when(isVisible, view);
+}
+
+function loadingMessage() {
+    return afterDelay(() => p("Loading…").$class(mutedClass));
+}
+
+// While the file of a screen is downloading
+export function loadingBar() {
+    return afterDelay(() => div()
+        .$attr("role", "progressbar")
+        .$attr("aria-label", "Loading the screen")
+        .$class("fixed top-0 inset-x-0 h-1 bg-indigo-600 animate-pulse"));
 }
 
 function retryMessage() {

@@ -1076,6 +1076,23 @@ test("resource: a shared request shares its error and its retries", async () => 
     equal([calls, first.error().message, second.error().message, late.error().message, first.isRetrying()], [2, "offline", "offline", "offline", false]);
 });
 
+test("resource: a shared error goes to the console only if no part shows it", async () => {
+    const load = () => { throw new Error("offline"); };
+    const open = (cache) => resource(() => 1, load, { cache });
+    const messages = [];
+    const original = console.error;
+    console.error = (error) => messages.push(error.message);
+    try {
+        open("shown");
+        open("shown").error();
+        open("not shown");
+        await settle(20);
+    } finally {
+        console.error = original;
+    }
+    equal(messages, ["offline"]);
+});
+
 test("router: navigateFromHere() does nothing once its screen is closed", async () => {
     let router;
     let goTo;
@@ -1458,6 +1475,17 @@ test("form: the error of a field waits until the click that leaves it ends", asy
     document.dispatchEvent(new Event("pointerup"));
     await settle(5);
     equal(find("#mail-error").textContent, "Invalid email");
+});
+
+test("form: a click on Cancel does not show the error of the field that it leaves", async () => {
+    const testForm = createTestForm();
+    mount(() => div(input().$field(testForm, "mail"), button("Cancel").$onClick(() => testForm.reset())));
+    find("button").dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    find("input").dispatchEvent(new Event("blur"));
+    find("button").dispatchEvent(new Event("pointerup", { bubbles: true }));
+    find("button").click();
+    await settle();
+    equal(testForm.error("mail")(), null);
 });
 
 // --- hui-list ---
