@@ -1,6 +1,6 @@
 import { a, div, each, input, li, p, span, ul, when } from "../../hui.module.js";
 import { resource } from "../../hui-data.module.js";
-import { searchUsers } from "../api.js";
+import { isTemporary, searchUsers } from "../api.js";
 import { fieldClass, loaded, mutedClass, pageTitle, primaryLink } from "../components.js";
 import { router } from "../router.js";
 import { canEdit } from "../session.js";
@@ -18,7 +18,12 @@ function userRow(user) {
 export function usersPage() {
     // The search lives in the address: it can be shared, and Back returns to it
     const search = () => router.query().q ?? "";
-    const users = resource(search, (text, { signal }) => searchUsers(text, signal), { keepPrevious: true });
+    const users = resource(search, (text, { signal }) => searchUsers(text, signal), {
+        cache: "users",
+        keepPrevious: true,
+        retries: 2,
+        shouldRetry: isTemporary
+    });
 
     return [
         pageTitle("Users", when(canEdit, () => primaryLink("New user", router.href("/users/new")))),

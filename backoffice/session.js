@@ -1,3 +1,4 @@
+import { clearCache } from "../hui-data.module.js";
 import { computed, signal } from "../hui.module.js";
 
 const STORAGE_KEY = "hui_backoffice_session";
@@ -21,5 +22,6 @@ export function logIn(account) {
 
 export function logOut() {
     sessionStorage.removeItem(STORAGE_KEY);
+    clearCache(); // The next user must not see data of this one
     session.set(null);
 }

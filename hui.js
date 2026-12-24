@@ -96,7 +96,7 @@ function createHui() {
 
         read.update = (change) => read.set(change(node.value));
 
-        return read;
+        return explainText(read);
     }
 
     /**
@@ -124,6 +124,19 @@ function createHui() {
             return getValue();
         };
 
+        return explainText(read);
+    }
+
+    // "Hi " + name is an easy mistake: it shows the current value, but that text never changes
+    function explainText(read) {
+        let hasWarned = false;
+        read.toString = () => {
+            if (!hasWarned) {
+                hasWarned = true;
+                console.warn("hui: a signal was used as text, so that text will not change. Pass the signal itself, p(\"Hi \", name), or a function that reads it, p(() => `Hi ${name()}`)");
+            }
+            return String(read.peek());
+        };
         return read;
     }
 
@@ -268,7 +281,7 @@ function createHui() {
         } catch (reason) {
             node.error = { reason };
             // An error in one part of the page must not stop the others
-            if (node.isEffect) console.error(reason);
+            if (node.isEffect) reportError(node, reason);
         } finally {
             node.isRunning = false;
         }
@@ -276,6 +289,14 @@ function createHui() {
         if (node.isEffect || (Object.is(previousValue, node.value) && !previousError && !node.error)) return;
         for (const observer of node.observers) {
             if (observer.state === CHECK) observer.state = DIRTY;
+        }
+    }
+
+    // Logs an error, and passes it to the closest guard()
+    function reportError(scope, reason) {
+        console.error(reason);
+        for (let owner = scope; owner; owner = owner.owner) {
+            if (owner.handleError) return owner.handleError(reason);
         }
     }
 
@@ -325,6 +346,7 @@ function createHui() {
      */
     function each(items, getKey, view) {
         let rows = new Map();
+        let hasWarned = false;
 
         function createRow(item) {
             const scope = createScope();
@@ -332,15 +354,18 @@ function createHui() {
             try {
                 const element = runAs(null, scope, () => view(createRowSignal(node)));
                 if (!(element instanceof Element)) throw new Error("hui: the view of each() must return one element");
-                return { node, scope, element, hasFailed: false };
+                return { node, scope, element, copy: copyFields(item), hasFailed: false };
             } catch (reason) {
-                console.error(reason);
-                return { node, scope, element: document.createComment("error"), hasFailed: true };
+                reportError(scope, reason);
+                return { node, scope, element: document.createComment("error"), copy: null, hasFailed: true };
             }
         }
 
         function updateRow(row, item) {
-            if (Object.is(row.node.value, item)) return row;
+            if (Object.is(row.node.value, item)) {
+                warnIfChanged(row, item);
+                return row;
+            }
 
             // A view that failed gets another chance with the new item
             if (row.hasFailed) {
@@ -351,8 +376,18 @@ function createHui() {
             }
 
             row.node.value = item;
+            row.copy = copyFields(item);
             for (const observer of row.node.observers) markOutdated(observer, DIRTY);
             return row;
+        }
+
+        function warnIfChanged({ copy }, item) {
+            if (hasWarned || !copy) return;
+            const changedField = Object.keys(item).find(name => !Object.is(item[name], copy[name]));
+            if (changedField === undefined) return;
+
+            hasWarned = true;
+            console.warn(`hui: "${changedField}" was changed inside an item of each(), so its row will not change. Replace the item instead: list.update(items => items.map(item => item.id === id ? { ...item, ${changedField}: value } : item))`, item);
         }
 
         // Rows outlive each update, so they belong to the list and not to its effect
@@ -399,6 +434,12 @@ function createHui() {
         });
     }
 
+    // Only plain objects: reading the fields of others could run code of the app
+    function copyFields(item) {
+        const isPlain = typeof item === "object" && item !== null && Object.getPrototypeOf(item) === Object.prototype;
+        return isPlain ? { ...item } : null;
+    }
+
     // The signal of a row. Writing item.name instead of item().name is an easy mistake, so it is explained
     function createRowSignal(node) {
         const read = () => {
@@ -406,6 +447,7 @@ function createHui() {
             return node.value;
         };
         read.peek = () => node.value;
+        explainText(read);
 
         return new Proxy(read, {
             get(target, property) {
@@ -431,6 +473,31 @@ function createHui() {
         return createContent(() => {
             const currentView = isMet() ? view : otherwise;
             return untracked(currentView);
+        });
+    }
+
+    /**
+     * Shows another content if a view fails, now or later, instead of leaving a gap. The rest of the page keeps working.
+     * Errors of event handlers and requests are not included: they do not affect what is shown.
+     * @param {() => Child} view
+     * @param {(error: any, retry: () => void) => Child} fallback - Call retry to show the view again.
+     * @returns {Node}
+     */
+    function guard(view, fallback) {
+        const failure = signal(null);
+        const retry = () => failure.set(null);
+
+        return createContent(() => {
+            const currentFailure = failure();
+            if (currentFailure) {
+                currentOwner.handleError = null; // An error of the fallback belongs to the outer guard
+                return untracked(() => fallback(currentFailure.reason, retry));
+            }
+
+            currentOwner.handleError = (reason) => {
+                if (!failure.peek()) failure.set({ reason });
+            };
+            return untracked(view);
         });
     }
 
@@ -1171,7 +1238,7 @@ function createHui() {
 
     return {
         signal, computed, effect, onCleanup, untracked, flushUpdates, each, when, newApp,
-        tag,
+        tag, guard,
         div, header, nav, main, section, aside, footer, ul, ol,
         li, pre, code, strong, span, h1, h2, h3, h4,
         p, a, img, button, form, label, input, textarea, select,
@@ -1190,3 +1257,7 @@ var {
     p, a, img, button, form, label, input, textarea, select,
     option, table, thead, tbody, tr, th, td, dialog, render
 } = /** @type {ReturnType<typeof createHui>} */ (globalThis.hui);
+
+// Added in v2.1. Unlike var, this lets a script written for v2.0 declare its own "guard"
+/** @type {ReturnType<typeof createHui>["guard"]} */
+globalThis.guard = globalThis.hui.guard;

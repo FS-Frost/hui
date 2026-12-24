@@ -38,24 +38,28 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 | `newApp(component, selector)` | Mounts a component, which runs once (default selector: `#app`). Returns a function that removes it. |
 | `each(items, getKey, view)` | Shows a list, keeping the element and state of each row. The view receives a signal: read it as `item().name`. |
 | `when(condition, view, otherwise)` | Shows a view while a condition is met. |
+| `guard(view, fallback)` | Shows `fallback(error, retry)` if the view fails, now or later. The rest of the page keeps working. |
 
 ### Data (`hui-data.js`)
 
 | Function | Description |
 |---|---|
-| `resource(getSource, load, options)` | Loads data, and loads it again when its source changes. An old answer never replaces a newer one. Read `user()`, `user.isLoading()`, and `user.error()`; call `user.reload()`. |
-| `action(save)` | Wraps a function that saves something, so that a double click saves once. Call `save.run(...)`; read `save.isRunning()`, `save.error()`, and `save.result()`. |
+| `resource(getSource, load, options)` | Loads data, and loads it again when its source changes. An old answer never replaces a newer one. Read `user()`, `user.isLoading()`, `user.isRetrying()`, and `user.error()`; call `user.reload()`. Options: `keepPrevious`, `retries`, `shouldRetry`, and `cache`. |
+| `refresh(...names)` | Forgets the data cached with those names and reloads what is on the page. |
+| `clearCache()` | Forgets all the cached data. Call it when the session ends. |
+| `action(save)` | Wraps a function that saves something, so that a double click saves once. It never tries again on its own. Call `save.run(...)`; read `save.isRunning()`, `save.error()`, and `save.result()`. |
 
 ### Routes (`hui-router.js`)
 
 | Function | Description |
 |---|---|
-| `createRouter({ routes, canEnter, notFound, base })` | Shows a component for each address, such as `/users/:id`. |
+| `createRouter({ routes, canEnter, notFound, onError, base })` | Shows a component for each address, such as `/users/:id`. |
 | `router.view()` | The place where the screens are shown. |
 | `router.href(to)`, `router.navigate(to)` | The address of a link, and going to it from the code. |
 | `router.path()`, `router.query()`, `router.isActive(to)` | Read the current address. |
 | `router.setQuery(changes)` | Changes the query and keeps the screen. |
 | `router.confirmLeave(isDirty)` | Asks before leaving a screen with unsaved changes. |
+| `router.setTitle(title)` | Sets the title of the page while the screen is shown. |
 
 The server must answer inner addresses with the app. See [how to publish it](https://fs-frost.github.io/hui/docs.html#hosting), also on GitHub Pages.
 

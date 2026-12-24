@@ -10,8 +10,8 @@ Reactive HTML UI framework for simple web applications.
 
 ## Project Structure
 - `hui.js`: Core library: signals, dynamic content, element builders and `newApp`. Internals live inside `createHui()`.
-- `hui.module.js`: ES module that re-exports `hui.js`. Add every new public name to it.
-- `hui-data.js`: Optional. `resource()` and `action()`, to read and save data. Adds its names to `globalThis.hui`.
+- `hui.module.js`: ES module that re-exports `hui.js`. Add every new public name to it, and expose it to scripts with `globalThis.name = ...`, not `var`, so that existing scripts can still declare that name.
+- `hui-data.js`: Optional. `resource()` and `action()`, to read and save data, with an optional cache (`refresh()`, `clearCache()`). Adds its names to `globalThis.hui`.
 - `hui-router.js`: Optional. `createRouter()`: screens with clean URLs. Adds its name to `globalThis.hui`.
 - `hui-data.module.js`, `hui-router.module.js`: ES modules of the optional files.
 - `hui-v1.js`: Previous version with `render()`. Not maintained.
@@ -44,6 +44,8 @@ Reactive HTML UI framework for simple web applications.
 - App routes are clean URLs (History API), never `#` routes, and must work on GitHub Pages without a build step.
 - The view of `each()` receives a signal: read `item().name` inside a function.
 - State held in a signal is replaced with `set()`/`update()`, never mutated in place.
+- Within v2.x, only add to the API: code written for v2.0.0 must keep working, and its tests must pass unchanged.
+- Only reads may retry on their own (`resource()`). Never retry a save automatically: it could be stored twice.
 - Pass signals or functions to builders (`p(count)`), not their values (`p(count())`), when they must update.
 
 ## Assistant Rules

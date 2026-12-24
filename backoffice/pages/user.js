@@ -1,12 +1,16 @@
 import { p, when } from "../../hui.module.js";
 import { resource } from "../../hui-data.module.js";
-import { getUser } from "../api.js";
+import { getUser, isTemporary } from "../api.js";
 import { card, loaded, mutedClass, pageTitle, primaryLink, secondaryLink } from "../components.js";
 import { router } from "../router.js";
 import { canEdit } from "../session.js";
 
 export function userPage({ id }) {
-    const user = resource(() => id, (id, { signal }) => getUser(id, signal));
+    const user = resource(() => id, (id, { signal }) => getUser(id, signal), {
+        cache: "user",
+        retries: 2,
+        shouldRetry: isTemporary
+    });
 
     return [
         pageTitle(

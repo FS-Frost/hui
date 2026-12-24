@@ -2,4 +2,4 @@
 import "./hui.js";
 import "./hui-router.js";
 
-export const { createRouter } = globalThis.hui;
+export const { createRouter } = /** @type {ReturnType<typeof createHuiRouter>} */ (globalThis.hui);

@@ -1,5 +1,6 @@
 // Pieces shared by several screens
 import { a, button, div, h1, onCleanup, p, signal, when } from "../hui.module.js";
+import { router } from "./router.js";
 
 const LOADING_DELAY = 200; // Milliseconds
 
@@ -26,7 +27,10 @@ export function secondaryLink(text, url) {
     return a(text).$href(url).$class(secondaryClass);
 }
 
+// The heading of a screen, which is also the title of the page
 export function pageTitle(text, ...actions) {
+    router.setTitle(() => `${typeof text === "function" ? text() : text} · hui backoffice`);
+
     return div(
         h1(text).$class("text-2xl font-bold"),
         div(...actions).$class("flex gap-2")
@@ -53,6 +57,12 @@ function loadingMessage() {
     return when(isVisible, () => p("Loading…").$class(mutedClass));
 }
 
+function retryMessage() {
+    return p("The server did not answer. Trying again…")
+        .$attr("role", "status")
+        .$class("fixed bottom-4 inset-x-4 mx-auto max-w-sm px-4 py-3 text-sm text-center rounded-lg shadow-lg bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900");
+}
+
 // Shows a resource: its error with a button to try again, "Loading…", or its data
 export function loaded(resource, view) {
     return div(
@@ -61,6 +71,7 @@ export function loaded(resource, view) {
             () => resource() !== undefined,
             view,
             () => when(resource.isLoading, loadingMessage)
-        )
+        ),
+        when(resource.isRetrying, retryMessage)
     );
 }

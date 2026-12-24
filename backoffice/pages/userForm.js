@@ -1,6 +1,6 @@
 import { computed, div, form, input, label, option, select, signal, span } from "../../hui.module.js";
-import { action, resource } from "../../hui-data.module.js";
-import { getUser, ROLES, saveUser } from "../api.js";
+import { action, refresh, resource } from "../../hui-data.module.js";
+import { getUser, isTemporary, ROLES, saveUser } from "../api.js";
 import { card, errorMessage, fieldClass, loaded, pageTitle, primaryButton, secondaryLink } from "../components.js";
 import { router } from "../router.js";
 
@@ -22,7 +22,9 @@ function userForm(user, cancelUrl) {
     router.confirmLeave(isDirty);
 
     async function submit() {
-        if (await save.run(draft())) router.navigate(`/users/${save.result().id}`, { replace: true });
+        if (!await save.run(draft())) return;
+        refresh("users", "user");
+        router.navigate(`/users/${save.result().id}`, { replace: true });
     }
 
     return card(
@@ -43,6 +45,7 @@ function userForm(user, cancelUrl) {
 export function userFormPage({ id }) {
     if (!id) return [pageTitle("New user"), userForm(NEW_USER, router.href("/users"))];
 
-    const user = resource(() => id, (id, { signal }) => getUser(id, signal));
+    // Without cache: a form must start with the current data
+    const user = resource(() => id, (id, { signal }) => getUser(id, signal), { retries: 2, shouldRetry: isTemporary });
     return [pageTitle("Edit user"), loaded(user, () => userForm(user(), router.href(`/users/${id}`)))];
 }

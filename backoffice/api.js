@@ -1,16 +1,13 @@
-// A simulated API: it takes a while to answer and sometimes fails, so each request is tried up to three times.
-// The changes last until the page is loaded again. In a real app, sendOnce() would call fetch().
-import { signal } from "../hui.module.js";
-
+// A simulated API: it takes a while to answer and sometimes fails, to show how each screen handles it.
+// The changes last until the page is loaded again. In a real app, send() would call fetch().
 const DELAY = 400; // Milliseconds
 const FAILURE_RATE = 0.3;
-const MAX_ATTEMPTS = 3;
-const RETRY_DELAY = 500; // It grows with each attempt, to give the server time to recover
-
 class UnavailableError extends Error {}
 
-const retryingRequests = signal(0);
-export const isRetrying = () => retryingRequests() > 0;
+// Trying again may help if the server did not answer, but not if a user does not exist
+export function isTemporary(error) {
+    return error instanceof UnavailableError;
+}
 
 let users = [
     { id: 1, name: "Ana Torres", mail: "ana.torres@example.com", role: "Developer" },
@@ -36,29 +33,10 @@ function wait(time, abortSignal) {
     });
 }
 
-async function sendOnce(getResult, abortSignal) {
-    await wait(DELAY, abortSignal);
-    if (Math.random() < FAILURE_RATE) throw new UnavailableError("The server did not answer.");
-    return structuredClone(getResult());
-}
-
-// Only tries again if the server did not process the request: a repeated email would fail every time,
-// and repeating a request that was processed could save it twice
 async function send(getResult, abortSignal) {
-    for (let attempt = 1; ; attempt++) {
-        try {
-            return await sendOnce(getResult, abortSignal);
-        } catch (error) {
-            if (!(error instanceof UnavailableError) || attempt === MAX_ATTEMPTS) throw error;
-        }
-
-        retryingRequests.update(count => count + 1);
-        try {
-            await wait(RETRY_DELAY * attempt, abortSignal);
-        } finally {
-            retryingRequests.update(count => count - 1);
-        }
-    }
+    await wait(DELAY, abortSignal);
+    if (Math.random() < FAILURE_RATE) throw new UnavailableError("The server did not answer. Try again.");
+    return structuredClone(getResult());
 }
 
 export function searchUsers(text, abortSignal) {

@@ -17,10 +17,11 @@
  * @property {string} [base] - The folder of the app. By default, the folder of the page or its <base href>.
  * @property {(to: RouteLocation) => true | string} [canEnter] - Returns true, or the address to go to instead. It runs again when the signals it reads change.
  * @property {(params: { path: string }) => Child} [notFound] - Shown when no route matches.
+ * @property {(error: any, retry: () => void) => Child} [onError] - Shown when a screen fails. Without it, the screen is left empty.
  */
 
 /** @param {ReturnType<typeof createHui>} hui */
-function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flushUpdates, p }) {
+function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flushUpdates, guard, p }) {
     const RESTORED_ROUTE = "hui-route"; // 404.html passes the requested route in this query parameter
     const LEAVE_MESSAGE = "You have unsaved changes. Leave this page?";
 
@@ -28,7 +29,7 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
      * Shows a component for each address. Links inside the app change the screen without loading the page again.
      * @param {RouterOptions} options
      */
-    function createRouter({ routes, base, canEnter = () => true, notFound = () => p("Page not found") }) {
+    function createRouter({ routes, base, canEnter = () => true, notFound = () => p("Page not found"), onError }) {
         const baseUrl = new URL(base ?? ".", document.baseURI);
         const root = baseUrl.pathname.replace(/\/+$/, ""); // "" when the app is at the root of the site
         const compiledRoutes = compileRoutes(routes);
@@ -36,6 +37,10 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
         const leaveChecks = new Set();
         let isAskingToLeave = false;
         let isUndoingBack = false;
+
+        const defaultTitle = document.title;
+        const announcer = createAnnouncer();
+        let isFirstScreen = true;
 
         // --- Current address ---
 
@@ -118,6 +123,35 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
             } finally {
                 isAskingToLeave = false;
             }
+        }
+
+        function showScreen({ component, params }) {
+            const buildScreen = () => component(params);
+            const start = document.createComment("");
+            const end = document.createComment("");
+            const content = onError ? guard(buildScreen, onError) : buildScreen();
+
+            if (isFirstScreen) isFirstScreen = false;
+            else queueMicrotask(() => focusScreen(start, end)); // Once it is in the page
+            return [start, content, end];
+        }
+
+        // Without this, the keyboard and screen readers would stay in a link that may no longer exist
+        function focusScreen(start, end) {
+            const area = start.parentElement;
+            if (!start.isConnected || !area) return;
+
+            const isInScreen = (element) =>
+                Boolean(start.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING
+                    && end.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_PRECEDING);
+
+            const heading = [...area.querySelectorAll("h1")].find(isInScreen);
+            const hasOwnFocus = document.activeElement !== document.body && isInScreen(document.activeElement);
+            if (!hasOwnFocus) focusOnce(heading ?? area);
+
+            // The focused heading is already read aloud
+            const isTitleRead = !hasOwnFocus && heading?.textContent.trim() === document.title.trim();
+            announcer.announce(isTitleRead ? "" : document.title);
         }
 
         /**
@@ -216,7 +250,7 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
              */
             view: () => () => {
                 const current = screen();
-                return current && untracked(() => current.component(current.params));
+                return current && untracked(() => showScreen(current));
             },
 
             /**
@@ -267,12 +301,46 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
                 leaveChecks.add(check);
             },
 
+            /**
+             * Sets the title of the page while the current screen is shown. Call it inside a component.
+             * @param {string | (() => string)} title - A function keeps it up to date: () => user()?.name ?? "User".
+             */
+            setTitle(title) {
+                onCleanup(() => { document.title = defaultTitle; });
+                effect(() => { document.title = typeof title === "function" ? title() : title; });
+            },
+
             /** Stops following the address. */
             stop() {
+                announcer.remove();
                 stopRedirects();
                 stopListening();
             }
         };
+    }
+
+    // A text that only screen readers perceive
+    function createAnnouncer() {
+        const element = document.createElement("div");
+        element.setAttribute("role", "status");
+        element.style.cssText = "position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;";
+
+        return {
+            announce: (text) => {
+                if (!element.isConnected) document.body.append(element);
+                element.textContent = text;
+            },
+            remove: () => element.remove()
+        };
+    }
+
+    // Focuses an element that normally cannot be, leaving it as it was afterwards
+    function focusOnce(element) {
+        if (!element.hasAttribute("tabindex")) {
+            element.setAttribute("tabindex", "-1");
+            element.addEventListener("blur", () => element.removeAttribute("tabindex"), { once: true });
+        }
+        element.focus({ preventScroll: true });
     }
 
     // Splits an address and cleans it, so that it can never point outside the app

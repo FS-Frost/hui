@@ -822,6 +822,204 @@ test("router: an address never leaves the app", async () => {
     });
 });
 
+// --- Added in v2.1 ---
+
+test("signal: used as text, shows its value and warns once", () => {
+    const n = signal(1);
+    const double = computed(() => n() * 2);
+    mount(() => p("Hi " + n, ` ${n} ${double}`));
+    equal([sandbox.textContent, loggedWarnings.length], ["Hi 1 1 2", 2]);
+    mount(() => ul(each(["a"], x => x, x => li("Row " + x))));
+    equal([sandbox.textContent, loggedWarnings.length], ["Row a", 3]);
+});
+
+test("each: warns once when an item was changed in place", () => {
+    const list = signal([{ id: 1, name: "a" }, { id: 2, name: "b" }]);
+    mount(() => ul(each(list, item => item.id, item => li(() => item().name))));
+    list.update(items => [...items].reverse());
+    flushUpdates();
+    equal(loggedWarnings.length, 0);
+    for (const name of ["x", "y"]) {
+        list.update(items => { items[0].name = name; return [...items]; });
+        flushUpdates();
+    }
+    equal([loggedWarnings.length, loggedWarnings[0][0].includes('"name"')], [1, true]);
+});
+
+test("guard: shows the fallback when its view fails, now or later", () => {
+    const user = signal({ name: "Ana" });
+    mount(() => div(
+        p("menu"),
+        guard(() => { throw new Error("now"); }, error => p(error.message)),
+        guard(() => div(div(when(user, () => p("ok")), () => user().name)), () => p("later"))
+    ));
+    flushUpdates();
+    equal(sandbox.textContent, "menunowokAna");
+    user.set(null);
+    flushUpdates();
+    equal([sandbox.textContent, loggedErrors.length], ["menunowlater", 2]);
+});
+
+test("guard: can try again, and an error of the fallback goes to the outer one", () => {
+    let isBroken = true;
+    const log = [];
+    const view = () => {
+        onCleanup(() => log.push("cleaned"));
+        if (isBroken) throw new Error("boom");
+        return p("fixed");
+    };
+    mount(() => div(
+        guard(view, (error, retry) => button("Retry").$onClick(retry)),
+        guard(() => guard(view, () => { throw new Error("worse"); }), error => p(error.message))
+    ));
+    flushUpdates();
+    equal([sandbox.textContent, log.length], ["Retryworse", 2]);
+    isBroken = false;
+    find("button").click();
+    flushUpdates();
+    equal(sandbox.textContent, "fixedworse");
+});
+
+test("guard: includes the rows of a list", () => {
+    mount(() => guard(() => ul(each([1, 2], x => x, x => { if (x() === 2) throw new Error("row"); return li("ok"); })), error => p(error.message)));
+    flushUpdates();
+    equal(sandbox.textContent, "row");
+});
+
+test("scripts of v2.0 can use the new names for themselves", async () => {
+    const frame = document.createElement("iframe");
+    const isLoaded = new Promise(resolve => frame.addEventListener("load", resolve));
+    frame.srcdoc = `<script src="./hui.js"></script><script src="./hui-data.js"></script>
+        <script>const guard = 1; let refresh = 2; function clearCache() { return 3; } window.total = guard + refresh + clearCache();</script>`;
+    sandbox.append(frame);
+    await isLoaded;
+    equal(frame.contentWindow.total, 6);
+});
+
+test("resource: tries again, except for the errors that shouldRetry() excludes", async () => {
+    let calls = 0;
+    const flaky = resource(() => 1, () => { if (++calls === 1) throw new Error("offline"); return "ok"; }, { retries: 2 });
+    let finalCalls = 0;
+    const final = resource(() => 1, () => { finalCalls++; throw new Error("not found"); }, { retries: 2, shouldRetry: error => error.message !== "not found" });
+    final.error();
+    await settle(50);
+    equal([flaky.isRetrying(), flaky.isLoading(), final.isRetrying(), final.error().message], [true, true, false, "not found"]);
+    await settle(600);
+    equal([flaky(), calls, flaky.isRetrying(), finalCalls, loggedErrors.length], ["ok", 2, false, 1, 0]);
+});
+
+test("resource: gives up after its retries, and stops them when it is removed", async () => {
+    let calls = 0;
+    const load = () => { calls++; throw new Error("offline"); };
+    const failed = resource(() => 1, load, { retries: 1 });
+    failed.error();
+    let removedCalls = 0;
+    const unmount = mount(() => { resource(() => 1, () => { removedCalls++; throw new Error("offline"); }, { retries: 5 }); return p("x"); });
+    await settle(20);
+    unmount();
+    await settle(620);
+    equal([calls, failed.error().message, failed.isRetrying(), removedCalls, loggedErrors.length], [2, "offline", false, 1, 0]);
+});
+
+test("cache: shows the known data at once and updates it", async () => {
+    let version = 1;
+    const id = signal("a");
+    const load = async (id) => `${id}${version}`;
+    const open = () => { let data; const unmount = mount(() => { data = resource(id, load, { cache: "tests" }); return p(data); }); return { data, unmount }; };
+
+    const first = open();
+    await settle();
+    first.unmount();
+    version = 2;
+    const second = open();
+    equal([second.data(), second.data.isLoading()], ["a1", true]);
+    await settle();
+    equal(second.data(), "a2");
+    id.set("b");
+    flushUpdates();
+    equal(second.data() ?? null, null);
+    await settle();
+    id.set("a");
+    flushUpdates();
+    equal(second.data(), "a2");
+});
+
+test("cache: refresh() reloads what is shown, and clearCache() forgets everything", async () => {
+    let version = 1;
+    const load = async () => version;
+    const shown = resource(() => 1, load, { cache: "tests-shown" });
+    const other = resource(() => 1, load, { cache: "tests-other" });
+    await settle();
+    version = 2;
+    refresh("tests-shown");
+    flushUpdates();
+    equal(shown(), 1);
+    await settle();
+    equal([shown(), other()], [2, 1]);
+
+    shown.reload();
+    flushUpdates();
+    clearCache(); // The answer on its way must not be remembered
+    await settle();
+    equal(resource(() => 1, load, { cache: "tests-shown" })() ?? null, null);
+});
+
+test("router: moves the focus to the new screen, but not at the start nor for a new query", async () => {
+    const routes = {
+        "/": () => div(h1("Home"), a("x")),
+        "/users": () => div(h1("Users"), input()),
+        "/plain": () => p("plain"),
+        "/own": () => { const field = input(); setTimeout(() => field.focus()); return div(h1("Own"), field); }
+    };
+    await withRouter("/", { routes }, async (router) => {
+        await settle();
+        equal(document.activeElement === document.body, true);
+        await router.navigate("/users");
+        equal([document.activeElement.textContent, document.activeElement.tagName], ["Users", "H1"]);
+        find("input").focus();
+        if (document.hasFocus()) equal(find("h1").hasAttribute("tabindex"), false);
+        router.setQuery({ q: "a" });
+        flushUpdates();
+        await settle();
+        equal(document.activeElement.tagName, "INPUT");
+        await router.navigate("/plain");
+        equal(document.activeElement === find("p").parentElement, true);
+        await goBack();
+        equal(document.activeElement.textContent, "Users");
+        await router.navigate("/own");
+        await settle(10);
+        equal(document.activeElement.tagName, "INPUT");
+    });
+});
+
+test("router: setTitle() follows its data, is announced, and is restored", async () => {
+    const title = document.title;
+    const name = signal("User 5");
+    let router;
+    const routes = { "/": () => p("home"), "/users/:id": () => { router.setTitle(name); return h1("Details"); } };
+    await withRouter("/", { routes }, async (current) => {
+        router = current;
+        await router.navigate("/users/5");
+        equal([document.title, document.querySelector("body > [role=status]").textContent], ["User 5", "User 5"]);
+        name.set("Ana");
+        flushUpdates();
+        equal(document.title, "Ana");
+        await router.navigate("/");
+        equal(document.title, title);
+    });
+    equal(document.querySelector("body > [role=status]"), null);
+});
+
+test("router: onError shows a failed screen, and the others still work", async () => {
+    const routes = { "/": () => p("home"), "/broken": () => { throw new Error("boom"); } };
+    await withRouter("/broken", { routes, onError: error => p(`failed: ${error.message}`) }, async (router) => {
+        flushUpdates();
+        equal(sandbox.textContent, "failed: boom");
+        await router.navigate("/");
+        equal(sandbox.textContent, "home");
+    });
+});
+
 // --- Performance ---
 
 test("performance: changing 1 of 1,000 rows takes less than 16 ms", () => {

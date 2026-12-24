@@ -77,6 +77,8 @@ const isActive = signal(false);
 
 const radius = signal(20);
 
+const reading = signal({ celsius: 21 });
+
 // Stands in for fetch() in these examples
 function loadUser(id) {
     return new Promise(resolve => setTimeout(() => resolve({ name: `User ${id}` }), 600));
@@ -114,7 +116,8 @@ const NAV_GROUPS = [
             { id: "api-signal", text: "signal(), computed()", terms: "signal computed peek set update untracked" },
             { id: "api-effect", text: "effect(), onCleanup()", terms: "effect onCleanup flushUpdates" },
             { id: "api-each", text: "each(), when()", terms: "each when lists conditions" },
-            { id: "api-resource", text: "resource()", terms: "resource hui-data load fetch isLoading error reload" },
+            { id: "api-guard", text: "guard()", terms: "guard errors fallback retry" },
+            { id: "api-resource", text: "resource(), refresh()", terms: "resource hui-data load fetch isLoading isRetrying error reload cache retries refresh clearCache" },
             { id: "api-action", text: "action()", terms: "action hui-data save run isRunning error result" },
             { id: "api-core", text: "newApp()", terms: "newApp core mount" },
             { id: "api-shared", text: "$class, $attr, $on...", terms: "$class $id $style $attr $on shared methods" },
@@ -187,7 +190,8 @@ const API_ITEMS = [
         methods: [
             ["`effect(run)`", "Runs now, and again when the signals it reads change. Returns a function that stops it."],
             ["`onCleanup(cleanup)`", "Runs when the component is removed, or before the effect runs again."],
-            ["`flushUpdates()`", "Applies pending changes now. They are otherwise grouped and applied right after your code finishes."]
+            ["`flushUpdates()`", "Applies pending changes now. They are otherwise grouped and applied right after your code finishes."],
+            ["`Where to call them`", "In the component, not in a click handler: an effect created by a click has no component, so it runs until you stop it."]
         ],
         example: {
             setup: ["const seconds = signal(0);", clock, "const isClockVisible = signal(false);"],
@@ -227,6 +231,35 @@ const API_ITEMS = [
         }
     },
     {
+        id: "api-guard",
+        title: "guard(view, fallback)",
+        tag: "Errors",
+        tagClasses: CORE_TAG,
+        borderClasses: CORE_BORDER,
+        intro: "Shows another content if a part of the page fails, now or later, instead of leaving a gap. The rest keeps working.",
+        methodsTitle: "Functions",
+        methods: [
+            ["`view`", "Returns the content to protect. Errors of event handlers and requests are not included, since they do not affect what is shown."],
+            ["`fallback(error, retry)`", "Returns what to show instead. Call `retry()` to show the view again. The error also goes to the console."]
+        ],
+        example: {
+            setup: ["const reading = signal({ celsius: 21 });"],
+            view: () =>
+                div(
+                    button("Break it")
+                        .$class("px-3 py-1.5 rounded-lg bg-rose-600 text-white")
+                        .$onClick(() => reading.set(null)),
+                    guard(
+                        () => p(() => `${reading().celsius} °C`).$class("mt-2"),
+                        (error, retry) => p("No reading. ", button("Try again")
+                            .$class("text-indigo-600 dark:text-indigo-400 underline")
+                            .$onClick(() => { reading.set({ celsius: 22 }); retry(); })
+                        ).$class("mt-2")
+                    )
+                )
+        }
+    },
+    {
         id: "api-resource",
         title: "resource(getSource, load, options)",
         tag: "hui-data.js",
@@ -241,7 +274,11 @@ const API_ITEMS = [
             ["`user.reload()`", "Loads it again, keeping the data while it does."],
             ["`getSource`", "A signal or function. Nothing is loaded while it returns `null`, `undefined`, or `false`."],
             ["`load(source, { signal })`", "Returns the data. Pass `signal` to `fetch()` to cancel old requests."],
-            ["`{ keepPrevious: true }`", "Shows the previous data while the next one arrives, for example in a search."]
+            ["`{ keepPrevious: true }`", "Shows the previous data while the next one arrives, for example in a search."],
+            ["`{ retries: 2, shouldRetry }`", "Tries again after an error, waiting a little longer each time. `shouldRetry(error)` returns `false` for errors that would happen again. Meanwhile, `user.isRetrying()` is true."],
+            ["`{ cache: \"user\" }`", "Remembers the data: when the same source is needed again, it is shown at once and updated behind. Use a different name for each kind of data, and no cache in forms, which must start with the current data."],
+            ["`refresh(\"user\", ...)`", "Forgets the data cached with those names and reloads what is on the page. Call it after saving."],
+            ["`clearCache()`", "Forgets everything. Call it when the session ends, or the next person could see data of the previous one."]
         ],
         example: {
             setup: [loadUser, "const userId = signal(1);\nconst user = resource(userId, loadUser);"],
@@ -261,7 +298,7 @@ const API_ITEMS = [
         tag: "hui-data.js",
         tagClasses: CORE_TAG,
         borderClasses: CORE_BORDER,
-        intro: "Wraps a function that saves something. While it runs, running it again is ignored, so a double click saves once.",
+        intro: "Wraps a function that saves something. While it runs, running it again is ignored, so a double click saves once. It never tries again on its own, because the server could store it twice.",
         methodsTitle: "Methods",
         methods: [
             ["`saveUser.run(...values)`", "Runs the function. `await` it to get `true` if it worked, or `false`."],
@@ -838,7 +875,7 @@ function pageHeader() {
                     span("hui").$class("px-2.5 py-1 text-xs font-black tracking-widest uppercase bg-indigo-600 text-white rounded-md shadow-sm"),
                     span("Docs").$class("text-lg font-extrabold text-slate-900 dark:text-white tracking-tight")
                 ).$href("docs.html").$class("flex items-center gap-2.5"),
-                span("v2.0 • zero-build").$class("px-2 py-0.5 text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/80 rounded-full hidden sm:inline-block"),
+                span("v2.1 • zero-build").$class("px-2 py-0.5 text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/80 rounded-full hidden sm:inline-block"),
                 div(builtWithBadge()).$class("hidden lg:block")
             ).$class("flex items-center gap-3"),
             div(
@@ -1072,7 +1109,7 @@ export function usersPage() {
 function routing() {
     return docsSection("routing", sectionTitle("Large Apps", "Apps with Several Screens"),
         lead(withCode("`hui-router.js` gives each screen its own address, such as `/users/5`. Links change the screen without loading the page again; reloading, sharing an address, Back, and Forward work as in any website. Load it after `hui.js`, or import it as a module:", INLINE_CODE)),
-        codeBlock(`import { a, div, main, nav, newApp, p, signal } from "./hui.module.js";
+        codeBlock(`import { a, button, div, main, nav, newApp, p, signal } from "./hui.module.js";
 import { createRouter } from "./hui-router.module.js";
 import { loginPage } from "./pages/login.js";
 import { usersPage } from "./pages/users.js";
@@ -1087,6 +1124,7 @@ const router = createRouter({
         "/users/:id": ({ id }) => p("User ", id)
     },
     notFound: ({ path }) => p("There is nothing at ", path),
+    onError: (error, retry) => button("This screen failed. Try again").$onClick(retry),
 
     // Returns true, or the address to go to instead. It runs again when the session changes
     canEnter: to => to.route === "/login" || session() ? true : \`/login?next=\${encodeURIComponent(to.url)}\`
@@ -1103,8 +1141,10 @@ newApp(() => div(
             li(withCode("`router.path()`, `router.query()`, `router.isActive(address)` — Read the current address, and update what reads them.")),
             li(withCode("`router.setQuery({ q: \"ana\" })` — Changes `?q=ana` and keeps the screen: useful for searches and pages.")),
             li(withCode("`router.confirmLeave(isDirty)` — Inside a component, asks before leaving it while `isDirty()` is true.")),
+            li(withCode("`router.setTitle(title)` — Inside a component, sets the title of the page. With a function, it follows its data: `() => user()?.name ?? \"User\"`.")),
             li(withCode("`router.stop()` — Stops following the address."))
         ).$class("mt-4 mb-4 list-disc list-inside space-y-1.5 text-sm text-slate-600 dark:text-slate-300"),
+        note(withCode("When the screen changes, the keyboard focus moves to its `h1`, and screen readers announce the title of the page.")),
         note(withCode("`canEnter()` only decides what to show. Anyone can change the code that runs in their browser, so the API must check every permission again.")),
         note("The ", a("backoffice demo").$href("backoffice/").$class("font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"), " puts it all together: login, search, details, editing, and errors.")
     );
@@ -1347,7 +1387,7 @@ function highlightCode(raw) {
         { type: 'tag',  regex: /<!DOCTYPE\s+\w+>|<\/?[a-zA-Z][\w-]*(?:\s+[^>]*?)?\/?>/ },
         { type: 'kw',   regex: /\b(?:function|return|let|const|var|if|else|for|typeof|new|async|await|import|export|from)\b/ },
         { type: 'num',  regex: /\b\d+\b/ },
-        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup|tag|resource|action|createRouter)\b|\$(?:class|append|style|attr|on|id|src|alt|onClick|onSubmit|onInput|onChange|onKeyDown|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
+        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup|tag|resource|action|createRouter|guard|refresh|clearCache)\b|\$(?:class|append|style|attr|on|id|src|alt|onClick|onSubmit|onInput|onChange|onKeyDown|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
     ];
 
     const masterRegex = new RegExp(tokens.map(t => "(" + t.regex.source + ")").join("|"), "g");
