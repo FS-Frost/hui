@@ -1,5 +1,7 @@
 // A small system with several screens, built with hui and its optional files. Its API is simulated in api.js.
 import { a, button, div, header, main, nav, newApp, span, strong, when } from "../../src/hui.module.js";
+import { onRequestError } from "../../src/hui-data.module.js";
+import { isSessionError } from "./api.js";
 import { loadingBar } from "./components.js";
 import { devModeButton } from "./devModeButton.js";
 import { router } from "./router.js";
@@ -29,7 +31,7 @@ function topBar() {
         div({ class: "flex flex-wrap items-center gap-x-4 gap-y-2" },
             devModeButton(linkClass),
             span({ class: "text-sm font-medium" }, () => session()?.name),
-            button({ class: `${linkClass} cursor-pointer text-slate-500 dark:text-slate-400` }, "Log out").$onClick(logOut)
+            button({ class: `${linkClass} cursor-pointer text-slate-500 dark:text-slate-400` }, "Log out").$onClick(() => logOut())
         )
     );
 }
@@ -41,5 +43,10 @@ function app() {
         main({ class: "max-w-4xl mx-auto px-4 sm:px-6 py-8" }, router.view())
     );
 }
+
+// Any request can find out that the session has ended. After logging in, the user comes back to the same screen
+onRequestError((error) => {
+    if (isSessionError(error)) logOut("Your session has ended. Log in to continue where you were.");
+});
 
 newApp(app);

@@ -124,7 +124,12 @@ async function run() {
         return report(results, process.argv.includes("--allow-slow"));
     } finally {
         for (const program of programs) program.kill();
-        fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+        try {
+            fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+        } catch (error) {
+            // The browser may still be closing. It must not hide the result of the tests
+            console.warn(`The temporary folder could not be removed: ${error.message}`);
+        }
     }
 }
 

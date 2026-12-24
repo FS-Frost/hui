@@ -114,6 +114,25 @@ const user = resource(userId, loadUser);
 
 const saveUser = action(() => new Promise(resolve => setTimeout(() => resolve("Saved"), 1000)));
 
+// Stands in for a server that you can break
+const isServerBroken = signal(false);
+
+async function loadTeam() {
+    await new Promise(resolve => setTimeout(resolve, 600));
+    if (isServerBroken()) throw new Error("The server did not answer");
+    return ["Ana", "Bruno"];
+}
+
+const team = resource(() => "all", loadTeam);
+
+const slowReport = resource(() => "report", (id, { signal }) => new Promise(() => {}), { timeout: 3000 });
+
+const upload = action((file, { signal }) => new Promise(resolve => setTimeout(() => resolve(`${file} uploaded`), 4000)), { cancelable: true });
+
+const failures = signal([]);
+onRequestError(error => failures.update(list => [error.message, ...list].slice(0, 3)));
+const failingSave = action(async () => { throw new Error("Your session has ended"); });
+
 const contact = createForm({
     initial: { name: "", mail: "" },
     validate: ({ name, mail }) => ({
@@ -197,6 +216,7 @@ const NAV_GROUPS = [
             { id: "quick-start", text: "Quick Start Guide" },
             { id: "reactivity-model", text: "Reactivity & Signals" },
             { id: "modules", text: "Scripts & Modules" },
+            { id: "async", text: "Waits, Failures & Loading" },
             { id: "routing", text: "Apps with Several Screens" },
             { id: "hosting", text: "Publishing Clean Addresses" },
             { id: "testing", text: "Testing Your App" },
@@ -214,8 +234,10 @@ const NAV_GROUPS = [
             { id: "api-effect", text: "effect(), onCleanup()", terms: "effect onCleanup flushUpdates" },
             { id: "api-each", text: "each(), when()", terms: "each when lists conditions" },
             { id: "api-guard", text: "guard()", terms: "guard errors fallback retry" },
-            { id: "api-resource", text: "resource(), refresh()", terms: "resource hui-data load fetch isLoading isRetrying error reload cache retries refresh clearCache" },
-            { id: "api-action", text: "action()", terms: "action hui-data save run isRunning error result preview parallel optimistic" },
+            { id: "api-resource", text: "resource(), refresh()", terms: "resource hui-data timeout load fetch isLoading isRetrying error reload cache retries refresh clearCache" },
+            { id: "api-action", text: "action()", terms: "action hui-data timeout cancel cancelable abort save run isRunning error result preview parallel optimistic" },
+            { id: "api-when-loaded", text: "whenLoaded()", terms: "whenLoaded hui-data async loading error empty retry states suspense" },
+            { id: "api-request-error", text: "onRequestError()", terms: "onRequestError hui-data async errors session expired login global" },
             { id: "api-preview", text: "Changes shown at once", terms: "preview optimistic undo instant action" },
             { id: "api-paged", text: "pagedResource()", terms: "pagedResource hui-data load more infinite scroll pages cursor hasMore" },
             { id: "api-stored", text: "storedSignal()", terms: "storedSignal hui-data localStorage sessionStorage persist tabs" },
@@ -227,6 +249,7 @@ const NAV_GROUPS = [
             { id: "api-lazy", text: "lazy()", terms: "lazy hui-router import download on demand isLoading" },
             { id: "api-test", text: "mountTest()", terms: "mountTest hui-test testing click type waitFor find field" },
             { id: "api-core", text: "newApp()", terms: "newApp core mount" },
+            { id: "api-attributes", text: "{ class, ...attributes }", terms: "class attributes object first argument aria id disabled" },
             { id: "api-shared", text: "$class, $attr, $on...", terms: "$class $id $style $attr $on shared methods" },
             { id: "api-animate", text: "$animate()", terms: "$animate animation transition enter leave fade css motion" },
             { id: "api-tag", text: "tag(name, ...children)", terms: "tag svg fieldset custom elements any" },
@@ -383,6 +406,7 @@ const API_ITEMS = [
             ["`{ cache: \"user\" }`", "Remembers the data: when the same source is needed again, it is shown at once and updated behind. Several parts that ask for the same at the same time share one request. Use a different name for each kind of data, and no cache in forms, which must start with the current data."],
             ["`{ keepFresh: true }`", "Loads it again when the user comes back to the tab, or the connection comes back. The page does not notice until the data arrives: `user.isLoading()` stays `false`. If it fails, the data stays and `user.error()` tells why."],
             ["`{ refreshEvery: 30000 }`", "Does the same every so many milliseconds, except while the tab is hidden."],
+            ["`{ timeout: 10000 }`", "Cancels each attempt that takes longer, which fails with an error whose `name` is `\"TimeoutError\"`. Without it, there is no limit."],
             ["`user.preview(change)`", "Shows a change before the server confirms it. It is used in the `preview` option of `action()`."],
             ["`refresh(\"user\", ...)`", "Forgets the data cached with those names and reloads what is on the page. Call it after saving."],
             ["`clearCache()`", "Forgets everything. Call it when the session ends, or the next person could see data of the previous one."]
@@ -412,7 +436,9 @@ const API_ITEMS = [
             ["`saveUser.error()`", "The error of the last run, or `null`."],
             ["`saveUser.result()`", "What the last successful run returned."],
             ["`{ preview: (...values) => ... }`", "Shows the change at once, with `preview()` of a resource. If saving fails, it is undone; if it works, it stays until newer data arrives. To change several resources, return an array."],
-            ["`{ parallel: true }`", "Lets it run again before the previous run ends, for example to delete several rows quickly."]
+            ["`{ parallel: true }`", "Lets it run again before the previous run ends, for example to delete several rows quickly."],
+            ["`{ timeout: 10000 }`", "Fails if it takes longer, with an error whose `name` is `\"TimeoutError\"`. The server may have saved it anyway."],
+            ["`{ cancelable: true }`", "Lets `saveUser.cancel()` stop it. The function receives `{ signal }` after its values, to pass it to `fetch()`. Cancelling is not an error: `run()` returns `false`. The server may have saved it anyway, so load the data again."]
         ],
         example: {
             setup: ["const saveUser = action(() => new Promise(resolve => setTimeout(() => resolve(\"Saved\"), 1000)));"],
@@ -424,6 +450,63 @@ const API_ITEMS = [
                     }, () => saveUser.isRunning() ? "Saving..." : "Save")
                         .$onClick(() => saveUser.run()),
                     p({ class: "mt-2" }, () => saveUser.error()?.message ?? saveUser.result())
+                )
+        }
+    },
+    {
+        id: "api-when-loaded",
+        title: "whenLoaded(resource, view, states)",
+        tag: "hui-data.js",
+        tagClasses: CORE_TAG,
+        borderClasses: CORE_BORDER,
+        intro: "Shows something once its data is loaded, and meanwhile the state of the request. The view receives functions to read the data, which is always there, and runs once: when the data is loaded again, only what reads it changes.",
+        methodsTitle: "States",
+        methods: [
+            ["`loading: () => ...`", "While the first data is on its way."],
+            ["`error: (error, retry) => ...`", "When a request fails. If there was data, it stays below. `retry` repeats only what failed."],
+            ["`empty: () => ...`", "Instead of the view, if the data is an empty list. Only when waiting for one resource."],
+            ["`retrying: () => ...`", "While a failed request is tried again on its own, with the `retries` of the resource."],
+            ["`delay: 200`", "Milliseconds to wait before showing `loading`, so that fast answers do not make it flicker. By default, 0."],
+            ["`whenLoaded([user, notes], (user, notes) => ...)`", "Waits for several at the same time."],
+            ["What you leave out", "It is not shown: hui has no texts of its own. Write a function in your app that calls `whenLoaded()` with your texts and use it everywhere."]
+        ],
+        example: {
+            setup: ["// Stands in for a server that you can break", "const isServerBroken = signal(false);", loadTeam, "const team = resource(() => \"all\", loadTeam);"],
+            view: () =>
+                div(
+                    label({ class: "flex items-center gap-2 mb-2" },
+                        input({ type: "checkbox" }).$checked(isServerBroken).$onChange(e => isServerBroken.set(e.target.checked)),
+                        "The server is broken"
+                    ),
+                    button({ class: "mb-2 px-3 py-1.5 rounded-lg bg-indigo-600 text-white" }, "Load again").$onClick(team.reload),
+                    whenLoaded(team, names => ul(each(names, name => name, name => li(name))), {
+                        loading: () => p("Loading..."),
+                        empty: () => p("Nobody yet"),
+                        error: (error, retry) => p(error.message, " ", button({ class: "underline" }, "Try again").$onClick(retry))
+                    })
+                )
+        }
+    },
+    {
+        id: "api-request-error",
+        title: "onRequestError(handler)",
+        tag: "hui-data.js",
+        tagClasses: CORE_TAG,
+        borderClasses: CORE_BORDER,
+        intro: "Runs a function each time that a request of the app fails, for example to ask the user to log in again. The page still shows each error where it belongs.",
+        methodsTitle: "Details",
+        methods: [
+            ["What it includes", "`resource()`, `pagedResource()`, `action()`, and the `save` of `createForm()`. If several parts share a request, it runs once."],
+            ["What it leaves out", "What was cancelled, attempts that will be repeated, and forms whose fields were rejected. Mistakes in your code go to the console: use `window.onerror` to report them."],
+            ["`const stop = onRequestError(...)`", "Call `stop()` to stop listening. In most apps it is called once, in the main file, and never stops."]
+        ],
+        example: {
+            setup: ["const failures = signal([]);\nonRequestError(error => failures.update(list => [error.message, ...list].slice(0, 3)));", "const failingSave = action(async () => { throw new Error(\"Your session has ended\"); });"],
+            view: () =>
+                div(
+                    button({ class: "px-3 py-1.5 rounded-lg bg-indigo-600 text-white" }, "Save").$onClick(() => failingSave.run()),
+                    p({ class: "mt-2" }, () => failingSave.error() && "This part shows its own error"),
+                    p(() => `Last failures of the app: ${failures().join(", ") || "none"}`)
                 )
         }
     },
@@ -1525,6 +1608,71 @@ button("Save").$onClik(save); // Property '$onClik' does not exist. Did you mean
     );
 }
 
+function asynchronous() {
+    const title = text => h3({ class: "mt-6 text-lg font-bold text-slate-900 dark:text-white mb-2" }, text);
+
+    return docsSection("async", sectionTitle("Large Apps", "Waits, Failures & Loading"),
+        lead(withCode("Asking a server for something can take long, fail, or never end. `hui-data.js` keeps each of those states in signals, so the page only has to say what to show in each one.", INLINE_CODE)),
+        ul({ class: "mb-4 list-disc list-inside space-y-1.5 text-sm text-slate-600 dark:text-slate-300" },
+            li(withCode("To read: `resource()`, or `pagedResource()` for long lists. They can try again, because reading twice changes nothing.")),
+            li(withCode("To save: `action()`, or `createForm()`. They never try again on their own, because it could be saved twice.")),
+            li(withCode("To download a screen: `lazy()`. For mistakes while showing a component: `guard()`."))
+        ),
+
+        title("Loading, error, or data"),
+        note(withCode("`whenLoaded()` chooses what to show. The texts are yours, so write them once in a function of your app:")),
+        codeBlock(`function loaded(resource, view) {
+    return whenLoaded(resource, view, {
+        delay: 200, // fast answers do not flicker
+        loading: () => p("Loading…"),
+        error: (error, retry) => div(p(error.message), button("Try again").$onClick(retry))
+    });
+}
+
+// In any screen
+loaded(users, users => ul(each(users, user => user.id, userRow)))
+
+// Several at the same time
+loaded([user, notes], (user, notes) => profile(user, notes))`),
+        div({ class: "mt-4" }, note(withCode("If the data was already on the page and loading it again fails, the error appears above and the data stays. Try it in "), a({ href: "#api-when-loaded", class: "font-semibold text-indigo-600 dark:text-indigo-400 hover:underline" }, "its example"), ".")),
+
+        title("When there is no answer"),
+        note(withCode("Without a limit, a request that is never answered waits forever. With `timeout`, it is cancelled and becomes an error. This one gives up after 3 seconds:")),
+        liveExample({
+            setup: ["const slowReport = resource(() => \"report\", (id, { signal }) => new Promise(() => {}), { timeout: 3000 });"],
+            view: () =>
+                whenLoaded(slowReport, report => p(report), {
+                    loading: () => p("Waiting for an answer..."),
+                    error: (error, retry) => p(
+                        error.name === "TimeoutError" ? "It is taking too long. " : error.message,
+                        button({ class: "underline" }, "Try again").$onClick(retry)
+                    )
+                })
+        }),
+
+        title("Cancelling what is being saved"),
+        note(withCode("For something long, such as an upload, let the user stop it with `cancelable: true`:")),
+        liveExample({
+            setup: ["const upload = action((file, { signal }) => new Promise(resolve => setTimeout(() => resolve(`${file} uploaded`), 4000)), { cancelable: true });"],
+            view: () =>
+                div(
+                    button({ class: "mr-2 px-3 py-1.5 rounded-lg bg-indigo-600 text-white disabled:opacity-50", disabled: upload.isRunning }, "Upload")
+                        .$onClick(() => upload.run("report.pdf")),
+                    when(upload.isRunning, () => button({ class: "underline" }, "Cancel").$onClick(upload.cancel)),
+                    p({ class: "mt-2" }, () => upload.isRunning() ? "Uploading..." : upload.result())
+                )
+        }),
+        div({ class: "mt-4" }, note(strong("The server may have saved it anyway. "), withCode("When something is cancelled or runs out of time, the page stops waiting, but nobody can tell what the server did. Load the data again with `refresh()` before letting the user repeat it."))),
+
+        title("Failures of the whole app"),
+        note(withCode("Some failures are not of one screen. Handle them once, in the main file:")),
+        codeBlock(`onRequestError((error) => {
+    if (error.status === 401) logOut(); // canEnter() of the router asks to log in, and comes back
+});`, "main.js"),
+        div({ class: "mt-4" }, note("Try it in the ", a({ href: "demos/backoffice/", class: "font-semibold text-indigo-600 dark:text-indigo-400 hover:underline" }, "backoffice"), ", with the button “End the session” of its first screen."))
+    );
+}
+
 function routing() {
     return docsSection("routing", sectionTitle("Large Apps", "Apps with Several Screens"),
         lead(withCode("`hui-router.js` gives each screen its own address, such as `/users/5`. Links change the screen without loading the page again; reloading, sharing an address, Back, and Forward work as in any website. Load it after `hui.js`, or import it as a module:", INLINE_CODE)),
@@ -1839,6 +1987,7 @@ function docsApp() {
                     quickStart(),
                     reactivityModel(),
                     modules(),
+                    asynchronous(),
                     routing(),
                     hosting(),
                     testing(),
@@ -1964,7 +2113,7 @@ function highlightCode(raw) {
         { type: 'tag',  regex: /<!DOCTYPE\s+\w+>|<\/?[a-zA-Z][\w-]*(?:\s+[^>]*?)?\/?>/ },
         { type: 'kw',   regex: /\b(?:function|return|let|const|var|if|else|for|typeof|new|async|await|import|export|from)\b/ },
         { type: 'num',  regex: /\b\d+\b/ },
-        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup|tag|resource|action|createRouter|guard|refresh|clearCache|createForm|virtualList|openDialog|lazy|pagedResource|storedSignal|liveSignal|mountTest)\b|\$(?:class|append|animate|style|attr|on|id|src|alt|onClick|onSubmit|onInput|onChange|onKeyDown|field|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
+        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup|tag|resource|action|createRouter|guard|refresh|clearCache|createForm|virtualList|openDialog|lazy|pagedResource|storedSignal|liveSignal|whenLoaded|onRequestError|mountTest)\b|\$(?:class|append|animate|style|attr|on|id|src|alt|onClick|onSubmit|onInput|onChange|onKeyDown|field|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
     ];
 
     const masterRegex = new RegExp(tokens.map(t => "(" + t.regex.source + ")").join("|"), "g");

@@ -45,10 +45,12 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 
 | Function | Description |
 |---|---|
-| `resource(getSource, load, options)` | Loads data, and loads it again when its source changes. An old answer never replaces a newer one. Read `user()`, `user.isLoading()`, `user.isRetrying()`, and `user.error()`; call `user.reload()`. Options: `keepPrevious`, `retries`, `shouldRetry`, `delay`, `keepFresh` and `refreshEvery`, which load it again on their own, and `cache`, which also lets several parts share one request. |
+| `resource(getSource, load, options)` | Loads data, and loads it again when its source changes. An old answer never replaces a newer one. Read `user()`, `user.isLoading()`, `user.isRetrying()`, and `user.error()`; call `user.reload()`. Options: `keepPrevious`, `retries`, `shouldRetry`, `delay`, `timeout`, `keepFresh` and `refreshEvery`, which load it again on their own, and `cache`, which also lets several parts share one request. |
+| `whenLoaded(resource, view, { loading, error, empty })` | Shows the view once the data is loaded, and meanwhile what you choose for each state. `error` receives `(error, retry)`. With an array, it waits for several. |
+| `onRequestError(handler)` | Runs a function each time that a request of the app fails, for example to ask the user to log in again. |
 | `refresh(...names)` | Forgets the data cached with those names and reloads what is on the page. |
 | `clearCache()` | Forgets all the cached data. Call it when the session ends. |
-| `action(save)` | Wraps a function that saves something, so that a double click saves once. It never tries again on its own. Call `save.run(...)`; read `save.isRunning()`, `save.error()`, and `save.result()`. Options: `preview` shows the change before saving and undoes it if it fails; `parallel` allows several runs at once. |
+| `action(save)` | Wraps a function that saves something, so that a double click saves once. It never tries again on its own. Call `save.run(...)`; read `save.isRunning()`, `save.error()`, and `save.result()`. Options: `preview` shows the change before saving and undoes it if it fails; `parallel` allows several runs at once; `timeout` limits how long it takes; and `cancelable` lets `save.cancel()` stop it, although the server may have saved it anyway. |
 | `pagedResource(getSource, loadPage, options)` | Loads a long list in parts. Call `results.loadMore()`; read `results()` and `results.hasMore()`. |
 | `storedSignal(key, initialValue, options)` | A signal that is kept in the browser and follows the other tabs. |
 | `liveSignal(initialValue, connect)` | A signal with what the server sends on its own, through `WebSocket`, `EventSource`, or any other connection. |
@@ -57,7 +59,7 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 
 | Function | Description |
 |---|---|
-| `createForm({ initial, validate, save })` | Keeps the values and errors of a form. Errors appear when the user leaves a field, or when saving. Read `contact.values()`, `contact.error(name)`, `contact.isDirty()`, `contact.isSaving()`, `contact.saveError()`, and `contact.result()`; call `contact.submit()`, `contact.set(name, value)`, and `contact.reset()`. |
+| `createForm({ initial, validate, save, timeout })` | Keeps the values and errors of a form. Errors appear when the user leaves a field, or when saving. Read `contact.values()`, `contact.error(name)`, `contact.isDirty()`, `contact.isSaving()`, `contact.saveError()`, and `contact.result()`; call `contact.submit()`, `contact.set(name, value)`, and `contact.reset()`. |
 | `input().$field(contact, name)` | Connects a field with an `input`, `textarea`, or `select`, also radios and files. |
 | `contact.list(name)` | A list of rows, such as the lines of an order: `lines.each(line => input().$field(line, "product"))`, `lines.add(row)`, and `line.remove()`. |
 | `{ check: { mail } }` | An option of `createForm()` that asks the server if a field is valid when the user leaves it. Read `contact.isChecking(name)`. |

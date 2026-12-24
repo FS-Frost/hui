@@ -22,6 +22,7 @@
  * @property {(values: V) => FieldErrors<V>} [validate] - Returns the message of each wrong field. It also runs when the signals it reads change.
  * @property {{ [K in keyof V]?: (value: V[K], options: { signal: AbortSignal }) => FieldMessage | Promise<FieldMessage> }} [check] - Asks the server if a field is valid, when the user leaves it or saves. It is not asked again for the same value, nor for the one that was already saved. If it fails, saving is not blocked: the server must check again when saving.
  * @property {(values: V) => T | Promise<T>} save - To reject some fields, throw an error with their messages: Object.assign(new Error("Rejected"), { fields: { mail: "Already used" } }).
+ * @property {number} [timeout] - Milliseconds that saving can take. After them, saveError() has an error whose name is "TimeoutError", although the server may have saved it anyway. By default, there is no limit.
  */
 
 /** @param {ReturnType<typeof createHui>} hui */
@@ -82,12 +83,33 @@ function createHuiForms({ signal, computed, effect, untracked, each }) {
     }
 
     /**
+     * Stops waiting for something when its time ends.
+     * @template T
+     * @param {() => Promise<T>} run
+     * @param {number} timeout - Milliseconds. With 0, there is no limit.
+     * @returns {Promise<T>}
+     */
+    async function limitTime(run, timeout) {
+        if (timeout <= 0) return run();
+        /** @type {number | undefined} */
+        let timer;
+        const limit = new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new DOMException(`There was no answer in ${timeout} ms`, "TimeoutError")), timeout);
+        });
+        try {
+            return await /** @type {Promise<T>} */ (Promise.race([run(), limit]));
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    /**
      * Keeps the values and errors of a form. The error of a field appears when the user leaves it, or when saving.
      * @template {Record<string, any>} V
      * @template T
      * @param {FormOptions<V, T>} options
      */
-    function createForm({ initial, validate = () => /** @type {FieldErrors<V>} */ ({}), check = {}, save }) {
+    function createForm({ initial, validate = () => /** @type {FieldErrors<V>} */ ({}), check = {}, save, timeout = 0 }) {
         /**
          * What the server said about a value. While it is asked, isPending is true.
          * @typedef {{ value: unknown, message: string | null, isPending: boolean, hasFailed: boolean, promise: Promise<void> | null }} CheckResult
@@ -580,7 +602,7 @@ function createHuiForms({ signal, computed, effect, untracked, each }) {
                     }
                 }
 
-                const answer = await untracked(async () => save(sent));
+                const answer = await untracked(() => limitTime(async () => save(sent), timeout));
                 if (!Object.is(result.peek(), answer)) result.set(answer);
                 saved.set(sent); // What was written meanwhile is still unsaved
                 return true;
@@ -589,7 +611,11 @@ function createHuiForms({ signal, computed, effect, untracked, each }) {
                 if (hasKnownField) {
                     rejected.set(getMessagesByPath(reason.fields, sent));
                     focusFirstError();
-                } else saveError.set(reason ?? new Error("It could not be saved"));
+                } else {
+                    saveError.set(reason ?? new Error("It could not be saved"));
+                    // For onRequestError() of hui-data.js, which may not be loaded
+                    document.dispatchEvent(new CustomEvent("hui-request-error", { detail: saveError.peek() }));
+                }
                 return false;
             } finally {
                 isSaving.set(false);

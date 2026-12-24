@@ -4,10 +4,25 @@ const DELAY = 400; // Milliseconds
 const FAILURE_RATE = 0.3;
 const PAGE_SIZE = 100;
 class UnavailableError extends Error {}
+class SessionError extends Error {}
+let hasSessionEnded = false;
 
 // Trying again may help if the server did not answer, but not if a user does not exist
 export function isTemporary(error) {
-    return error instanceof UnavailableError;
+    return error instanceof UnavailableError || error.name === "TimeoutError";
+}
+
+export function isSessionError(error) {
+    return error instanceof SessionError;
+}
+
+// Only for the demo: the next request fails, as if the session had ended in the server
+export function endSession() {
+    hasSessionEnded = true;
+}
+
+export function startSession() {
+    hasSessionEnded = false;
 }
 
 let users = [
@@ -63,6 +78,7 @@ function wait(time, abortSignal) {
 
 async function send(getResult, abortSignal) {
     await wait(DELAY, abortSignal);
+    if (hasSessionEnded) throw new SessionError("Your session has ended.");
     if (Math.random() < FAILURE_RATE) throw new UnavailableError("The server did not answer. Try again.");
     return structuredClone(getResult());
 }

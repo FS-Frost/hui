@@ -45,6 +45,7 @@
  * @property {(error: any) => boolean} [shouldRetry] - Returns false for errors that would happen again, such as "not found".
  * @property {number} [delay] - Milliseconds to wait after the source changes, so that a search is not requested for each letter. The first load does not wait.
  * @property {string} [cache] - A name to remember the data. When the same source is needed again, the data is shown at once and updated behind. If several parts of the page need it at the same time, they share the request. Use a different name for each kind of data.
+ * @property {number} [timeout] - Milliseconds that each attempt can take. After them, it is cancelled and fails with an error whose name is "TimeoutError". By default, there is no limit.
  */
 
 /**
@@ -63,6 +64,7 @@
  * @property {ReadonlySignal<boolean>} isRunning
  * @property {() => any} error - The last error, or null.
  * @property {ReadonlySignal<T | undefined>} result - What the last successful run returned.
+ * @property {() => void} cancel - Stops waiting for what is running, which only works with { cancelable: true }. The server may have saved it anyway.
  */
 
 /**
@@ -70,10 +72,34 @@
  * @typedef {Object} ActionOptions
  * @property {boolean} [parallel] - Lets it run again before the previous run ends, for example to delete several rows.
  * @property {(...args: A) => Preview | Preview[]} [preview] - Shows the change at once, with preview() of a resource. It is undone if saving fails.
+ * @property {number} [timeout] - Milliseconds that saving can take. After them, it fails with an error whose name is "TimeoutError", although the server may have saved it anyway. By default, there is no limit.
+ * @property {boolean} [cancelable] - Lets cancel() stop it. The function receives { signal } after its values, to pass it to fetch().
+ */
+
+/**
+ * What whenLoaded() can wait for: a resource() or a pagedResource().
+ * @template [T=any]
+ * @typedef {(() => T | undefined) & { isLoading: () => boolean, isRetrying: () => boolean, error: () => any, reload: () => void }} Loadable
+ */
+
+/**
+ * How the view of whenLoaded() reads the data, which is always there.
+ * @template L
+ * @typedef {L extends Loadable<infer T> ? () => Exclude<T, undefined> : never} LoadedData
+ */
+
+/**
+ * What whenLoaded() shows while there is no data. What is missing is not shown: hui has no texts of its own.
+ * @typedef {Object} LoadStates
+ * @property {() => Child} [loading] - While the first data is on its way.
+ * @property {(error: any, retry: () => void) => Child} [error] - When a request fails. If there is previous data, both are shown. retry() repeats only what failed.
+ * @property {() => Child} [empty] - Instead of the view, if the data is an empty list. Only when waiting for one thing.
+ * @property {() => Child} [retrying] - While a failed request is tried again on its own.
+ * @property {number} [delay] - Milliseconds to wait before showing "loading", so that fast answers do not make it flicker. By default, 0.
  */
 
 /** @param {ReturnType<typeof createHui>} hui */
-function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
+function createHuiData({ signal, computed, effect, onCleanup, untracked, when }) {
     /**
      * Who is waiting for a request.
      * @typedef {Object} RequestListener
@@ -99,12 +125,15 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
 
     const RETRY_DELAY = 500; // Milliseconds. It grows with each attempt, to give the server time to recover
     const MIN_FRESH_TIME = 5000; // Milliseconds. Coming back to the tab sooner does not load the data again
+    const REQUEST_ERROR_EVENT = "hui-request-error"; // hui-forms.js sends it too, and works without this file
     const MAX_CACHED_SOURCES = 50; // For each name: a search has a source for each text
 
     /** @type {Map<string, Store>} */
     const caches = new Map(); // For each cache name, the data and the requests on their way of each source
     /** @type {Set<{ cache: string, reload: () => void }>} */
     const cachedResources = new Set(); // The ones in use, to reload them
+    /** @type {WeakMap<Function, () => void>} */
+    const retryFunctions = new WeakMap(); // For each pagedResource(), how to repeat what failed: it may be only the last page
     let clock = 0; // Orders the requests and the confirmed previews
 
     /**
@@ -115,7 +144,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
      * @param {ResourceOptions & FreshOptions} [options]
      * @returns {Resource<T>}
      */
-    function resource(getSource, load, { keepPrevious = false, retries = 0, shouldRetry = () => true, delay = 0, cache, keepFresh = false, refreshEvery = 0 } = {}) {
+    function resource(getSource, load, { keepPrevious = false, retries = 0, shouldRetry = () => true, delay = 0, cache, keepFresh = false, refreshEvery = 0, timeout = 0 } = {}) {
         const source = computed(getSource);
         const data = signal(/** @type {T | undefined} */ (undefined));
         const previews = signal(/** @type {{ change: (data: T) => T, confirmedAt: number }[]} */ ([]));
@@ -205,8 +234,13 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
                 request.isRetrying = true;
                 for (const { showRetry } of request.listeners) showRetry();
             };
-            const run = () => load(currentSource, { signal: controller.signal });
-            request.promise = runWithRetries(run, { retries, shouldRetry }, controller.signal, announceRetry);
+            const run = (/** @type {AbortSignal} */ signal) => load(currentSource, { signal });
+            request.promise = runWithRetries(run, { retries, shouldRetry, timeout }, controller.signal, announceRetry);
+            request.promise.catch(async (reason) => {
+                if (controller.signal.aborted) return; // Nobody needs it
+                await null; // First, the parts of the page that wait for it show the error
+                announceError(reason);
+            });
             return request;
         }
 
@@ -342,22 +376,149 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
     /**
      * Tries again after an error, waiting a little longer each time.
      * @template R
-     * @param {() => R | Promise<R>} run
-     * @param {{ retries: number, shouldRetry: (error: any) => boolean }} options
+     * @param {(signal: AbortSignal) => R | Promise<R>} run
+     * @param {{ retries: number, shouldRetry: (error: any) => boolean, timeout: number }} options
      * @param {AbortSignal} abortSignal
      * @param {() => void} [announceRetry] - Runs before each new attempt.
      * @returns {Promise<R>}
      */
-    async function runWithRetries(run, { retries, shouldRetry }, abortSignal, announceRetry = () => {}) {
+    async function runWithRetries(run, { retries, shouldRetry, timeout }, abortSignal, announceRetry = () => {}) {
         for (let attempt = 1; ; attempt++) {
             try {
-                return await run();
+                return await (timeout > 0 ? runWithLimit(run, timeout, abortSignal) : run(abortSignal));
             } catch (reason) {
                 if (abortSignal.aborted || attempt > retries || !shouldRetry(reason)) throw reason;
             }
             announceRetry();
             await wait(RETRY_DELAY * attempt, abortSignal);
         }
+    }
+
+    /**
+     * Runs something that stops being waited for when it is cancelled or its time ends, even if it ignores its signal.
+     * @template R
+     * @param {(signal: AbortSignal) => R | Promise<R>} run
+     * @param {number} timeout - Milliseconds. With 0, there is no limit.
+     * @param {AbortSignal} abortSignal - Cancels it.
+     * @returns {Promise<R>}
+     */
+    function runWithLimit(run, timeout, abortSignal) {
+        const controller = new AbortController();
+        /** @type {number | undefined} */
+        let timer;
+        /** @type {() => void} */
+        let cancel;
+
+        return /** @type {Promise<R>} */ (new Promise((resolve, reject) => {
+            const stop = (/** @type {unknown} */ reason) => {
+                reject(reason);
+                controller.abort(reason);
+            };
+            cancel = () => stop(abortSignal.reason);
+            abortSignal.addEventListener("abort", cancel);
+            if (timeout > 0) timer = setTimeout(() => stop(new DOMException(`There was no answer in ${timeout} ms`, "TimeoutError")), timeout);
+            // resolve(promise) would ignore a later reject(), so the promise is followed instead
+            Promise.resolve(run(controller.signal)).then(resolve, reject);
+        })).finally(() => {
+            clearTimeout(timer);
+            abortSignal.removeEventListener("abort", cancel);
+        });
+    }
+
+    /**
+     * Tells onRequestError() that a request failed.
+     * @param {unknown} reason
+     */
+    function announceError(reason) {
+        document.dispatchEvent(new CustomEvent(REQUEST_ERROR_EVENT, { detail: reason }));
+    }
+
+    /**
+     * Runs a function each time that a request of the app fails: of resource(), pagedResource(), action() or createForm().
+     * The page still shows the error where it belongs. It does not run for what was cancelled, nor while it is tried again.
+     * @param {(error: any) => void} handler - For example, asks to log in again if the session ended.
+     * @returns {() => void} Stops listening.
+     */
+    function onRequestError(handler) {
+        const listener = (/** @type {Event} */ event) => handler(/** @type {CustomEvent} */ (event).detail);
+        document.addEventListener(REQUEST_ERROR_EVENT, listener);
+        return () => document.removeEventListener(REQUEST_ERROR_EVENT, listener);
+    }
+
+    /**
+     * Shows something once its data is loaded. Meanwhile, shows the state of the request.
+     * The view runs once: when the data is loaded again, only what reads it changes.
+     * @template T
+     * @overload
+     * @param {Loadable<T>} source
+     * @param {(data: () => T) => Child} view - Receives a function to read the data.
+     * @param {LoadStates} [states]
+     * @returns {Node[]}
+     */
+    /**
+     * Shows something once the data of several resources is loaded. Meanwhile, shows the state of the requests.
+     * @template {[] | Loadable[]} L
+     * @overload
+     * @param {L} source
+     * @param {(...data: { [K in keyof L]: LoadedData<L[K]> }) => Child} view - Receives a function to read the data of each one.
+     * @param {LoadStates} [states]
+     * @returns {Node[]}
+     */
+    /**
+     * Shows something once its data is loaded. Meanwhile, shows the state of the request.
+     * The view runs once: when the data is loaded again, only what reads it changes.
+     * @param {Loadable | Loadable[]} source - A resource, or an array to wait for several.
+     * @param {(...data: any[]) => Child} view - Receives a function to read the data of each one.
+     * @param {LoadStates} [states]
+     * @returns {Node[]}
+     */
+    function whenLoaded(source, view, { loading, error, empty, retrying, delay = 0 } = {}) {
+        const loads = /** @type {Loadable[]} */ (Array.isArray(source) ? source : [source]);
+        if (loads.some(load => typeof load?.isLoading !== "function")) {
+            throw new Error("hui: whenLoaded() needs a resource, not its data: whenLoaded(users, ...), without the parentheses of users()");
+        }
+
+        const hasData = () => loads.every(load => load() !== undefined);
+        const isEmpty = () => {
+            const data = Array.isArray(source) ? undefined : loads[0]();
+            return Array.isArray(data) && data.length === 0;
+        };
+        const showView = () => view(...loads);
+        const content = when(hasData, empty ? () => when(isEmpty, empty, showView) : showView, loading && (() =>
+            when(() => loads.some(load => load.isLoading()), () => showLater(loading, delay))
+        ));
+
+        /** Repeats what failed. */
+        function retry() {
+            for (const load of loads) {
+                if (untracked(load.error) !== null) (retryFunctions.get(load) ?? load.reload)();
+            }
+        }
+
+        // Without a view for the errors nobody reads them, so they go to the console
+        const failure = error && computed(() => loads.map(load => load.error()).find(reason => reason !== null) ?? null);
+        return [
+            failure && when(() => failure() !== null, () => /** @type {any} */ (() => {
+                const reason = failure();
+                return untracked(() => error(reason, retry));
+            })),
+            content,
+            retrying && when(() => loads.some(load => load.isRetrying()), retrying)
+        ].filter(Boolean);
+    }
+
+    /**
+     * Shows something only if it is still needed after some time.
+     * @param {() => Child} view
+     * @param {number} delay - Milliseconds.
+     * @returns {Child}
+     */
+    function showLater(view, delay) {
+        if (delay <= 0) return view();
+        const isVisible = signal(false);
+        const timer = setTimeout(() => isVisible.set(true), delay);
+        onCleanup(() => clearTimeout(timer));
+        return when(isVisible, view);
     }
 
     /**
@@ -370,7 +531,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
      * @returns {PagedResource<I>}
      */
     function pagedResource(getSource, loadPage, options = {}) {
-        const { retries = 0, shouldRetry = () => true } = options;
+        const { retries: maxRetries = 0, shouldRetry = () => true, timeout = 0 } = options;
         /** @type {Resource<Page<I>>} */
         const firstPage = resource(getSource, (source, { signal }) => loadChecked(source, undefined, signal), { ...options, keepFresh: false, refreshEvery: 0 });
         const others = signal(/** @type {{ firstPage: Page<I> | undefined, pages: Page<I>[] }} */ ({ firstPage: undefined, pages: [] })); // The next pages, only valid after that first page
@@ -425,13 +586,16 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
             isLoadingMore.set(true);
             error.set(null);
             try {
-                const run = () => loadChecked(source, cursor, current.signal);
-                const page = await untracked(() => runWithRetries(run, { retries, shouldRetry }, current.signal));
+                const run = (/** @type {AbortSignal} */ signal) => loadChecked(source, cursor, signal);
+                const page = await untracked(() => runWithRetries(run, { retries: maxRetries, shouldRetry, timeout }, current.signal));
                 if (controller !== current) return false;
                 others.set({ firstPage: first, pages: [...pages.peek().slice(1), page] });
                 return true;
             } catch (reason) {
-                if (controller === current) error.set(reason);
+                if (controller === current) {
+                    error.set(reason);
+                    announceError(reason);
+                }
                 return false;
             } finally {
                 if (controller === current) {
@@ -441,7 +605,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
             }
         }
 
-        return Object.assign(() => items(), {
+        const pagedList = Object.assign(() => items(), {
             isLoading: () => firstPage.isLoading(),
             isLoadingMore: () => isLoadingMore(),
             isRetrying: () => firstPage.isRetrying(),
@@ -450,48 +614,81 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
             loadMore,
             reload: firstPage.reload
         });
+        retryFunctions.set(pagedList, () => { untracked(firstPage.error) === null ? loadMore() : firstPage.reload(); });
+        return pagedList;
     }
 
+    /**
+     * Wraps a function that can be cancelled: it receives { signal } after its values.
+     * @template T
+     * @template {any[]} A
+     * @overload
+     * @param {(...args: [...A, { signal: AbortSignal }]) => T | Promise<T>} save
+     * @param {ActionOptions<A> & { cancelable: true }} options
+     * @returns {Action<T, A>}
+     */
     /**
      * Wraps a function that saves something. While it runs, running it again is ignored: a double click saves once.
      * @template T
      * @template {any[]} A
+     * @overload
      * @param {(...args: A) => T | Promise<T>} save
      * @param {ActionOptions<A>} [options]
      * @returns {Action<T, A>}
      */
-    function action(save, { preview, parallel = false } = {}) {
+    /**
+     * Wraps a function that saves something. While it runs, running it again is ignored: a double click saves once.
+     * @param {(...args: any[]) => any} save
+     * @param {ActionOptions<any[]>} [options]
+     * @returns {Action<any, any[]>}
+     */
+    function action(save, { preview, parallel = false, timeout = 0, cancelable = false } = {}) {
+        /** @type {Set<AbortController>} */
+        const controllers = new Set(); // One for each run
         const runCount = signal(0);
         const isRunning = computed(() => runCount() > 0);
-        const result = signal(/** @type {T | undefined} */ (undefined));
+        const result = signal(/** @type {any} */ (undefined));
         const error = createErrorSignal();
 
         /**
          * Saves, and keeps the error instead of throwing it.
-         * @param {A} args
+         * @param {any[]} args
          * @returns {Promise<boolean>}
          */
         async function run(...args) {
             if (isRunning.peek() && !parallel) return false;
+            const controller = new AbortController();
+            controllers.add(controller);
             runCount.update(count => count + 1);
             error.set(null);
             /** @type {Preview[]} */
             let previews = [];
             try {
                 previews = [untracked(() => preview?.(...args)) ?? []].flat();
-                replace(result, await untracked(() => save(...args)));
+                const start = (/** @type {AbortSignal} */ signal) => cancelable ? save(...args, { signal }) : save(...args);
+                const mustLimit = cancelable || timeout > 0;
+                replace(result, await untracked(() => mustLimit ? runWithLimit(start, timeout, controller.signal) : start(controller.signal)));
                 for (const { confirm } of previews) confirm();
                 return true;
             } catch (reason) {
                 for (const { undo } of previews) undo();
+                if (controller.signal.aborted) return false; // The user cancelled it: it is not an error
                 error.set(reason);
+                announceError(reason);
                 return false;
             } finally {
+                controllers.delete(controller);
                 runCount.update(count => count - 1);
             }
         }
 
-        return { run, isRunning, error: () => error.read(), result };
+        /** Stops waiting for what is running. */
+        function cancel() {
+            if (!cancelable) throw new Error("hui: to use cancel(), create the action with action(save, { cancelable: true })");
+            for (const controller of controllers) controller.abort();
+        }
+
+        return { run, isRunning, error: () => error.read(), result, cancel };
     }
 
     /**
@@ -672,7 +869,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
         return computed(value);
     }
 
-    return { resource, action, refresh, clearCache, pagedResource, storedSignal, liveSignal };
+    return { resource, action, refresh, clearCache, pagedResource, storedSignal, liveSignal, whenLoaded, onRequestError };
 }
 
 if (!globalThis.hui) throw new Error("hui: load hui.js before hui-data.js");
@@ -691,3 +888,7 @@ globalThis.pagedResource = globalThis.hui.pagedResource;
 globalThis.storedSignal = globalThis.hui.storedSignal;
 /** @type {ReturnType<typeof createHuiData>["liveSignal"]} */
 globalThis.liveSignal = globalThis.hui.liveSignal;
+/** @type {ReturnType<typeof createHuiData>["whenLoaded"]} */
+globalThis.whenLoaded = globalThis.hui.whenLoaded;
+/** @type {ReturnType<typeof createHuiData>["onRequestError"]} */
+globalThis.onRequestError = globalThis.hui.onRequestError;

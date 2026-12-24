@@ -1,5 +1,6 @@
 // Pieces shared by several screens
 import { a, button, dialog, div, h1, h2, label, onCleanup, p, signal, span, when } from "../../src/hui.module.js";
+import { whenLoaded } from "../../src/hui-data.module.js";
 import { openDialog } from "../../src/hui-dialog.module.js";
 import { router } from "./router.js";
 
@@ -96,10 +97,6 @@ function afterDelay(view) {
     return when(isVisible, view);
 }
 
-function loadingMessage() {
-    return afterDelay(() => p({ class: mutedClass }, "Loading…"));
-}
-
 // While the file of a screen is downloading
 export function loadingBar() {
     return afterDelay(() => div({
@@ -117,14 +114,11 @@ function retryMessage() {
 }
 
 // Shows a resource: its error with a button to try again, "Loading…", or its data
-export function loaded(resource, view, tryAgain = resource.reload) {
-    return div(
-        errorMessage(resource.error, secondaryButton("Try again").$onClick(() => resource() ? tryAgain() : resource.reload())),
-        when(
-            () => resource() !== undefined,
-            view,
-            () => when(resource.isLoading, loadingMessage)
-        ),
-        when(resource.isRetrying, retryMessage)
-    );
+export function loaded(resource, view) {
+    return div(whenLoaded(resource, view, {
+        delay: LOADING_DELAY,
+        loading: () => p({ class: mutedClass }, "Loading…"),
+        error: (error, retry) => errorMessage(() => error, secondaryButton("Try again").$onClick(retry)),
+        retrying: retryMessage
+    }));
 }

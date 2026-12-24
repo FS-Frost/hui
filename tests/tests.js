@@ -2609,6 +2609,281 @@ test("performance: changing 1 of 1,000 rows takes less than 16 ms", () => {
     return `median of ${times[7].toFixed(1)} ms`;
 });
 
+// --- Asynchronous states ---
+
+// A function whose answers are given by the test, in order
+function manualRequests() {
+    const requests = [];
+    const load = (...args) => new Promise((resolve, reject) => { requests.push({ args, resolve, reject }); });
+    return { load, requests };
+}
+
+const states = {
+    loading: () => p("Loading"),
+    empty: () => p("Empty"),
+    retrying: () => p("Retrying"),
+    error: (reason, retry) => button(reason.message).$onClick(retry)
+};
+
+test("whenLoaded: shows loading, then the data, and the view runs once", async () => {
+    const { load, requests } = manualRequests();
+    let views = 0;
+    let user;
+    mount(() => {
+        user = resource(() => 1, load);
+        return whenLoaded(user, data => { views++; return p(() => data().name); }, states);
+    });
+    equal(sandbox.textContent, "Loading");
+    requests[0].resolve({ name: "Ana" });
+    await settle();
+    const element = find("p");
+    equal(sandbox.textContent, "Ana");
+    user.reload();
+    flushUpdates();
+    equal(sandbox.textContent, "Ana");
+    requests[1].resolve({ name: "Bruno" });
+    await settle();
+    equal([sandbox.textContent, views, find("p") === element], ["Bruno", 1, true]);
+});
+
+test("whenLoaded: shows the error, and retry() tries again", async () => {
+    const { load, requests } = manualRequests();
+    mount(() => whenLoaded(resource(() => 1, load), data => p(data), states));
+    requests[0].reject(new Error("Failed"));
+    await settle();
+    equal(sandbox.textContent, "Failed");
+    find("button").click();
+    flushUpdates();
+    equal(sandbox.textContent, "Loading");
+    requests[1].resolve("Done");
+    await settle();
+    equal([sandbox.textContent, loggedErrors.length], ["Done", 0]);
+});
+
+test("whenLoaded: if loading again fails, the error appears above the previous data", async () => {
+    const { load, requests } = manualRequests();
+    let list;
+    mount(() => {
+        list = resource(() => 1, load);
+        return whenLoaded(list, data => p(data), states);
+    });
+    requests[0].resolve("Data");
+    await settle();
+    list.reload();
+    flushUpdates();
+    requests[1].reject(new Error("Failed"));
+    await settle();
+    equal(sandbox.textContent, "FailedData");
+});
+
+test("whenLoaded: shows an empty list only while it is empty", async () => {
+    const list = signal([]);
+    mount(() => whenLoaded(resource(list, items => items), data => ul(each(data, item => item, item => li(item))), states));
+    await settle();
+    equal(sandbox.textContent, "Empty");
+    list.set(["a", "b"]);
+    await settle();
+    equal(sandbox.textContent, "ab");
+});
+
+test("whenLoaded: waits for several, and retry() repeats only what failed", async () => {
+    const user = manualRequests();
+    const notes = manualRequests();
+    mount(() => whenLoaded([resource(() => 1, user.load), resource(() => 1, notes.load)],
+        (name, list) => p(name, ": ", () => list().length), states));
+    user.requests[0].resolve("Ana");
+    await settle();
+    equal(sandbox.textContent, "Loading");
+    notes.requests[0].reject(new Error("No notes"));
+    await settle();
+    equal(sandbox.textContent, "No notes");
+    find("button").click();
+    flushUpdates();
+    notes.requests[1].resolve([]);
+    await settle();
+    equal([sandbox.textContent, user.requests.length], ["Ana: 0", 1]);
+});
+
+test("whenLoaded: delay avoids showing loading for fast answers", async () => {
+    const { load, requests } = manualRequests();
+    mount(() => [resource(() => 1, load), resource(() => 2, load)].map(item => div(whenLoaded(item, data => p(data), { ...states, delay: 40 }))));
+    requests[0].resolve("Fast");
+    await settle();
+    equal(sandbox.textContent, "Fast");
+    await settle(80);
+    equal(sandbox.textContent, "FastLoading");
+});
+
+test("whenLoaded: without states it shows only the data, and the error goes to the console", async () => {
+    const { load, requests } = manualRequests();
+    mount(() => [resource(() => 1, load), resource(() => 2, load)].map(item => div(whenLoaded(item, data => p(data)))));
+    equal(sandbox.textContent, "");
+    requests[0].resolve([]);
+    requests[1].reject(new Error("Failed"));
+    await settle();
+    equal([sandbox.querySelectorAll("p").length, loggedErrors[0][0].message], [1, "Failed"]);
+});
+
+test("whenLoaded: tells that it is trying again", async () => {
+    let attempts = 0;
+    mount(() => whenLoaded(resource(() => 1, async () => {
+        if (++attempts === 1) throw new Error("Failed");
+        return "Done";
+    }, { retries: 1 }), data => p(data), states));
+    await settle();
+    equal(sandbox.textContent, "LoadingRetrying");
+    await settle(600);
+    equal(sandbox.textContent, "Done");
+});
+
+test("whenLoaded: in a pagedResource(), retry() repeats only the page that failed", async () => {
+    const cursors = [];
+    let mustFail = false;
+    let list;
+    mount(() => {
+        list = pagedResource(() => "all", (all, { cursor = 0 }) => {
+            cursors.push(cursor);
+            if (mustFail) throw new Error("Failed");
+            return { items: [cursor], next: cursor + 1 };
+        });
+        return whenLoaded(list, data => p(() => data().join()), states);
+    });
+    await settle();
+    mustFail = true;
+    await list.loadMore();
+    flushUpdates();
+    equal(sandbox.textContent, "Failed0");
+    mustFail = false;
+    find("button").click();
+    await settle();
+    equal([sandbox.textContent, cursors], ["0,1", [0, 1, 1]]);
+});
+
+test("whenLoaded: explains the mistake of passing the data", () => {
+    throws(() => whenLoaded(undefined, () => null), "needs a resource, not its data");
+});
+
+test("timeout: a resource without an answer fails, is cancelled, and tries again if it is allowed", async () => {
+    const signals = [];
+    let user;
+    mount(() => {
+        user = resource(() => 1, (id, { signal }) => { signals.push(signal); return new Promise(() => {}); }, { timeout: 30, retries: 1 });
+        return p(() => user.error()?.name);
+    });
+    await settle(60);
+    equal([sandbox.textContent, signals.length, signals[0].aborted, signals[0].reason.name], ["", 1, true, "TimeoutError"]);
+    await settle(560);
+    equal([sandbox.textContent, signals.length, user.isLoading()], ["TimeoutError", 2, false]);
+});
+
+test("timeout: it does not affect an answer in time, and leaving still cancels the request", async () => {
+    const signals = [];
+    const id = signal(1);
+    let user;
+    mount(() => {
+        user = resource(id, async (value, { signal }) => { signals.push(signal); await settle(10); return value; }, { timeout: 60 });
+        return p(user, () => user.error()?.message);
+    });
+    await settle(30);
+    equal(sandbox.textContent, "1");
+    await settle(60);
+    equal([sandbox.textContent, signals[0].aborted], ["1", false]);
+    id.set(2);
+    flushUpdates();
+    mount(() => null);
+    equal([signals[1].aborted, loggedErrors.length], [true, 0]);
+});
+
+test("timeout: an action fails and never tries again", async () => {
+    let runs = 0;
+    const save = action((...values) => { runs++; equal(values, ["a"]); return new Promise(() => {}); }, { timeout: 20 });
+    equal([await save.run("a"), save.error().name, save.isRunning(), runs], [false, "TimeoutError", false, 1]);
+});
+
+test("timeout: a form keeps what was written and can save again", async () => {
+    let isSlow = true;
+    const contact = createForm({ initial: { name: "" }, save: () => isSlow ? new Promise(() => {}) : "Saved", timeout: 20 });
+    contact.set("name", "Ana");
+    equal([await contact.submit(), contact.saveError().name, contact.isSaving(), contact.isDirty()], [false, "TimeoutError", false, true]);
+    isSlow = false;
+    equal([await contact.submit(), contact.saveError(), contact.result()], [true, null, "Saved"]);
+});
+
+test("cancel: stops an action without an error, and undoes its preview", async () => {
+    let options;
+    let user;
+    mount(() => { user = resource(() => 1, () => "Ana"); return p(user); });
+    await settle();
+    const rename = action((name, { signal }) => { options = signal; return new Promise(() => {}); }, {
+        cancelable: true,
+        preview: name => user.preview(() => name)
+    });
+    const answer = rename.run("Bruno");
+    flushUpdates();
+    equal([sandbox.textContent, rename.isRunning()], ["Bruno", true]);
+    rename.cancel();
+    equal([await answer, options.aborted, rename.error(), rename.isRunning()], [false, true, null, false]);
+    flushUpdates();
+    equal([sandbox.textContent, loggedErrors.length], ["Ana", 0]);
+});
+
+test("cancel: it can run again, and cancelling what ended does nothing", async () => {
+    const save = action(async (name, { signal }) => name, { cancelable: true });
+    save.cancel();
+    equal([await save.run("a"), save.result()], [true, "a"]);
+    save.cancel();
+    equal([await save.run("b"), save.result()], [true, "b"]);
+});
+
+test("cancel: needs its option, and without it the function receives only its values", async () => {
+    let received;
+    const save = action((...values) => { received = values; });
+    await save.run(1, 2);
+    equal(received, [1, 2]);
+    throws(save.cancel, "cancelable: true");
+});
+
+test("onRequestError: receives the final failures of what loads and saves", async () => {
+    const seen = [];
+    const stop = onRequestError(error => seen.push(error.message));
+    const fail = text => () => { throw new Error(text); };
+    mount(() => {
+        const list = pagedResource(() => 1, (id, { cursor }) => { if (cursor) fail("page")(); return { items: [], next: 1 }; });
+        const item = resource(() => 1, fail("resource"));
+        setTimeout(list.loadMore, 1);
+        return p(() => item.error()?.message, () => list.error()?.message);
+    });
+    await settle(20);
+    const save = action(fail("action"));
+    await save.run();
+    const contact = createForm({ initial: { name: "" }, save: fail("form") });
+    await contact.submit();
+    equal(seen, ["resource", "page", "action", "form"]);
+    stop();
+    await save.run();
+    equal([seen.length, save.error().message, contact.saveError().message], [4, "action", "form"]);
+});
+
+test("onRequestError: does not run for retries, cancellations or rejected fields, and once if it is shared", async () => {
+    const seen = [];
+    const stop = onRequestError(error => seen.push(error.message));
+    let attempts = 0;
+    mount(() => {
+        const flaky = resource(() => 1, () => { if (++attempts === 1) throw new Error("retry"); return "Done"; }, { retries: 1 });
+        const shared = [1, 2].map(() => resource(() => 1, async () => { throw new Error("shared"); }, { cache: "request-error-test" }));
+        return p(flaky, shared.map(item => () => item.error()?.message));
+    });
+    const save = action((options) => new Promise(() => {}), { cancelable: true });
+    const answer = save.run();
+    save.cancel();
+    await answer;
+    const contact = createForm({ initial: { name: "" }, save: () => { throw Object.assign(new Error("fields"), { fields: { name: "Used" } }); } });
+    await contact.submit();
+    await settle(560);
+    stop();
+    equal([seen, sandbox.textContent], [["shared"], "Donesharedshared"]);
+});
+
 // --- Classes and attributes as the first argument ---
 
 test("attributes: a builder receives its classes and attributes before the children", () => {

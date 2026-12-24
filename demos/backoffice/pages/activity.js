@@ -44,6 +44,6 @@ export function activityPage() {
                 .$attr("aria-label", "Activity")
                 .$class("bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800"),
             p({ class: `${mutedClass} mt-3` }, () => activity.isLoadingMore() ? "Loading more…" : status())
-        ), activity.loadMore)
+        ))
     ];
 }

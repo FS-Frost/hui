@@ -26,6 +26,7 @@ export function usersPage() {
         keepPrevious: true,
         keepFresh: true, // Shows the changes of others when coming back to the tab
         refreshEvery: 60_000,
+        timeout: 10_000,
         retries: 2,
         shouldRetry: isTemporary
     });
