@@ -17,6 +17,12 @@
             if (sessionStorage.getItem("hui_backoffice_dev")) await import("../../src/hui-dev.module.js");
             import("./main.js");
         </script>
+        <style>
+            /* For $animate(). Leaving is the same animation backwards */
+            @keyframes appear { from { opacity: 0; translate: 0 -0.5rem; } }
+            .appear { animation: appear .2s ease-out; }
+            .disappear { animation: appear .2s ease-in reverse forwards; }
+        </style>
     </head>
 
     <body class="bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen antialiased font-sans">

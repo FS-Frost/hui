@@ -45,6 +45,7 @@ Reactive HTML UI framework for simple web applications.
 - Maintain JSDoc annotations for element builder functions in `hui.js`.
 - Every function in `src/` has a `/** */` comment, and every public name appears in `docs/docsApp.js`: a test checks it. The documentation shows those comments.
 - Element builders follow the fluent interface pattern (`element.$method(...)` returning `element`).
+- To remove nodes from a region of the page, use `removeNodes()`, not `remove()`: it waits for `$animate()`. Nodes in `leavingNodes` are still in the page, but are not content.
 - Avoid adding third-party build tooling or heavy external dependencies unless explicitly requested.
 - Keep `hui.js` a small core that works with a plain `<script>`. App-level pieces (router, data loading) go in optional files.
 - App routes are clean URLs (History API), never `#` routes, and must work on GitHub Pages without a build step.

@@ -33,7 +33,7 @@ function noteItem(note, onDelete) {
             .$attr("aria-label", () => `Delete the note: ${note().text}`)
             .$class("shrink-0 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer")
             .$onClick(onDelete))
-    ).$class("flex justify-between gap-4 py-2 text-sm");
+    ).$class("flex justify-between gap-4 py-2 text-sm").$animate({ enter: "appear", leave: "disappear" }); // See index.html
 }
 
 export function userNotes({ id }) {

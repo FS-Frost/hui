@@ -91,6 +91,16 @@ const radius = signal(20);
 
 const reading = signal({ celsius: 21 });
 
+const tasks = signal([{ id: 1 }, { id: 2 }, { id: 3 }]);
+
+function addTask() {
+    tasks.update(list => [...list, { id: Math.max(0, ...list.map(({ id }) => id)) + 1 }]);
+}
+
+function removeTask(id) {
+    tasks.update(list => list.filter(task => task.id !== id));
+}
+
 // Stands in for fetch() in these examples
 function loadUser(id) {
     return new Promise(resolve => setTimeout(() => resolve({ name: `User ${id}` }), 600));
@@ -215,6 +225,7 @@ const NAV_GROUPS = [
             { id: "api-test", text: "mountTest()", terms: "mountTest hui-test testing click type waitFor find field" },
             { id: "api-core", text: "newApp()", terms: "newApp core mount" },
             { id: "api-shared", text: "$class, $attr, $on...", terms: "$class $id $style $attr $on shared methods" },
+            { id: "api-animate", text: "$animate()", terms: "$animate animation transition enter leave fade css motion" },
             { id: "api-tag", text: "tag(name, ...children)", terms: "tag svg fieldset custom elements any" },
             { id: "api-div", text: "div(...children)", terms: "div" },
             { id: "api-containers", text: "section, header, nav...", terms: "section header nav main aside footer containers" },
@@ -721,6 +732,36 @@ const API_ITEMS = [
                         .$attr("disabled", isLocked)
                         .$class("ml-3 px-3 py-1.5 rounded-lg bg-indigo-600 text-white")
                         .$style("opacity", () => isLocked() ? "0.4" : "1")
+                )
+        }
+    },
+    {
+        id: "api-animate",
+        title: ".$animate({ enter, leave })",
+        tag: "All builders",
+        intro: "Animates an element when it appears and when it leaves. The animations are classes of your CSS: hui adds them at the right moment, and waits before removing the element.",
+        methodsTitle: "How it works",
+        methods: [
+            ["`enter`", "Added when the element appears, also the first time that the page is shown. It must use `animation`, and it is removed when it ends."],
+            ["`leave`", "Added when `each()`, `when()`, or a function stop showing the element. It can use `animation` or `transition`."],
+            ["While it leaves", "It no longer follows its signals, and ignores clicks, the keyboard, and screen readers. If its animation is paused, it is removed anyway."],
+            ["Which element", "The one that appears or leaves, not the ones inside it: `each(tasks, task => task.id, task => li(...).$animate(...))`."],
+            ["Less motion", "If the user asked the system for less motion, nothing is animated and nothing waits."],
+            ["What it does not do", "The other rows jump to their new place: they do not slide."]
+        ],
+        example: {
+            setup: [
+                "/* In your CSS\n@keyframes appear { from { opacity: 0; translate: 0 -0.5rem; } }\n.appear { animation: appear .2s ease-out; }\n.disappear { animation: appear .2s ease-in reverse forwards; }\n*/\nconst tasks = signal([{ id: 1 }, { id: 2 }, { id: 3 }]);",
+                addTask,
+                removeTask
+            ],
+            view: () =>
+                div(
+                    button("Add").$class("mb-2 px-3 py-1.5 rounded-lg bg-indigo-600 text-white").$onClick(addTask),
+                    ul(each(tasks, task => task.id, task =>
+                        li(() => `Task ${task().id} `, button("Remove").$class("underline").$onClick(() => removeTask(task().id)))
+                            .$animate({ enter: "appear", leave: "disappear" })
+                    ))
                 )
         }
     },
@@ -1899,7 +1940,7 @@ function highlightCode(raw) {
         { type: 'tag',  regex: /<!DOCTYPE\s+\w+>|<\/?[a-zA-Z][\w-]*(?:\s+[^>]*?)?\/?>/ },
         { type: 'kw',   regex: /\b(?:function|return|let|const|var|if|else|for|typeof|new|async|await|import|export|from)\b/ },
         { type: 'num',  regex: /\b\d+\b/ },
-        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup|tag|resource|action|createRouter|guard|refresh|clearCache|createForm|virtualList|openDialog|lazy|pagedResource|storedSignal|liveSignal|mountTest)\b|\$(?:class|append|style|attr|on|id|src|alt|onClick|onSubmit|onInput|onChange|onKeyDown|field|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
+        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup|tag|resource|action|createRouter|guard|refresh|clearCache|createForm|virtualList|openDialog|lazy|pagedResource|storedSignal|liveSignal|mountTest)\b|\$(?:class|append|animate|style|attr|on|id|src|alt|onClick|onSubmit|onInput|onChange|onKeyDown|field|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
     ];
 
     const masterRegex = new RegExp(tokens.map(t => "(" + t.regex.source + ")").join("|"), "g");

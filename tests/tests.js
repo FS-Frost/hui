@@ -2070,6 +2070,148 @@ test("liveSignal: explains that it needs to close the connection", () => {
     equal(loggedErrors[0][0].message.includes("how to close the connection"), true);
 });
 
+// --- Animations ---
+
+// Decides what the user prefers, whatever the computer of the tests has
+async function withMotion(isReduced, run) {
+    const { matchMedia } = window;
+    window.matchMedia = () => /** @type {any} */ ({ matches: isReduced });
+    try {
+        await run();
+    } finally {
+        window.matchMedia = matchMedia;
+    }
+}
+
+const animatedRow = (item) => li(() => item().name).$animate({ enter: "test-enter", leave: "test-leave" });
+const showRows = () => [...sandbox.querySelectorAll("li")].map(row => row.textContent + (row.inert ? "*" : "")).join(" ");
+const createRows = (...names) => names.map(name => ({ id: name, name }));
+
+test("$animate: what leaves each() stays in its place until its animation ends", async () => {
+    await withMotion(false, async () => {
+        const list = signal(createRows("a", "b", "c"));
+        mount(() => ul(each(list, item => item.id, animatedRow)));
+        const [a, , c] = sandbox.querySelectorAll("li");
+        list.set(createRows("a", "c"));
+        flushUpdates();
+        equal([showRows(), sandbox.querySelectorAll("li")[1].className], ["a b* c", "test-leave"]);
+        list.set(createRows("c", "d", "a"));
+        flushUpdates();
+        equal(showRows().replace(" b*", ""), "c d a");
+        await settle(200);
+        equal([showRows(), sandbox.querySelectorAll("li")[0] === c, sandbox.querySelectorAll("li")[2] === a], ["c d a", true, true]);
+    });
+});
+
+test("$animate: rows that stay are not moved when others leave", async () => {
+    await withMotion(false, async () => {
+        const list = signal(createRows("a", "b", "c", "d"));
+        mount(() => ul(each(list, item => item.id, item => li(input(), () => item().name).$animate({ leave: "test-leave" }))));
+        const moved = [];
+        const observer = new MutationObserver(records => moved.push(...records));
+        observer.observe(find("ul"), { childList: true });
+        list.set(createRows("b", "d"));
+        flushUpdates();
+        moved.push(...observer.takeRecords());
+        equal([showRows(), moved.length], ["a* b c* d", 0]);
+        observer.disconnect();
+    });
+});
+
+test("$animate: a row that comes back while it leaves is a new one", async () => {
+    await withMotion(false, async () => {
+        const list = signal(createRows("a", "b"));
+        mount(() => ul(each(list, item => item.id, animatedRow)));
+        list.set(createRows("b"));
+        flushUpdates();
+        list.set(createRows("a", "b"));
+        flushUpdates();
+        equal(showRows().split(" ").sort(), ["a", "a*", "b"]);
+        await settle(200);
+        equal(showRows(), "a b");
+    });
+});
+
+test("$animate: when() shows the next content while the previous one leaves", async () => {
+    await withMotion(false, async () => {
+        const isOpen = signal(true);
+        const name = signal("Ana");
+        let cleanupCount = 0;
+        mount(() => div(when(isOpen, () => {
+            onCleanup(() => cleanupCount++);
+            return p("Hi ", name).$animate({ leave: "test-leave" });
+        }, () => "closed")));
+        isOpen.set(false);
+        name.set("Luis");
+        flushUpdates();
+        equal([sandbox.textContent, cleanupCount], ["Hi Anaclosed", 1]); // It no longer follows its signals
+        isOpen.set(true);
+        flushUpdates();
+        isOpen.set(false);
+        flushUpdates();
+        equal(sandbox.querySelectorAll("p").length, 2);
+        await settle(200);
+        equal(sandbox.textContent, "closed");
+    });
+});
+
+test("$animate: removes at once what has no animation, or one that never ends, and also with a transition", async () => {
+    await withMotion(false, async () => {
+        const isOpen = signal(true);
+        const leaveWith = (leave) => {
+            isOpen.set(true);
+            mount(() => div(when(isOpen, () => p("x").$animate({ leave }))));
+            sandbox.offsetHeight; // A transition starts from what was shown
+            isOpen.set(false);
+            flushUpdates();
+            return find("p") !== null;
+        };
+        equal([leaveWith("missing"), leaveWith("test-endless"), leaveWith("test-fade")], [false, false, true]);
+        await settle(200);
+        equal(find("p"), null);
+        equal(leaveWith("test-paused"), true); // The limit of time removes it
+        await settle(250);
+        equal(find("p"), null);
+    });
+});
+
+test("$animate: the entering class is removed when it ends", async () => {
+    await withMotion(false, async () => {
+        const list = signal(createRows("a"));
+        mount(() => ul(each(list, item => item.id, animatedRow)));
+        equal(find("li").className, "test-enter");
+        await settle(200);
+        equal(find("li").className, "");
+    });
+});
+
+test("$animate: does nothing if the user prefers less motion, nor when the app is removed", async () => {
+    const isOpen = signal(true);
+    const view = () => div(when(isOpen, () => p("x").$animate({ enter: "test-enter", leave: "test-leave" })));
+    await withMotion(true, async () => {
+        mount(view);
+        equal(find("p").className, "");
+        isOpen.set(false);
+        flushUpdates();
+        equal(find("p"), null);
+    });
+    await withMotion(false, async () => {
+        isOpen.set(true);
+        mount(view)();
+        equal(find("p"), null);
+    });
+});
+
+test("mountTest: does not find what is leaving", async () => {
+    await withMotion(false, async () => {
+        const isOpen = signal(true);
+        const screen = mountTest(() => div(when(isOpen, () => button("Close").$animate({ leave: "test-leave" }).$onClick(() => isOpen.set(false)))));
+        await screen.click("button");
+        equal(screen.findAll("button"), []);
+        screen.remove();
+    });
+});
+
 // --- hui-dialog ---
 
 const getDialog = () => document.querySelector("body > dialog");

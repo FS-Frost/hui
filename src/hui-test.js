@@ -87,7 +87,7 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
          */
         function findAll(selector, text = "") {
             update();
-            return [root, ...getDialogs()].flatMap(area => [...area.querySelectorAll(selector)]).filter(element => readText(element).includes(text));
+            return [root, ...getDialogs()].flatMap(area => [...area.querySelectorAll(selector)]).filter(element => readText(element).includes(text) && !element.closest("[inert]"));
         }
 
         /**

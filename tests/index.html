@@ -10,6 +10,13 @@
             .passed { color: #047857; }
             /* Rendered, but out of the way */
             #sandbox { position: absolute; left: -9999px; width: 600px; }
+            /* For the tests of $animate() */
+            @keyframes test-move { from { translate: 20px; } }
+            .test-enter { animation: test-move 40ms; }
+            .test-leave { animation: test-move 60ms; }
+            .test-endless { animation: test-move 40ms infinite; }
+            .test-paused { animation: test-move 40ms paused; }
+            .test-fade { transition: opacity 60ms; opacity: 0; }
         </style>
         <script src="../src/hui.js"></script>
         <script src="../src/hui-data.js"></script>

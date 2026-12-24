@@ -100,7 +100,7 @@ The server must answer inner addresses with the app. See [how to publish it](htt
 
 ### Builders
 
-All builders have `.$class(names)`, `.$id(id)`, `.$style(property, value)`, `.$attr(name, value)`, and `.$on(event, handler)`. All except `input()`, `textarea()`, and `img()` also have `.$append(...children)`.
+All builders have `.$class(names)`, `.$id(id)`, `.$style(property, value)`, `.$attr(name, value)`, `.$on(event, handler)`, and `.$animate({ enter, leave })`, which animates the element with classes of your CSS when it appears and leaves. All except `input()`, `textarea()`, and `img()` also have `.$append(...children)`.
 
 Values can be fixed, a signal, or a function that reads signals. Children can also be elements or arrays; `null`, `undefined`, and booleans are skipped.
 

@@ -35,6 +35,14 @@
  * @property {(property: string, value: Reactive<string>) => Built<E, M>} $style - Sets a style, such as "color" or a variable "--size".
  * @property {(name: string, value: Reactive<string | number | boolean | null | undefined>) => Built<E, M>} $attr - Sets any attribute. null, undefined and false remove it; true leaves it empty.
  * @property {(event: string, handler: (event: any) => void) => Built<E, M>} $on - Listens to any event.
+ * @property {(classes: AnimationClasses) => Built<E, M>} $animate - Animates it when it appears and when it leaves, with classes of your CSS.
+ */
+
+/**
+ * The animations of an element. The classes are yours, and hui only decides when to add and remove them.
+ * @typedef {Object} AnimationClasses
+ * @property {string} [enter] - Added when it appears, and removed when its animation ends.
+ * @property {string} [leave] - Added when when(), each() or a function stop showing it, which wait for the animation before removing it.
  */
 
 /**
@@ -124,6 +132,7 @@ function createHui() {
     const DIRTY = 2; // Something it reads has changed
 
     const MAX_UPDATE_ROUNDS = 100;
+    const MAX_LEAVE_TIME = 5000; // Milliseconds. An animation that never ends must not leave its element in the page
 
     /** @type {ObserverNode | null} */
     let currentObserver = null; // Computed or effect that is reading signals
@@ -601,14 +610,13 @@ function createHui() {
                     nextRows.set(key, row ? updateRow(row, item) : createRow(item));
                 }
 
-                for (const [key, row] of rows) {
-                    if (nextRows.has(key)) continue;
-                    dispose(row.scope);
-                    row.element.remove();
-                }
+                const oldRows = [...rows].filter(([key]) => !nextRows.has(key)).map(([, row]) => row);
+                for (const { scope } of oldRows) dispose(scope);
+                removeNodes(oldRows.map(({ element }) => element));
 
                 let next = start.nextSibling;
                 for (const { element } of nextRows.values()) {
+                    while (leavingNodes.has(next)) next = next.nextSibling;
                     if (element === next) next = next.nextSibling;
                     else parent.insertBefore(element, next);
                 }
@@ -722,7 +730,9 @@ function createHui() {
         return createRegion((start, end) => {
             /** @type {ChildNode[]} */
             const nodes = [];
-            for (let node = start.nextSibling; node !== end; node = node.nextSibling) nodes.push(node);
+            for (let node = start.nextSibling; node !== end; node = node.nextSibling) {
+                if (!leavingNodes.has(node)) nodes.push(node);
+            }
 
             const next = document.createDocumentFragment();
             try {
@@ -736,13 +746,13 @@ function createHui() {
 
                 appendChildren(next, [content]);
             } catch (reason) {
-                nodes.forEach(node => node.remove());
+                removeNodes(nodes);
                 throw reason;
             }
 
             const restoreFocus = captureFocus(nodes);
             const nextNodes = [...next.childNodes];
-            nodes.forEach(node => node.remove());
+            removeNodes(nodes);
             end.before(next);
             restoreFocus?.(nextNodes);
         });
@@ -800,6 +810,128 @@ function createHui() {
     }
 
     // ---------------------------------------------------------------------------
+    // Animations
+    // ---------------------------------------------------------------------------
+
+    /** @type {WeakMap<Node, AnimationClasses>} */
+    const animations = new WeakMap(); // The ones of $animate()
+    /** @type {WeakSet<Node>} */
+    const leavingNodes = new WeakSet(); // Still in the page until their animation ends, but no longer part of its content
+
+    /** Whether the user can see animations, and wants to. */
+    function canAnimate() {
+        return !document.hidden && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    }
+
+    /**
+     * Separates the names of some classes.
+     * @param {unknown} classes
+     * @returns {string[]}
+     */
+    function splitClasses(classes) {
+        return String(classes ?? "").split(/\s+/).filter(name => name !== "");
+    }
+
+    /** @type {Map<Element, () => void>} */
+    const endedEntries = new Map(); // What to do with the elements whose entry ended, all together in the next frame
+
+    /**
+     * Animates an element that was just created. The class starts the animation when the element gets into the page,
+     * and is removed when it ends: otherwise, moving the element would start it again.
+     * @param {Element} element
+     * @param {string} classes
+     */
+    function animateEntry(element, classes) {
+        if (!canAnimate()) return;
+        const names = splitClasses(classes);
+        element.classList.add(...names);
+
+        const handleEnd = (/** @type {Event} */ event) => {
+            if (event.target !== element) return; // The animation of something inside it
+            if (endedEntries.size === 0) requestAnimationFrame(finishEntries);
+            endedEntries.set(element, () => {
+                element.classList.remove(...names);
+                element.removeEventListener("animationend", handleEnd);
+                element.removeEventListener("animationcancel", handleEnd);
+            });
+        };
+        element.addEventListener("animationend", handleEnd);
+        element.addEventListener("animationcancel", handleEnd);
+    }
+
+    /** Removes the entering classes, except from the elements that still have another animation: they will end later. */
+    function finishEntries() {
+        const running = document.getAnimations().filter(({ playState }) => playState === "running");
+        const busy = new Set(running.map(({ effect }) => /** @type {KeyframeEffect} */ (effect).target));
+        for (const [element, finish] of endedEntries) {
+            if (!busy.has(element)) finish();
+        }
+        endedEntries.clear();
+    }
+
+    /**
+     * Removes nodes from the page, after their leaving animation if they have one. Meanwhile they do not respond:
+     * their signals are already disposed, and "inert" ignores clicks, the keyboard and screen readers.
+     * @param {ChildNode[]} nodes
+     */
+    function removeNodes(nodes) {
+        /** @type {Element[]} */
+        const animated = [];
+        for (const node of nodes) {
+            const { enter, leave } = animations.get(node) ?? {};
+            if (!leave || !(node instanceof Element) || !node.isConnected || !canAnimate()) {
+                node.remove();
+                continue;
+            }
+            node.setAttribute("inert", "");
+            node.classList.remove(...splitClasses(enter));
+            node.classList.add(...splitClasses(leave));
+            animated.push(node);
+        }
+
+        if (animated.length === 0) return;
+
+        // Asking for all the animations once is much faster than asking each element for its own
+        const root = /** @type {Document | ShadowRoot} */ (animated[0].getRootNode());
+        /** @type {Map<Element, Animation[]>} */
+        const running = new Map(animated.map(/** @returns {[Element, Animation[]]} */ node => [node, []]));
+        for (const animation of root.getAnimations()) {
+            const { target, pseudoElement } = /** @type {KeyframeEffect} */ (animation.effect);
+            if (!pseudoElement && Number.isFinite(getEndTime(animation))) running.get(target)?.push(animation);
+        }
+        for (const [node, own] of running) removeAfter(node, own);
+    }
+
+    /**
+     * The duration of an animation with its delay and repetitions, in milliseconds.
+     * @param {Animation} animation
+     */
+    function getEndTime(animation) {
+        return Number(animation.effect?.getComputedTiming().endTime ?? 0);
+    }
+
+    /**
+     * Removes an element once its animations end. They may be paused, for example, so there is a limit of time.
+     * @param {Element} element
+     * @param {Animation[]} running
+     */
+    function removeAfter(element, running) {
+        if (running.length === 0) {
+            element.remove();
+            return;
+        }
+
+        leavingNodes.add(element);
+        const maxTime = Math.min(MAX_LEAVE_TIME, Math.max(...running.map(getEndTime)) + 100);
+        const finish = () => {
+            clearTimeout(timer);
+            element.remove();
+        };
+        const timer = setTimeout(finish, maxTime);
+        Promise.allSettled(running.map(animation => animation.finished)).then(finish);
+    }
+
+    // ---------------------------------------------------------------------------
     // Element methods
     // ---------------------------------------------------------------------------
 
@@ -837,7 +969,7 @@ function createHui() {
             /** @type {string[]} */
             let current = [];
             bind(element, classes, (value) => {
-                const next = String(value ?? "").split(/\s+/).filter(name => name !== "");
+                const next = splitClasses(value);
                 element.classList.remove(...current.filter(name => !next.includes(name)));
                 element.classList.add(...next);
                 current = next;
@@ -863,6 +995,12 @@ function createHui() {
 
         built.$on = (/** @type {string} */ event, /** @type {Handler} */ handler) => {
             element.addEventListener(event, handler);
+            return element;
+        };
+
+        built.$animate = (/** @type {AnimationClasses} */ classes) => {
+            animations.set(element, classes);
+            if (classes.enter) animateEntry(element, classes.enter);
             return element;
         };
 
