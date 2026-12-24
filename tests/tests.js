@@ -1513,12 +1513,17 @@ function findGaps() {
     return missing;
 }
 
-test("virtualList: 20,000 rows are created in less than 50 ms, and scroll without gaps", async () => {
+test("performance: a list of 20,000 rows is created in less than 50 ms", () => {
     const items = createItems(20000);
     const start = performance.now();
     mount(() => virtualList(items, item => item.id, showItem, { rowHeight: 40, height: "400px" }));
     const time = performance.now() - start;
-    equal(time < 50 || time, true);
+    if (time >= 50) throw new Error(`${time.toFixed(1)} ms`);
+    return `${time.toFixed(1)} ms`;
+});
+
+test("virtualList: 20,000 rows scroll without gaps", async () => {
+    mount(() => virtualList(createItems(20000), item => item.id, showItem, { rowHeight: 40, height: "400px" }));
     await settle(50);
 
     for (const top of [0, 37, 380, 4000, 4390, 400000, 799600, 5, 200020]) {
