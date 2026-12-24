@@ -15,10 +15,10 @@
             })();
             window.HUI_BUILD_HASH = "__BUILD_HASH__";
         </script>
-        <script src="./hui.js?v=__BUILD_HASH__"></script>
-        <script src="./todoApp.js?v=__BUILD_HASH__"></script>
-        <script src="./userTable.js?v=__BUILD_HASH__"></script>
-        <script src="./counter.js?v=__BUILD_HASH__"></script>
+        <script src="./src/hui.js?v=__BUILD_HASH__"></script>
+        <script src="./demos/todoApp.js?v=__BUILD_HASH__"></script>
+        <script src="./demos/userTable.js?v=__BUILD_HASH__"></script>
+        <script src="./demos/counter.js?v=__BUILD_HASH__"></script>
         <style>
             /* Syntax highlighting styles */
             .tok-kw { color: #c084fc; font-weight: 600; }
@@ -55,7 +55,7 @@
                                 <svg class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
                                 <span class="sr-only md:not-sr-only">Documentation</span>
                             </a>
-                            <a href="hui.js" download="hui.js" class="inline-flex items-center gap-1.5 h-8 px-2 md:px-3 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition shadow-2xs">
+                            <a href="src/hui.js" download="hui.js" class="inline-flex items-center gap-1.5 h-8 px-2 md:px-3 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition shadow-2xs">
                                 <svg class="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
                                 <span class="sr-only md:not-sr-only">Download</span>
                             </a>
@@ -151,8 +151,8 @@
                                     <span class="w-3 h-3 rounded-full bg-rose-500/80 inline-block"></span>
                                     <span class="w-3 h-3 rounded-full bg-amber-500/80 inline-block"></span>
                                     <span class="w-3 h-3 rounded-full bg-emerald-500/80 inline-block"></span>
-                                    <a id="code-filename" href="todoApp.js" target="_blank" rel="noopener noreferrer" class="ml-2 font-mono text-xs text-slate-400 hover:text-indigo-400 hover:underline transition inline-flex items-center gap-1 cursor-pointer" title="Open source file in new tab">
-                                        <span id="code-filename-text">todoApp.js</span>
+                                    <a id="code-filename" href="demos/todoApp.js" target="_blank" rel="noopener noreferrer" class="ml-2 font-mono text-xs text-slate-400 hover:text-indigo-400 hover:underline transition inline-flex items-center gap-1 cursor-pointer" title="Open source file in new tab">
+                                        <span id="code-filename-text">demos/todoApp.js</span>
                                         <svg class="w-3 h-3 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
                                     </a>
                                 </div>
@@ -194,7 +194,7 @@
             function docsCard() {
                 return linkCard(
                     "The documentation is built with hui",
-                    ["Its header, sidebar, filter, and live examples are hui components, like the other demos. The source code is ", fileName("docsApp.js"), "."],
+                    ["Its header, sidebar, filter, and live examples are hui components, like the other demos. The source code is ", fileName("docs/docsApp.js"), "."],
                     "Open the documentation",
                     "docs.html"
                 );
@@ -205,7 +205,7 @@
                     "A system with several screens",
                     ["Login, a list with search, details, and editing. Each screen has its own address, which you can reload and share. It uses ", fileName("hui-router.js"), " and ", fileName("hui-data.js"), ", with a simulated API."],
                     "Open the backoffice",
-                    "backoffice/"
+                    "demos/backoffice/"
                 );
             }
 
@@ -222,27 +222,27 @@
                     "app-todo": {
                         title: "Task Manager",
                         desc: "Interactive todo list demonstrating collections, filter criteria, and localStorage persistence.",
-                        filename: "todoApp.js"
+                        filename: "demos/todoApp.js"
                     },
                     "app-table": {
                         title: "User Directory",
                         desc: "Dynamic management table with real-time search, status badges, and dynamic rows.",
-                        filename: "userTable.js"
+                        filename: "demos/userTable.js"
                     },
                     "app-counter": {
                         title: "Counter",
                         desc: "Minimal example: a signal, a component function, and newApp().",
-                        filename: "counter.js"
+                        filename: "demos/counter.js"
                     },
                     "app-backoffice": {
                         title: "Backoffice",
                         desc: "Routes, data loading, and saving, split into ES modules. This is its main file.",
-                        filename: "backoffice/main.js"
+                        filename: "demos/backoffice/main.js"
                     },
                     "app-docs": {
                         title: "Documentation",
                         desc: "The documentation page is a hui app too: this is its source code.",
-                        filename: "docsApp.js"
+                        filename: "docs/docsApp.js"
                     }
                 };
 

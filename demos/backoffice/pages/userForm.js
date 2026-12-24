@@ -1,5 +1,5 @@
-import { computed, div, form, input, label, option, select, signal, span } from "../../hui.module.js";
-import { action, refresh, resource } from "../../hui-data.module.js";
+import { computed, div, form, input, label, option, select, signal, span } from "../../../src/hui.module.js";
+import { action, refresh, resource } from "../../../src/hui-data.module.js";
 import { getUser, isTemporary, ROLES, saveUser } from "../api.js";
 import { card, errorMessage, fieldClass, loaded, pageTitle, primaryButton, secondaryLink } from "../components.js";
 import { router } from "../router.js";

@@ -1,5 +1,5 @@
-import { clearCache } from "../hui-data.module.js";
-import { computed, signal } from "../hui.module.js";
+import { clearCache } from "../../src/hui-data.module.js";
+import { computed, signal } from "../../src/hui.module.js";
 
 const STORAGE_KEY = "hui_backoffice_session";
 

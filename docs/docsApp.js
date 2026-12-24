@@ -880,7 +880,7 @@ function pageHeader() {
             ).$class("flex items-center gap-3"),
             div(
                 headerLink("Interactive Demos", "index.html", PLAY_ICON, `px-2 md:px-3.5 font-semibold shadow-sm ${neutral}`),
-                headerLink("Download", "hui.js", DOWNLOAD_ICON, `px-2 md:px-3 font-medium shadow-xs ${neutral}`)
+                headerLink("Download", "src/hui.js", DOWNLOAD_ICON, `px-2 md:px-3 font-medium shadow-xs ${neutral}`)
                     .$attr("download", "hui.js"),
                 headerLink("GitHub", "https://github.com/FS-Frost/hui", GITHUB_ICON, "px-2 md:px-3.5 font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm")
                     .$target("_blank"),
@@ -1102,6 +1102,11 @@ export function usersPage() {
         each(users, user => user.id, user => p(() => user().name))
     );
 }`, "pages/users.js")).$class("mt-4 mb-4"),
+        note(withCode("The editor suggests names and values without any setup. To see mistakes underlined in VS Code too, write `// @ts-check` in the first line of a file. If the file uses the global functions instead of importing them, tell the editor where they are:")),
+        div(codeBlock(`// @ts-check
+/// <reference path="./hui.js" />
+
+a("Docs").$hreff("/docs"); // Property '$hreff' does not exist. Did you mean '$href'?`)).$class("mb-4"),
         note(withCode("Keep `hui.js` next to `hui.module.js`. Browsers only load modules over HTTP, so use a local server instead of opening the file directly."))
     );
 }
@@ -1146,7 +1151,7 @@ newApp(() => div(
         ).$class("mt-4 mb-4 list-disc list-inside space-y-1.5 text-sm text-slate-600 dark:text-slate-300"),
         note(withCode("When the screen changes, the keyboard focus moves to its `h1`, and screen readers announce the title of the page.")),
         note(withCode("`canEnter()` only decides what to show. Anyone can change the code that runs in their browser, so the API must check every permission again.")),
-        note("The ", a("backoffice demo").$href("backoffice/").$class("font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"), " puts it all together: login, search, details, editing, and errors.")
+        note("The ", a("backoffice demo").$href("demos/backoffice/").$class("font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"), " puts it all together: login, search, details, editing, and errors.")
     );
 }
 
@@ -1209,8 +1214,8 @@ function builtWithHui() {
         .$class("text-sm font-semibold text-indigo-600 dark:text-indigo-400 hover:underline");
 
     return docsSection("built-with-hui", sectionTitle("Proof", "This Page Is Built with hui"),
-        lead(withCode("The header, the sidebar, its filter, and every section you are reading are hui components. `docs.html` only has an empty root element, and `docsApp.js` mounts the page on it:", INLINE_CODE)),
-        codeBlock("newApp(docsApp, \"#app\");", "docsApp.js"),
+        lead(withCode("The header, the sidebar, its filter, and every section you are reading are hui components. `docs.html` only has an empty root element, and `docs/docsApp.js` mounts the page on it:", INLINE_CODE)),
+        codeBlock("newApp(docsApp, \"#app\");", "docs/docsApp.js"),
         p("The live results below run the same code shown above them, and each interaction updates only what changes.")
             .$class("mt-4 mb-4 text-sm text-slate-600 dark:text-slate-300 leading-relaxed"),
         div(

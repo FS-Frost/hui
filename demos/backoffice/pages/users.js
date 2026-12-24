@@ -1,5 +1,5 @@
-import { a, div, each, input, li, p, span, ul, when } from "../../hui.module.js";
-import { resource } from "../../hui-data.module.js";
+import { a, div, each, input, li, p, span, ul, when } from "../../../src/hui.module.js";
+import { resource } from "../../../src/hui-data.module.js";
 import { isTemporary, searchUsers } from "../api.js";
 import { fieldClass, loaded, mutedClass, pageTitle, primaryLink } from "../components.js";
 import { router } from "../router.js";

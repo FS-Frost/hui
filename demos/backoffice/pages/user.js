@@ -1,5 +1,5 @@
-import { p, when } from "../../hui.module.js";
-import { resource } from "../../hui-data.module.js";
+import { p, when } from "../../../src/hui.module.js";
+import { resource } from "../../../src/hui-data.module.js";
 import { getUser, isTemporary } from "../api.js";
 import { card, loaded, mutedClass, pageTitle, primaryLink, secondaryLink } from "../components.js";
 import { router } from "../router.js";

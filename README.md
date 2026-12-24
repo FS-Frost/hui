@@ -6,7 +6,7 @@ Reactive HTML UI framework for simple web applications.
 
 https://fs-frost.github.io/hui/
 
-The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are built with hui. See the source of the documentation in [`docsApp.js`](docsApp.js).
+The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are built with hui. See the source of the documentation in [`docs/docsApp.js`](docs/docsApp.js).
 
 ## Features
 
@@ -89,6 +89,8 @@ Values can be fixed, a signal, or a function that reads signals. Children can al
 
 ## Quick Start
 
+Copy [`hui.js`](src/hui.js) next to your page. The optional files are also in [`src/`](src).
+
 ```html
 <!DOCTYPE html>
 <html lang="en">
@@ -126,6 +128,10 @@ Two rules to remember:
 - Pass the signal or a function, not its value: `p("Count: ", count)` updates, but `p(`Count: ${count()}`)` is read only once.
 - Replace objects and arrays instead of changing them: `users.update(list => [...list, ana])` updates, but `users().push(ana)` goes unnoticed.
 
+## Types in the Editor
+
+The types are JSDoc comments, so the editor suggests names and values without any setup. To see mistakes underlined in VS Code too, start the file with `// @ts-check`. If it uses the global functions instead of importing them, add `/// <reference path="./hui.js" />` below.
+
 ## Migrating from v1
 
 v2 replaces `render()` with signals. See the [migration guide](https://fs-frost.github.io/hui/docs.html#migration), or load `hui-v1.js` to keep an app as it is.
@@ -143,14 +149,14 @@ python -m http.server 8000
 ```
 
 Open `http://localhost:8000` to browse the interactive demos:
-- **Task Manager (`todoApp.js`)**: Productivity todo app with filters and localStorage persistence.
-- **User Directory (`userTable.js`)**: Enterprise data table with live search, role/status badges, and CRUD.
-- **Quick Start Counter (`counter.js`)**: Minimal reactive counter.
-- **Backoffice (`backoffice/`)**: Several screens with login, search, editing, and a simulated API, in ES modules.
+- **Task Manager (`demos/todoApp.js`)**: Productivity todo app with filters and localStorage persistence.
+- **User Directory (`demos/userTable.js`)**: Enterprise data table with live search, role/status badges, and CRUD.
+- **Quick Start Counter (`demos/counter.js`)**: Minimal reactive counter.
+- **Backoffice (`demos/backoffice/`)**: Several screens with login, search, editing, and a simulated API, in ES modules.
 
 ## Tests
 
-Open `http://localhost:8000/tests.html`. The tests run in the browser, with nothing to install.
+Open `http://localhost:8000/tests/`. The tests run in the browser, with nothing to install.
 
 ## Testing with Microsoft Edge (CDP)
 

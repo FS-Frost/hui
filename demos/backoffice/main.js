@@ -1,5 +1,5 @@
 // A small system with several screens, built with hui, hui-data and hui-router. Its API is simulated in api.js.
-import { a, button, div, header, main, nav, newApp, span, strong, when } from "../hui.module.js";
+import { a, button, div, header, main, nav, newApp, span, strong, when } from "../../src/hui.module.js";
 import { router } from "./router.js";
 import { logOut, session } from "./session.js";
 
@@ -13,7 +13,7 @@ function navLink(text, path) {
 
 // Addresses outside the app are normal links. They cannot be relative, because the current address changes
 function demosLink() {
-    return a("All demos").$href(new URL("../index.html?tab=app-backoffice", import.meta.url).href).$class(`${linkClass} text-slate-500 dark:text-slate-400`);
+    return a("All demos").$href(new URL("../../index.html?tab=app-backoffice", import.meta.url).href).$class(`${linkClass} text-slate-500 dark:text-slate-400`);
 }
 
 function topBar() {

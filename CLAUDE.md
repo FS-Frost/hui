@@ -9,27 +9,27 @@ Reactive HTML UI framework for simple web applications.
 - Uses Tailwind CSS (via Tailwind Play CDN) for styling in demo applications.
 
 ## Project Structure
-- `hui.js`: Core library: signals, dynamic content, element builders and `newApp`. Internals live inside `createHui()`.
-- `hui.module.js`: ES module that re-exports `hui.js`. Add every new public name to it, and expose it to scripts with `globalThis.name = ...`, not `var`, so that existing scripts can still declare that name.
-- `hui-data.js`: Optional. `resource()` and `action()`, to read and save data, with an optional cache (`refresh()`, `clearCache()`). Adds its names to `globalThis.hui`.
-- `hui-router.js`: Optional. `createRouter()`: screens with clean URLs. Adds its name to `globalThis.hui`.
-- `hui-data.module.js`, `hui-router.module.js`: ES modules of the optional files.
-- `hui-v1.js`: Previous version with `render()`. Not maintained.
-- `tests.html`, `tests.js`: Tests that run in the browser. Open `tests.html`, or read `window.testResults` through CDP.
-- `404.html`: On GitHub Pages, sends inner URLs to their app. List each app folder that uses the router in `APPS`.
+- `src/hui.js`: Core library: signals, dynamic content, element builders and `newApp`. Internals live inside `createHui()`.
+- `src/hui.module.js`: ES module that re-exports `hui.js`. Add every new public name to it, and expose it to scripts with `globalThis.name = ...`, not `var`, so that existing scripts can still declare that name.
+- `src/hui-data.js`: Optional. `resource()` and `action()`, to read and save data, with an optional cache (`refresh()`, `clearCache()`). Adds its names to `globalThis.hui`.
+- `src/hui-router.js`: Optional. `createRouter()`: screens with clean URLs. Adds its name to `globalThis.hui`.
+- `src/hui-data.module.js`, `src/hui-router.module.js`: ES modules of the optional files.
+- `src/hui-v1.js`: Previous version with `render()`. Not maintained.
+- `tests/`: Tests that run in the browser. Open `tests/index.html`, or read `window.testResults` through CDP.
+- `404.html`: Must stay at the root. On GitHub Pages, sends inner URLs to their app. List each app folder that uses the router in `APPS`. It also redirects the old `/backoffice/` URLs.
 - `dev-server.js`: Optional local server that imitates GitHub Pages (`node dev-server.js`).
-- `backoffice/`: Multi-screen demo in ES modules, with a simulated API (`api.js`).
+- `demos/backoffice/`: Multi-screen demo in ES modules, with a simulated API (`api.js`).
 - `index.html`: Main demo page with tabbed showcase and integrated source code viewer.
 - `docs.html`: Shell of the documentation page (root element, theme setup, scripts).
-- `docsApp.js`: Documentation built with hui: guides, API reference, and live examples. Each example shows the source of the function it runs.
-- `todoApp.js`: Task manager example with filters and localStorage persistence.
-- `userTable.js`: User directory example demonstrating tables, search, inputs, and state updates with hui.
-- `counter.js`: Minimal quick start counter example.
+- `docs/docsApp.js`: Documentation built with hui: guides, API reference, and live examples. Each example shows the source of the function it runs.
+- `demos/todoApp.js`: Task manager example with filters and localStorage persistence.
+- `demos/userTable.js`: User directory example demonstrating tables, search, inputs, and state updates with hui.
+- `demos/counter.js`: Minimal quick start counter example.
 
 ## Development & Testing
 - Pure client-side JavaScript. No build step or package manager required.
 - To test changes, open `index.html` in a web browser or serve via any static HTTP server (e.g. `node dev-server.js`, `npx serve`, `python -m http.server 8000`, or Node.js).
-- For automated testing / remote debugging with Microsoft Edge via DevTools Protocol (CDP):
+- For automated testing / remote debugging with Microsoft Edge via DevTools Protocol (CDP), always in headless mode (`--headless=new`):
   ```bash
   msedge.exe --headless=new --remote-debugging-port=9222 --user-data-dir="C:\temp\edge-cdp-profile" "http://localhost:8000"
   ```

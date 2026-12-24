@@ -1,4 +1,4 @@
-import { p } from "../../hui.module.js";
+import { p } from "../../../src/hui.module.js";
 import { card, mutedClass, pageTitle, primaryButton } from "../components.js";
 
 // Shown if the code of a screen fails. The menu still works

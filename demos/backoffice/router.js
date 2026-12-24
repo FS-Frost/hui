@@ -1,4 +1,4 @@
-import { createRouter } from "../hui-router.module.js";
+import { createRouter } from "../../src/hui-router.module.js";
 import { canEdit, session } from "./session.js";
 import { errorPage } from "./pages/error.js";
 import { homePage } from "./pages/home.js";

@@ -1,4 +1,4 @@
-import { p } from "../../hui.module.js";
+import { p } from "../../../src/hui.module.js";
 import { card, mutedClass, pageTitle, primaryLink } from "../components.js";
 import { router } from "../router.js";
 

@@ -1,4 +1,4 @@
-import { div, p } from "../../hui.module.js";
+import { div, p } from "../../../src/hui.module.js";
 import { card, mutedClass, pageTitle, primaryButton, secondaryButton } from "../components.js";
 import { logIn } from "../session.js";
 

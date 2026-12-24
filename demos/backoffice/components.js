@@ -1,5 +1,5 @@
 // Pieces shared by several screens
-import { a, button, div, h1, onCleanup, p, signal, when } from "../hui.module.js";
+import { a, button, div, h1, onCleanup, p, signal, when } from "../../src/hui.module.js";
 import { router } from "./router.js";
 
 const LOADING_DELAY = 200; // Milliseconds

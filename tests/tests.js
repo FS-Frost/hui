@@ -1,4 +1,4 @@
-// Tests of hui.js, hui-data.js and hui-router.js. Open tests.html in a browser: there is nothing to install.
+// Tests of hui.js, hui-data.js and hui-router.js. Open tests/index.html in a browser: there is nothing to install.
 
 const tests = [];
 const test = (name, run) => tests.push({ name, run });
@@ -556,7 +556,7 @@ test("render: explains how to migrate", () => {
 });
 
 test("module: shares its signals with the script", async () => {
-    const files = ["./hui.module.js", "./hui-data.module.js", "./hui-router.module.js"];
+    const files = ["../src/hui.module.js", "../src/hui-data.module.js", "../src/hui-router.module.js"];
     const modules = Object.assign({}, ...await Promise.all(files.map(file => import(file))));
     const missing = Object.keys(hui).filter(name => modules[name] !== hui[name]);
     equal(missing, ["render"]);
@@ -889,7 +889,7 @@ test("guard: includes the rows of a list", () => {
 test("scripts of v2.0 can use the new names for themselves", async () => {
     const frame = document.createElement("iframe");
     const isLoaded = new Promise(resolve => frame.addEventListener("load", resolve));
-    frame.srcdoc = `<script src="./hui.js"></script><script src="./hui-data.js"></script>
+    frame.srcdoc = `<script src="../src/hui.js"></script><script src="../src/hui-data.js"></script>
         <script>const guard = 1; let refresh = 2; function clearCache() { return 3; } window.total = guard + refresh + clearCache();</script>`;
     sandbox.append(frame);
     await isLoaded;
