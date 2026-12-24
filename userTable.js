@@ -160,12 +160,12 @@ function bodyCell(content, classes = "") {
 
 function memberRow(user, onEdit, onDelete) {
     return tr(
-        bodyCell(user.id, "text-center font-mono text-xs text-slate-400 dark:text-slate-500"),
-        bodyCell(user.name, "font-semibold text-slate-900 dark:text-slate-100"),
-        bodyCell(user.role, "text-slate-600 dark:text-slate-300"),
-        bodyCell(statusBadge(user.status), "text-center"),
-        bodyCell(user.age, "text-slate-600 dark:text-slate-300"),
-        bodyCell(user.mail, "text-slate-500 dark:text-slate-400 font-mono text-xs"),
+        bodyCell(() => user().id, "text-center font-mono text-xs text-slate-400 dark:text-slate-500"),
+        bodyCell(() => user().name, "font-semibold text-slate-900 dark:text-slate-100"),
+        bodyCell(() => user().role, "text-slate-600 dark:text-slate-300"),
+        bodyCell(() => statusBadge(user().status), "text-center"),
+        bodyCell(() => user().age, "text-slate-600 dark:text-slate-300"),
+        bodyCell(() => user().mail, "text-slate-500 dark:text-slate-400 font-mono text-xs"),
         bodyCell([
             button("Edit")
                 .$class("px-2.5 py-1 text-xs font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 rounded-md transition cursor-pointer mr-1.5")
@@ -328,7 +328,7 @@ function userTableApp() {
                                 )
                             ),
                             each(filteredUsers, user => user.id, user =>
-                                memberRow(user, () => openEditModal(user), () => openDeleteConfirm(user))
+                                memberRow(user, () => openEditModal(user()), () => openDeleteConfirm(user()))
                             )
                         )
                     )

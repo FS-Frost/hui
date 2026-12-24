@@ -1,10 +1,11 @@
-// Tests of hui.js. Open tests.html in a browser: there is nothing to install.
+// Tests of hui.js, hui-data.js and hui-router.js. Open tests.html in a browser: there is nothing to install.
 
 const tests = [];
 const test = (name, run) => tests.push({ name, run });
 
 const sandbox = document.getElementById("sandbox");
 let loggedErrors = [];
+let loggedWarnings = [];
 
 function mount(component) {
     return newApp(component, "#sandbox");
@@ -36,6 +37,16 @@ test("signal: reads, sets and updates", () => {
     count.set(2);
     count.update(value => value + 1);
     equal([count(), count.peek()], [3, 3]);
+});
+
+test("signal: warns once when an object was changed in place", () => {
+    const list = signal([1]);
+    list.update(items => { items.push(2); return items; });
+    list.update(items => items);
+    equal([loggedWarnings.length, loggedWarnings[0][0].includes("pass a copy")], [1, true]);
+    list.update(items => [...items, 3]);
+    signal(1).set(1);
+    equal(loggedWarnings.length, 1);
 });
 
 test("effect: runs now and after each change", () => {
@@ -285,6 +296,58 @@ test("textarea and checkbox: follow their signals", () => {
     equal([find("textarea").value, find("input").checked], ["y", true]);
 });
 
+test("input: a rejected value does not stay in the field", () => {
+    const age = signal("1");
+    const isOn = signal(false);
+    mount(() => div(
+        input().$value(age).$onInput(e => { if (/^\d*$/.test(e.target.value)) age.set(e.target.value); }),
+        input().$type("checkbox").$checked(isOn).$onChange(() => {})
+    ));
+    const [field, checkbox] = sandbox.querySelectorAll("input");
+    const write = (value) => {
+        field.focus();
+        field.value = value;
+        field.setSelectionRange(value.length, value.length);
+        field.dispatchEvent(new Event("input"));
+        flushUpdates();
+    };
+    write("1a");
+    equal([age(), field.value, field.selectionStart], ["1", "1", 1]);
+    write("12");
+    equal([age(), field.value], ["12", "12"]);
+    checkbox.click();
+    equal([isOn(), checkbox.checked], [false, false]);
+});
+
+test("input: a number can be written step by step", () => {
+    const price = signal(1);
+    mount(() => input().$type("number").$attr("step", "any").$value(price).$onInput(e => price.set(Number(e.target.value))));
+    const field = find("input");
+    field.focus();
+    field.value = "1.0";
+    field.dispatchEvent(new Event("input"));
+    flushUpdates();
+    equal([price(), field.value], [1, "1.0"]);
+    price.set(7);
+    flushUpdates();
+    equal(field.value, "7");
+});
+
+test("tag: creates any HTML, SVG or custom element", () => {
+    const radius = signal(5);
+    mount(() => div(
+        tag("fieldset", tag("legend", "Contact"), input()).$class("box"),
+        tag("svg", tag("linearGradient"), tag("circle").$attr("r", radius)).$attr("viewBox", "0 0 10 10").$class("icon"),
+        tag("my-element", "x").$id("custom")
+    ));
+    radius.set(3);
+    flushUpdates();
+    equal(
+        [find("fieldset.box legend").textContent, find("svg.icon") instanceof SVGSVGElement, find("circle").r.baseVal.value, find("linearGradient") instanceof SVGLinearGradientElement, find("#custom").textContent],
+        ["Contact", true, 3, true, "x"]
+    );
+});
+
 // --- each and when ---
 
 const rowTexts = () => [...sandbox.querySelectorAll("li")].map(row => row.textContent).join("");
@@ -294,7 +357,7 @@ test("each: adds, removes and sorts keeping the elements", () => {
     let items = Object.fromEntries(toItems("abcdef").map(item => [item.id, item]));
     const pick = text => [...text].map(id => items[id]);
     const list = signal(pick("abc"));
-    mount(() => ul(li("<"), each(list, item => item.id, item => li(item.id)), li(">")));
+    mount(() => ul(li("<"), each(list, item => item.id, item => li(item().id)), li(">")));
     const original = Object.fromEntries([...sandbox.querySelectorAll("li")].map(row => [row.textContent, row]));
 
     for (const next of ["cab", "bdac", "", "fedcba", "acf", "abcdef"]) {
@@ -305,22 +368,23 @@ test("each: adds, removes and sorts keeping the elements", () => {
     }
 });
 
-test("each: replacing an item only recreates its element", () => {
+test("each: replacing an item keeps its element and updates its content", () => {
     const list = signal([{ id: 1, name: "a" }, { id: 2, name: "b" }]);
-    mount(() => ul(each(list, item => item.id, item => li(item.name))));
+    mount(() => ul(each(list, item => item.id, item => li(() => item().name))));
     const [first, second] = sandbox.querySelectorAll("li");
     list.update(items => items.map(item => item.id === 2 ? { ...item, name: "c" } : item));
     flushUpdates();
     const rows = sandbox.querySelectorAll("li");
-    equal([rows[0] === first, rows[1] === second, rowTexts()], [true, false, "ac"]);
+    equal([rows[0] === first, rows[1] === second, rowTexts()], [true, true, "ac"]);
 });
 
 test("each: cleans up the elements it removes", () => {
     const list = signal(toItems("ab"));
     const removed = [];
     const unmount = mount(() => ul(each(list, item => item.id, item => {
-        onCleanup(() => removed.push(item.id));
-        return li(item.id);
+        const { id } = item();
+        onCleanup(() => removed.push(id));
+        return li(id);
     })));
     list.update(items => items.slice(1));
     flushUpdates();
@@ -333,7 +397,7 @@ test("each: reading a signal in a view does not rebuild the list", () => {
     const list = signal(toItems("ab"));
     const mark = signal("!");
     let views = 0;
-    mount(() => ul(each(list, item => item.id, item => { views++; mark(); return li(item.id, mark); })));
+    mount(() => ul(each(list, item => item.id, item => { views++; mark(); return li(item().id, mark); })));
     mark.set("?");
     flushUpdates();
     equal([views, rowTexts()], [2, "a?b?"]);
@@ -342,19 +406,46 @@ test("each: reading a signal in a view does not rebuild the list", () => {
 test("each: a wrong element or repeated key is reported and the rest is shown", () => {
     const list = signal([{ id: 1 }, { id: 1 }, { id: 2 }, { id: 3 }]);
     mount(() => ul(each(list, item => item.id, item => {
-        if (item.id === 2) throw new Error("boom");
-        return li(String(item.id));
+        if (item().id === 2) throw new Error("boom");
+        return li(String(item().id));
     })));
     equal([rowTexts(), loggedErrors.length], ["13", 2]);
 });
 
 test("each: nested lists", () => {
     const groups = signal([{ id: 1, items: ["a", "b"] }, { id: 2, items: ["c"] }]);
-    mount(() => div(each(groups, group => group.id, group => ul(each(group.items, x => x, x => li(x))))));
+    mount(() => div(each(groups, group => group.id, group => ul(each(() => group().items, x => x, x => li(x))))));
     equal(rowTexts(), "abc");
     groups.update(list => [...list].reverse());
     flushUpdates();
     equal(rowTexts(), "cab");
+});
+
+test("each: a row keeps its own state when its item changes", () => {
+    const list = signal([{ id: 1, name: "a" }, { id: 2, name: "b" }]);
+    mount(() => ul(each(list, item => item.id, item => {
+        const isOpen = signal(false);
+        return li(button("Open").$onClick(() => isOpen.set(true)), input(), when(isOpen, () => strong(() => item().name)));
+    })));
+    find("button").click();
+    find("input").value = "draft";
+    list.update(items => items.map(item => ({ ...item, name: item.name.toUpperCase() })).reverse());
+    flushUpdates();
+    equal([find("strong").textContent, sandbox.querySelectorAll("input")[1].value], ["A", "draft"]);
+});
+
+test("each: explains that the item must be read", () => {
+    mount(() => ul(each([{ id: 1, name: "a" }], item => item.id, item => li(item.name))));
+    equal(loggedErrors[0][0].message.includes("item().name"), true);
+});
+
+test("each: a row that failed is shown when its item is fixed", () => {
+    const list = signal([{ id: 1, tags: null }, { id: 2, tags: ["y"] }]);
+    mount(() => ul(each(list, item => item.id, item => li(item().tags.join()))));
+    equal([rowTexts(), loggedErrors.length], ["y", 1]);
+    list.update(items => items.map(item => ({ ...item, tags: item.tags ?? ["x"] })));
+    flushUpdates();
+    equal(rowTexts(), "xy");
 });
 
 test("when: keeps its view while the condition is met", () => {
@@ -407,9 +498,9 @@ test("focus, scroll, text and open dialogs survive an update", () => {
     );
 });
 
-test("focus: kept when its row is recreated or moved", () => {
+test("focus: kept when its row changes or moves", () => {
     const list = signal([{ id: 1, isOn: false }, { id: 2, isOn: false }]);
-    mount(() => ul(each(list, item => item.id, item => li(input().$type("checkbox").$checked(item.isOn), button("Delete")))));
+    mount(() => ul(each(list, item => item.id, item => li(input().$type("checkbox").$checked(() => item().isOn), button("Delete")))));
     sandbox.querySelectorAll("input")[1].focus();
     list.update(items => items.map(item => item.id === 2 ? { ...item, isOn: true } : item));
     flushUpdates();
@@ -465,15 +556,277 @@ test("render: explains how to migrate", () => {
 });
 
 test("module: shares its signals with the script", async () => {
-    const module = await import("./hui.module.js");
-    equal([module.signal === signal, Object.values(module).every(Boolean), Object.keys(module).length], [true, true, Object.keys(hui).length - 1]);
+    const files = ["./hui.module.js", "./hui-data.module.js", "./hui-router.module.js"];
+    const modules = Object.assign({}, ...await Promise.all(files.map(file => import(file))));
+    const missing = Object.keys(hui).filter(name => modules[name] !== hui[name]);
+    equal(missing, ["render"]);
+});
+
+// --- hui-data ---
+
+const settle = (time = 0) => new Promise(resolve => setTimeout(resolve, time));
+
+// Answers each request when the test decides
+function createFakeApi() {
+    const requests = [];
+    const load = (id, { signal }) => new Promise((resolve, reject) => requests.push({ id, signal, resolve, reject }));
+    return { requests, load };
+}
+
+test("resource: loads, and loads again when its source changes", async () => {
+    const id = signal(1);
+    const { requests, load } = createFakeApi();
+    const user = resource(id, load);
+    equal([user() ?? null, user.isLoading(), requests.length], [null, true, 1]);
+    requests[0].resolve("user 1");
+    await settle();
+    equal([user(), user.isLoading()], ["user 1", false]);
+    id.set(2);
+    flushUpdates();
+    equal([user() ?? null, user.isLoading(), requests[1].id], [null, true, 2]);
+});
+
+test("resource: an old answer never replaces a newer one", async () => {
+    const id = signal(1);
+    const { requests, load } = createFakeApi();
+    const user = resource(id, load);
+    id.set(2);
+    flushUpdates();
+    requests[1].resolve("user 2");
+    await settle();
+    requests[0].resolve("user 1");
+    await settle();
+    equal([user(), requests[0].signal.aborted, requests[1].signal.aborted], ["user 2", true, false]);
+});
+
+test("resource: shows its error, and reload() tries again keeping the data", async () => {
+    const { requests, load } = createFakeApi();
+    const user = resource(() => 1, load);
+    equal(user.error(), null);
+    requests[0].reject(new Error("offline"));
+    await settle();
+    equal([user.error().message, user.isLoading(), loggedErrors.length], ["offline", false, 0]);
+    user.reload();
+    flushUpdates();
+    equal([user.error(), user.isLoading()], [null, true]);
+    requests[1].resolve("ok");
+    await settle();
+    user.reload();
+    flushUpdates();
+    equal([user(), user.isLoading()], ["ok", true]);
+});
+
+test("resource: an error that nobody shows goes to the console", async () => {
+    resource(() => 1, () => { throw new Error("boom"); });
+    await settle();
+    equal(loggedErrors.length, 1);
+});
+
+test("resource: waits without a source, and keepPrevious keeps the data", async () => {
+    const text = signal(null);
+    const { requests, load } = createFakeApi();
+    const list = resource(text, load, { keepPrevious: true });
+    equal([requests.length, list.isLoading()], [0, false]);
+    text.set("a");
+    flushUpdates();
+    requests[0].resolve(["ana"]);
+    await settle();
+    text.set("b");
+    flushUpdates();
+    equal([list(), list.isLoading()], [["ana"], true]);
+});
+
+test("resource: cancels its request when the component is removed", () => {
+    const { requests, load } = createFakeApi();
+    const unmount = mount(() => { resource(() => 1, load); return p("x"); });
+    unmount();
+    equal(requests[0].signal.aborted, true);
+});
+
+test("action: a double click saves once, and it can run again later", async () => {
+    let saves = 0;
+    const save = action(async (name) => { saves++; await settle(); return name; });
+    mount(() => button("Save").$attr("disabled", save.isRunning).$onClick(() => save.run("ana")));
+    const isSaved = save.run("ana");
+    equal([await save.run("bea"), save.isRunning()], [false, true]);
+    flushUpdates();
+    find("button").click();
+    equal([await isSaved, saves, save.result(), save.isRunning()], [true, 1, "ana", false]);
+    equal([await save.run("bea"), save.result()], [true, "bea"]);
+});
+
+test("action: keeps its error until it runs again", async () => {
+    let isOffline = true;
+    const save = action(() => { if (isOffline) throw new Error("offline"); });
+    save.error();
+    equal([await save.run(), save.error().message, save.isRunning()], [false, "offline", false]);
+    isOffline = false;
+    equal([await save.run(), save.error(), loggedErrors.length], [true, null, 0]);
+});
+
+// --- hui-router ---
+
+const APP_ROOT = new URL("router-tests", document.baseURI).pathname;
+
+// Opens an address in a small app, and restores the address of this page at the end
+async function withRouter(start, options, run) {
+    const testsUrl = window.location.href;
+    history.replaceState(null, "", APP_ROOT + start);
+    const router = createRouter({ base: `${APP_ROOT}/`, ...options });
+    mount(() => div(router.view()));
+    flushUpdates();
+    try {
+        await run(router);
+    } finally {
+        router.stop();
+        history.pushState(null, "", testsUrl);
+    }
+}
+
+const address = () => window.location.href.slice(window.location.origin.length + APP_ROOT.length);
+
+async function goBack(steps = -1) {
+    const isDone = new Promise(resolve => window.addEventListener("popstate", resolve, { once: true }));
+    history.go(steps);
+    await isDone;
+    await settle();
+    flushUpdates();
+}
+
+const screens = {
+    "/": () => p("home"),
+    "/users": () => p("list"),
+    "/users/:id": ({ id }) => p(`user ${id}`),
+    "/users/new": () => p("new")
+};
+
+test("router: shows the route of the address, with its params", async () => {
+    for (const [start, text] of [["/", "home"], ["", "home"], ["/users/", "list"], ["/users/5", "user 5"], ["/users/new", "new"],
+        ["/users/a%20b", "user a b"], ["/users/%E0%A4%A", "nothing"], ["/other", "nothing"]]) {
+        await withRouter(start, { routes: screens, notFound: () => p("nothing") }, () => equal([start, sandbox.textContent], [start, text]));
+    }
+});
+
+test("router: navigates, and Back and Forward work", async () => {
+    await withRouter("/", { routes: screens }, async (router) => {
+        await router.navigate("/users/5?tab=notes#x");
+        equal([sandbox.textContent, address(), router.path(), router.query()], ["user 5", "/users/5?tab=notes#x", "/users/5", { tab: "notes" }]);
+        await router.navigate("/users");
+        await goBack();
+        equal(sandbox.textContent, "user 5");
+        await goBack(1);
+        equal([sandbox.textContent, router.isActive("/users"), router.isActive("/")], ["list", true, false]);
+    });
+});
+
+test("router: opens the links of the app, and leaves the others to the browser", async () => {
+    await withRouter("/", { routes: screens }, async (router) => {
+        const links = [router.href("/users/5"), `${APP_ROOT}/files/report.pdf`, "https://example.com/users/5"];
+        const isHandled = links.map(url => {
+            const link = a("x").$href(url);
+            sandbox.append(link);
+            const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+            window.addEventListener("click", e => { link.wasHandled = e.defaultPrevented; e.preventDefault(); }, { once: true });
+            link.dispatchEvent(event);
+            return link.wasHandled;
+        });
+        await settle();
+        equal([isHandled, sandbox.firstChild.textContent, address()], [[true, false, false], "user 5", "/users/5"]);
+    });
+});
+
+test("router: a new query keeps the screen, and a new path replaces it", async () => {
+    let created = 0;
+    const routes = { "/users": () => { created++; return p("list"); }, "/users/:id": ({ id }) => { created++; return p(id); } };
+    await withRouter("/users?page=2", { routes }, async (router) => {
+        router.setQuery({ q: "ana maría", page: "" });
+        flushUpdates();
+        equal([created, address(), router.query()], [1, "/users?q=ana+mar%C3%ADa", { q: "ana maría" }]);
+        await router.navigate("/users/1");
+        await router.navigate("/users/2");
+        equal([created, sandbox.textContent], [3, "2"]);
+    });
+});
+
+test("router: canEnter redirects, also when the session ends", async () => {
+    const session = signal(null);
+    const log = [];
+    await withRouter("/users/5?tab=notes", {
+        routes: {
+            "/login": () => p("login"),
+            "/users/:id": () => p(() => session().name) // Fails without a session
+        },
+        canEnter: (to) => {
+            log.push(to.route);
+            return to.route === "/login" || session() ? true : `/login?next=${encodeURIComponent(to.url)}`;
+        }
+    }, async (router) => {
+        equal([sandbox.textContent, router.query().next], ["login", "/users/5?tab=notes"]);
+        session.set({ name: "Ana" });
+        await router.navigate(router.query().next, { replace: true });
+        equal([sandbox.textContent, address()], ["Ana", "/users/5?tab=notes"]);
+        session.set(null);
+        flushUpdates();
+        equal([sandbox.textContent, loggedErrors.length], ["login", 0]);
+    });
+});
+
+test("router: asks before leaving with unsaved changes", async () => {
+    const isDirty = signal(true);
+    const answers = [];
+    let questions = 0;
+    const routes = {
+        ...screens,
+        "/edit": () => {
+            router.confirmLeave(isDirty, async () => { questions++; await settle(); return answers.shift(); });
+            return input();
+        }
+    };
+    let router;
+    await withRouter("/", { routes }, async (current) => {
+        router = current;
+        await router.navigate("/users");
+        await router.navigate("/edit");
+        find("input").value = "draft";
+
+        answers.push(false, false);
+        equal([await router.navigate("/"), address(), find("input").value], [false, "/edit", "draft"]);
+        await goBack();
+        await settle(100);
+        equal([address(), find("input").value, questions], ["/edit", "draft", 2]);
+
+        router.setQuery({ tab: 1 });
+        equal(questions, 2);
+
+        answers.push(true);
+        await goBack();
+        await settle(50);
+        equal([address(), sandbox.textContent, questions], ["/users", "list", 3]);
+        equal([await router.navigate("/"), questions], [true, 3]);
+    });
+});
+
+test("router: opens the address that 404.html passes", async () => {
+    await withRouter(`/?hui-route=${encodeURIComponent("/users/5?tab=notes")}#x`, { routes: screens }, () => {
+        equal([sandbox.textContent, address()], ["user 5", "/users/5?tab=notes#x"]);
+    });
+});
+
+test("router: an address never leaves the app", async () => {
+    await withRouter("/", { routes: screens }, async (router) => {
+        for (const to of ["//example.com", "/\\example.com", "/../../secret", "/users//5/"]) {
+            const link = a().$href(router.href(to));
+            equal([to, link.origin === window.location.origin, link.pathname.startsWith(`${APP_ROOT}/`)], [to, true, true]);
+        }
+        throws(() => router.href("https://example.com"), "must start with");
+    });
 });
 
 // --- Performance ---
 
 test("performance: changing 1 of 1,000 rows takes less than 16 ms", () => {
     const list = signal(Array.from({ length: 1000 }, (_, id) => ({ id, name: `Name ${id}` })));
-    mount(() => table(tbody(each(list, item => item.id, item => tr(td(item.id), td(item.name), td("role"), td(button("x")))))));
+    mount(() => table(tbody(each(list, item => item.id, item => tr(td(() => item().id), td(() => item().name), td("role"), td(button("x")))))));
     const before = [...sandbox.querySelectorAll("tr")];
 
     const times = Array.from({ length: 15 }, (_, round) => {
@@ -485,7 +838,7 @@ test("performance: changing 1 of 1,000 rows takes less than 16 ms", () => {
     }).sort((a, b) => a - b);
 
     const kept = [...sandbox.querySelectorAll("tr")].filter((row, index) => row === before[index]).length;
-    equal(kept, 999);
+    equal([kept, before[500].children[1].textContent], [1000, "Round 14"]);
     if (times[7] >= 16) throw new Error(`median of ${times[7].toFixed(1)} ms`);
     return `median of ${times[7].toFixed(1)} ms`;
 });
@@ -494,10 +847,12 @@ test("performance: changing 1 of 1,000 rows takes less than 16 ms", () => {
 
 async function runTests() {
     const results = [];
-    const { error } = console;
+    const { error, warn } = console;
 
     for (const { name, run } of tests) {
         loggedErrors = [];
+        loggedWarnings = [];
+        console.warn = (...values) => loggedWarnings.push(values);
         console.error = (...values) => loggedErrors.push(values);
         try {
             results.push({ name, detail: await run() });
@@ -508,6 +863,7 @@ async function runTests() {
     }
 
     console.error = error;
+    console.warn = warn;
     return results;
 }
 

@@ -1,0 +1,55 @@
+// Pieces shared by several screens
+import { a, button, div, h1, p, when } from "../hui.module.js";
+
+const buttonClass = "inline-block px-4 py-2 text-sm font-medium rounded-lg transition cursor-pointer disabled:opacity-50 disabled:cursor-default";
+const primaryClass = `${buttonClass} bg-indigo-600 hover:bg-indigo-700 text-white`;
+const secondaryClass = `${buttonClass} bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700`;
+
+export const fieldClass = "w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500";
+export const mutedClass = "text-sm text-slate-500 dark:text-slate-400";
+
+export function primaryButton(text) {
+    return button(text).$class(primaryClass);
+}
+
+export function secondaryButton(text) {
+    return button(text).$class(secondaryClass);
+}
+
+export function primaryLink(text, url) {
+    return a(text).$href(url).$class(primaryClass);
+}
+
+export function secondaryLink(text, url) {
+    return a(text).$href(url).$class(secondaryClass);
+}
+
+export function pageTitle(text, ...actions) {
+    return div(
+        h1(text).$class("text-2xl font-bold"),
+        div(...actions).$class("flex gap-2")
+    ).$class("flex flex-wrap items-center justify-between gap-3 mb-6");
+}
+
+export function card(...children) {
+    return div(...children).$class("p-6 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800");
+}
+
+export function errorMessage(getError, ...actions) {
+    return when(getError, () => div(
+        p(() => getError()?.message).$attr("role", "alert"),
+        ...actions
+    ).$class("flex flex-wrap items-center justify-between gap-3 mb-4 px-4 py-3 text-sm rounded-lg text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50"));
+}
+
+// Shows a resource: its error with a button to try again, "Loading…", or its data
+export function loaded(resource, view) {
+    return div(
+        errorMessage(resource.error, secondaryButton("Try again").$onClick(resource.reload)),
+        when(
+            () => resource() !== undefined,
+            view,
+            () => when(resource.isLoading, () => p("Loading…").$class(mutedClass))
+        )
+    );
+}

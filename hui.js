@@ -73,6 +73,7 @@ function createHui() {
      */
     function signal(initialValue) {
         const node = { value: initialValue, observers: new Set() };
+        let hasWarned = false;
 
         const read = () => {
             track(node);
@@ -82,7 +83,13 @@ function createHui() {
         read.peek = () => node.value;
 
         read.set = (value) => {
-            if (Object.is(node.value, value)) return;
+            if (Object.is(node.value, value)) {
+                if (typeof value === "object" && value !== null && !hasWarned) {
+                    hasWarned = true;
+                    console.warn("hui: a signal received the same object it already had, so the page will not change. If you modified it in place, pass a copy instead: list.update(items => [...items, item])", value);
+                }
+                return;
+            }
             node.value = value;
             for (const observer of node.observers) markOutdated(observer, DIRTY);
         };
@@ -308,11 +315,12 @@ function createHui() {
 
     /**
      * Shows a list, keeping the element of each item while its key stays in the list.
-     * An element is created again only when its item is replaced by another object.
+     * The view runs once per key and receives a signal: read it as item().name inside a function
+     * so that the element changes with its item.
      * @template T
      * @param {Reactive<T[]>} items
      * @param {(item: T) => unknown} getKey - Returns a unique key, such as an ID.
-     * @param {(item: T) => Element} view - Returns the element of an item.
+     * @param {(item: ReadonlySignal<T>) => Element} view - Returns the element of an item.
      * @returns {Node}
      */
     function each(items, getKey, view) {
@@ -320,15 +328,31 @@ function createHui() {
 
         function createRow(item) {
             const scope = createScope();
-            let element;
+            const node = { value: item, observers: new Set() };
             try {
-                element = runAs(null, scope, () => view(item));
+                const element = runAs(null, scope, () => view(createRowSignal(node)));
                 if (!(element instanceof Element)) throw new Error("hui: the view of each() must return one element");
+                return { node, scope, element, hasFailed: false };
             } catch (reason) {
                 console.error(reason);
-                element = document.createComment("error");
+                return { node, scope, element: document.createComment("error"), hasFailed: true };
             }
-            return { item, scope, element };
+        }
+
+        function updateRow(row, item) {
+            if (Object.is(row.node.value, item)) return row;
+
+            // A view that failed gets another chance with the new item
+            if (row.hasFailed) {
+                const nextRow = createRow(item);
+                row.element.replaceWith(nextRow.element);
+                dispose(row.scope);
+                return nextRow;
+            }
+
+            row.node.value = item;
+            for (const observer of row.node.observers) markOutdated(observer, DIRTY);
+            return row;
         }
 
         // Rows outlive each update, so they belong to the list and not to its effect
@@ -350,18 +374,7 @@ function createHui() {
                     }
 
                     const row = rows.get(key);
-                    if (!row) {
-                        nextRows.set(key, createRow(item));
-                    } else if (Object.is(row.item, item)) {
-                        nextRows.set(key, row);
-                    } else {
-                        const nextRow = createRow(item);
-                        const restoreFocus = captureFocus([row.element]);
-                        row.element.replaceWith(nextRow.element);
-                        restoreFocus?.([nextRow.element]);
-                        dispose(row.scope);
-                        nextRows.set(key, nextRow);
-                    }
+                    nextRows.set(key, row ? updateRow(row, item) : createRow(item));
                 }
 
                 for (const [key, row] of rows) {
@@ -383,6 +396,26 @@ function createHui() {
                     activeElement.focus({ preventScroll: true });
                 }
             });
+        });
+    }
+
+    // The signal of a row. Writing item.name instead of item().name is an easy mistake, so it is explained
+    function createRowSignal(node) {
+        const read = () => {
+            track(node);
+            return node.value;
+        };
+        read.peek = () => node.value;
+
+        return new Proxy(read, {
+            get(target, property) {
+                const item = node.value;
+                const isField = typeof item === "object" && item !== null && Object.hasOwn(item, property);
+                if (isField && property !== "peek") {
+                    throw new Error(`hui: each() passes a signal to its view. Read the item first: item().${String(property)}`);
+                }
+                return target[property];
+            }
         });
     }
 
@@ -491,8 +524,10 @@ function createHui() {
     }
 
     function createElement(tagName) {
-        const element = document.createElement(tagName);
+        return addSharedMethods(document.createElement(tagName));
+    }
 
+    function addSharedMethods(element) {
         element.$class = (classes) => {
             let current = [];
             bind(classes, (value) => {
@@ -531,8 +566,10 @@ function createHui() {
     }
 
     function createParent(tagName, children) {
-        const element = createElement(tagName);
+        return addAppend(createElement(tagName), children);
+    }
 
+    function addAppend(element, children) {
         element.$append = (...children) => {
             appendChildren(element, children);
             return element;
@@ -561,20 +598,87 @@ function createHui() {
         return element;
     }
 
+    // Fields whose value is a signal always show it, even if a handler rejects or corrects what was typed
+    function addFieldHandlers(element, handlers) {
+        for (const [method, property] of Object.entries(handlers)) {
+            element[method] = (handler) => {
+                element[property] = (event) => {
+                    handler(event);
+                    if (!event.isComposing) syncField(element);
+                };
+                return element;
+            };
+        }
+        return element;
+    }
+
+    const fieldSources = new WeakMap(); // Functions that show again the current value of a field
+
+    function syncField(element) {
+        fieldSources.get(element)?.forEach(show => show());
+    }
+
+    function bindField(element, value, show) {
+        bind(value, show);
+        if (typeof value !== "function") return;
+
+        const sources = fieldSources.get(element) ?? [];
+        sources.push(() => show(untracked(value)));
+        fieldSources.set(element, sources);
+    }
+
     function addValue(element) {
         element.$value = (value) => {
-            bind(value, (content) => {
-                const text = String(content ?? "");
-                if (element.value !== text) element.value = text; // Setting the same text would move the cursor
-            });
+            bindField(element, value, content => showText(element, String(content ?? "")));
             return element;
         };
         return element;
     }
 
+    function addChecked(element) {
+        element.$checked = (value) => {
+            bindField(element, value, (isChecked) => { element.checked = Boolean(isChecked); });
+            return element;
+        };
+        return element;
+    }
+
+    function showText(element, text) {
+        if (element.value === text) return; // Setting the same text would move the cursor
+
+        // While a number is being typed, "-" or "1.0" are not mistakes to correct
+        if (element.type === "number" && document.activeElement === element) {
+            const isSameNumber = element.value !== "" && text !== "" && Number(element.value) === Number(text);
+            if (isSameNumber || element.validity.badInput) return;
+        }
+
+        const { selectionStart } = element;
+        const removedLength = element.value.length - text.length;
+        element.value = text;
+
+        if (typeof selectionStart === "number" && document.activeElement === element) {
+            const position = Math.max(0, selectionStart - Math.max(0, removedLength));
+            element.setSelectionRange(position, position);
+        }
+    }
+
     // ---------------------------------------------------------------------------
     // Builders
     // ---------------------------------------------------------------------------
+
+    const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+
+    /**
+     * Creates any element, including SVG and custom elements, for the ones without a builder.
+     * @param {string} name - For example "fieldset", "svg" or "my-element".
+     * @param {...Child} children
+     * @returns {Container}
+     */
+    function tag(name, ...children) {
+        const element = document.createElement(name);
+        const isHtml = !(element instanceof HTMLUnknownElement);
+        return addAppend(addSharedMethods(isHtml ? element : document.createElementNS(SVG_NAMESPACE, name)), children);
+    }
 
     /**
      * Creates a generic container.
@@ -861,8 +965,8 @@ function createHui() {
      */
     function input() {
         const element = addValue(createElement("input"));
-        addProperties(element, { $placeholder: "placeholder", $type: "type", $checked: "checked" });
-        return addHandlers(element, { $onInput: "oninput", $onChange: "onchange", $onKeyDown: "onkeydown" });
+        addProperties(addChecked(element), { $placeholder: "placeholder", $type: "type" });
+        return addFieldHandlers(element, { $onInput: "oninput", $onChange: "onchange", $onKeyDown: "onkeydown" });
     }
 
     /**
@@ -883,7 +987,7 @@ function createHui() {
     function textarea() {
         const element = addValue(createElement("textarea"));
         addProperties(element, { $placeholder: "placeholder" });
-        return addHandlers(element, { $onInput: "oninput", $onChange: "onchange", $onKeyDown: "onkeydown" });
+        return addFieldHandlers(element, { $onInput: "oninput", $onChange: "onchange", $onKeyDown: "onkeydown" });
     }
 
     /**
@@ -915,7 +1019,7 @@ function createHui() {
             return element;
         };
 
-        return addHandlers(element, { $onChange: "onchange" });
+        return addFieldHandlers(element, { $onChange: "onchange" });
     }
 
     /**
@@ -1067,6 +1171,7 @@ function createHui() {
 
     return {
         signal, computed, effect, onCleanup, untracked, flushUpdates, each, when, newApp,
+        tag,
         div, header, nav, main, section, aside, footer, ul, ol,
         li, pre, code, strong, span, h1, h2, h3, h4,
         p, a, img, button, form, label, input, textarea, select,
@@ -1079,6 +1184,7 @@ globalThis.hui ??= createHui();
 
 var {
     signal, computed, effect, onCleanup, untracked, flushUpdates, each, when, newApp,
+    tag,
     div, header, nav, main, section, aside, footer, ul, ol,
     li, pre, code, strong, span, h1, h2, h3, h4,
     p, a, img, button, form, label, input, textarea, select,

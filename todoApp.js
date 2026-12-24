@@ -43,11 +43,11 @@ function taskItem(task, onToggle, onDelete) {
         div(
             input()
                 .$type("checkbox")
-                .$checked(task.completed)
+                .$checked(() => task().completed)
                 .$class("w-4 h-4 text-indigo-600 rounded border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:ring-indigo-500 cursor-pointer")
                 .$onChange(onToggle),
-            p(task.text).$class(`text-sm transition ${
-                task.completed
+            p(() => task().text).$class(() => `text-sm transition ${
+                task().completed
                     ? "line-through text-slate-400 dark:text-slate-500"
                     : "text-slate-700 dark:text-slate-200 font-medium"
             }`)
@@ -145,7 +145,7 @@ function todoApp() {
             ),
             div(
                 each(filteredTasks, task => task.id, task =>
-                    taskItem(task, () => toggleTask(task.id), () => deleteTask(task.id))
+                    taskItem(task, () => toggleTask(task().id), () => deleteTask(task().id))
                 )
             ).$class("space-y-1")
         );

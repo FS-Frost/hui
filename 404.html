@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>hui</title>
+        <style>
+            body { font: 16px/1.6 system-ui, sans-serif; margin: 20vh auto; max-width: 30rem; padding: 0 1rem; text-align: center; color: #334155; }
+            a { color: #4f46e5; }
+        </style>
+        <script>
+            // GitHub Pages shows this page for every address without a file, such as /hui/backoffice/users/5.
+            // If it belongs to an app, go to the app and tell it which screen to open. hui-router does the rest.
+            const APPS = ["backoffice"]; // Folders of the apps that use hui-router
+
+            const { pathname, search, hash } = window.location;
+            const [, app, route] = pathname.match(new RegExp(`^(.*?/(?:${APPS.join("|")}))(/.+)$`)) ?? [];
+
+            if (app) window.location.replace(`${app}/?hui-route=${encodeURIComponent(route + search)}${hash}`);
+            else document.addEventListener("DOMContentLoaded", () => { document.getElementById("message").hidden = false; });
+        </script>
+    </head>
+
+    <body>
+        <div id="message" hidden>
+            <h1>Page not found</h1>
+            <p>There is nothing at this address.</p>
+        </div>
+        <noscript>Page not found.</noscript>
+    </body>
+</html>

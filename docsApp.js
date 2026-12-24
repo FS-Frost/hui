@@ -75,6 +75,18 @@ function deleteConfirmed() {
 
 const isActive = signal(false);
 
+const radius = signal(20);
+
+// Stands in for fetch() in these examples
+function loadUser(id) {
+    return new Promise(resolve => setTimeout(() => resolve({ name: `User ${id}` }), 600));
+}
+
+const userId = signal(1);
+const user = resource(userId, loadUser);
+
+const saveUser = action(() => new Promise(resolve => setTimeout(() => resolve("Saved"), 1000)));
+
 // ---------------------------------------------------------------------------
 // Page content
 // ---------------------------------------------------------------------------
@@ -89,6 +101,8 @@ const NAV_GROUPS = [
             { id: "quick-start", text: "Quick Start Guide" },
             { id: "reactivity-model", text: "Reactivity & Signals" },
             { id: "modules", text: "Scripts & Modules" },
+            { id: "routing", text: "Apps with Several Screens" },
+            { id: "hosting", text: "Publishing Clean Addresses" },
             { id: "migration", text: "Migrating from v1" },
             { id: "built-with-hui", text: "Built with hui" }
         ]
@@ -100,8 +114,11 @@ const NAV_GROUPS = [
             { id: "api-signal", text: "signal(), computed()", terms: "signal computed peek set update untracked" },
             { id: "api-effect", text: "effect(), onCleanup()", terms: "effect onCleanup flushUpdates" },
             { id: "api-each", text: "each(), when()", terms: "each when lists conditions" },
+            { id: "api-resource", text: "resource()", terms: "resource hui-data load fetch isLoading error reload" },
+            { id: "api-action", text: "action()", terms: "action hui-data save run isRunning error result" },
             { id: "api-core", text: "newApp()", terms: "newApp core mount" },
             { id: "api-shared", text: "$class, $attr, $on...", terms: "$class $id $style $attr $on shared methods" },
+            { id: "api-tag", text: "tag(name, ...children)", terms: "tag svg fieldset custom elements any" },
             { id: "api-div", text: "div(...children)", terms: "div" },
             { id: "api-containers", text: "section, header, nav...", terms: "section header nav main aside footer containers" },
             { id: "api-span", text: "span(content)", terms: "span" },
@@ -192,7 +209,7 @@ const API_ITEMS = [
         intro: "They change only the elements that need it. The rest keep their focus, scroll, and text.",
         methodsTitle: "Functions",
         methods: [
-            ["`each(items, getKey, view)`", "Shows a list. `items` is a signal, a function, or an array; `getKey` returns a unique key; `view` returns one element. An element is created again only when its item is replaced."],
+            ["`each(items, getKey, view)`", "Shows a list. `items` is a signal, a function, or an array; `getKey` returns a unique key; `view` receives a signal with the item and returns one element. It runs once per key, so a row keeps its own state: read the item as `item().name` inside a function."],
             ["`when(condition, view, otherwise)`", "Shows `view` while the condition is met, and the optional `otherwise` when it is not."]
         ],
         example: {
@@ -204,8 +221,63 @@ const API_ITEMS = [
                     button("Reverse")
                         .$class("mb-2 px-3 py-1.5 rounded-lg bg-indigo-600 text-white")
                         .$onClick(() => items.update(list => [...list].reverse())),
-                    ul(each(items, item => item.id, item => li(item.title))),
+                    ul(each(items, item => item.id, item => li(() => item().title))),
                     when(() => items().length === 0, () => p("Nothing left to do"))
+                )
+        }
+    },
+    {
+        id: "api-resource",
+        title: "resource(getSource, load, options)",
+        tag: "hui-data.js",
+        tagClasses: CORE_TAG,
+        borderClasses: CORE_BORDER,
+        intro: "Loads data, and loads it again when its source changes. An old answer never replaces a newer one. Load `hui-data.js` after `hui.js` to use it.",
+        methodsTitle: "Methods",
+        methods: [
+            ["`user()`", "The data, or `undefined` until it arrives."],
+            ["`user.isLoading()`", "Tells if a request is running."],
+            ["`user.error()`", "The error of the last request, or `null`."],
+            ["`user.reload()`", "Loads it again, keeping the data while it does."],
+            ["`getSource`", "A signal or function. Nothing is loaded while it returns `null`, `undefined`, or `false`."],
+            ["`load(source, { signal })`", "Returns the data. Pass `signal` to `fetch()` to cancel old requests."],
+            ["`{ keepPrevious: true }`", "Shows the previous data while the next one arrives, for example in a search."]
+        ],
+        example: {
+            setup: [loadUser, "const userId = signal(1);\nconst user = resource(userId, loadUser);"],
+            view: () =>
+                div(
+                    button("Next user")
+                        .$class("px-3 py-1.5 rounded-lg bg-indigo-600 text-white")
+                        .$onClick(() => userId.update(id => id + 1)),
+                    p(() => user.isLoading() ? "Loading..." : user()?.name).$class("mt-2"),
+                    p(() => user.error()?.message)
+                )
+        }
+    },
+    {
+        id: "api-action",
+        title: "action(save)",
+        tag: "hui-data.js",
+        tagClasses: CORE_TAG,
+        borderClasses: CORE_BORDER,
+        intro: "Wraps a function that saves something. While it runs, running it again is ignored, so a double click saves once.",
+        methodsTitle: "Methods",
+        methods: [
+            ["`saveUser.run(...values)`", "Runs the function. `await` it to get `true` if it worked, or `false`."],
+            ["`saveUser.isRunning()`", "Tells if it is running."],
+            ["`saveUser.error()`", "The error of the last run, or `null`."],
+            ["`saveUser.result()`", "What the last successful run returned."]
+        ],
+        example: {
+            setup: ["const saveUser = action(() => new Promise(resolve => setTimeout(() => resolve(\"Saved\"), 1000)));"],
+            view: () =>
+                div(
+                    button(() => saveUser.isRunning() ? "Saving..." : "Save")
+                        .$class("px-3 py-1.5 rounded-lg bg-indigo-600 text-white disabled:opacity-50")
+                        .$attr("disabled", saveUser.isRunning)
+                        .$onClick(() => saveUser.run()),
+                    p(() => saveUser.error()?.message ?? saveUser.result()).$class("mt-2")
                 )
         }
     },
@@ -253,6 +325,31 @@ const API_ITEMS = [
                         .$attr("disabled", isLocked)
                         .$class("ml-3 px-3 py-1.5 rounded-lg bg-indigo-600 text-white")
                         .$style("opacity", () => isLocked() ? "0.4" : "1")
+                )
+        }
+    },
+    {
+        id: "api-tag",
+        title: "tag(name, ...children)",
+        tag: "Any element",
+        intro: "Creates any element without a builder of its own, including SVG and custom elements. It has the shared methods and `.$append()`.",
+        methods: [
+            ["`tag(\"fieldset\", ...children)`", "Creates a `<fieldset>`. Use `.$attr()` and `.$on()` for what is specific to the element."]
+        ],
+        example: {
+            setup: ["const radius = signal(20);"],
+            view: () =>
+                tag("fieldset",
+                    tag("legend", "Size"),
+                    input()
+                        .$type("range")
+                        .$attr("aria-label", "Size")
+                        .$attr("max", 40)
+                        .$value(radius)
+                        .$onInput(e => radius.set(e.target.value)),
+                    tag("svg", tag("circle").$attr("cx", 40).$attr("cy", 40).$attr("r", radius))
+                        .$attr("viewBox", "0 0 80 80")
+                        .$class("w-20 h-20 fill-indigo-600")
                 )
         }
     },
@@ -409,7 +506,7 @@ const API_ITEMS = [
         methods: [
             ["`.$class(classes)`", "Appends CSS classes."],
             ["`.$id(id)`", "Sets the element ID, to link a label."],
-            ["`.$value(string)`", "Sets the element value."],
+            ["`.$value(string)`", "Sets the element value. With a signal, the field always shows it: if a handler rejects what was typed, the field goes back."],
             ["`.$placeholder(string)`", "Sets placeholder text."],
             ["`.$type(string)`", "Sets input type (`\"text\"`, `\"checkbox\"`, `\"number\"`, etc.)."],
             ["`.$checked(boolean)`", "Sets checked property for checkboxes."],
@@ -589,10 +686,10 @@ const PATTERNS = [
                 div(
                     each(items, item => item.id, item =>
                         div(
-                            span(item.title).$class("font-medium text-slate-800 dark:text-slate-100"),
+                            span(() => item().title).$class("font-medium text-slate-800 dark:text-slate-100"),
                             button("Delete")
                                 .$class("text-xs text-rose-600 dark:text-rose-400 hover:underline cursor-pointer")
-                                .$onClick(() => removeItem(item.id))
+                                .$onClick(() => removeItem(item().id))
                         ).$class("flex items-center justify-between p-3 border-b border-slate-100 dark:border-slate-800")
                     )
                 )
@@ -697,7 +794,7 @@ function withCode(text, codeClasses = "font-mono") {
     return text.split("`").map((part, index) => index % 2 === 0 ? part : code(part).$class(codeClasses));
 }
 
-// SVG has no builder: hui creates HTML elements
+// Turns the markup of an icon into an element
 function icon(svg) {
     const template = document.createElement("template");
     template.innerHTML = svg;
@@ -772,10 +869,10 @@ function navGroup({ title, links, isApi = false }) {
     return div(
         h3(title).$class("text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white mb-2.5"),
         ul(
-            each(visibleLinks, link => link.id, ({ id, text }) => li(
-                a(text)
-                    .$href(`#${id}`)
-                    .$class(() => navLinkClasses(id, isApi))
+            each(visibleLinks, link => link.id, link => li(
+                a(() => link().text)
+                    .$href(() => `#${link().id}`)
+                    .$class(() => navLinkClasses(link().id, isApi))
             ))
         ).$class("space-y-1.5 border-l-2 border-slate-200 dark:border-slate-800 pl-3")
     );
@@ -942,6 +1039,7 @@ p(\`Count: \${count()} items\`)            // fixed: read only once`)).$class("m
         note("Replace objects and arrays instead of changing them, because signals only notice a new value:"),
         div(codeBlock(`users.update(list => [...list, ana]);   // updates
 users().push(ana);                      // unnoticed
+users.update(list => { list.push(ana); return list; }); // unnoticed, with a warning in the console
 
 // Change one item
 users.update(list => list.map(user => user.id === id ? { ...user, name } : user));`)).$class("mb-6"),
@@ -964,10 +1062,81 @@ const users = signal([{ id: 1, name: "Ana" }]);
 export function usersPage() {
     return div(
         h1("Users"),
-        each(users, user => user.id, user => p(user.name))
+        each(users, user => user.id, user => p(() => user().name))
     );
 }`, "pages/users.js")).$class("mt-4 mb-4"),
         note(withCode("Keep `hui.js` next to `hui.module.js`. Browsers only load modules over HTTP, so use a local server instead of opening the file directly."))
+    );
+}
+
+function routing() {
+    return docsSection("routing", sectionTitle("Large Apps", "Apps with Several Screens"),
+        lead(withCode("`hui-router.js` gives each screen its own address, such as `/users/5`. Links change the screen without loading the page again; reloading, sharing an address, Back, and Forward work as in any website. Load it after `hui.js`, or import it as a module:", INLINE_CODE)),
+        codeBlock(`import { a, div, main, nav, newApp, p, signal } from "./hui.module.js";
+import { createRouter } from "./hui-router.module.js";
+import { loginPage } from "./pages/login.js";
+import { usersPage } from "./pages/users.js";
+
+const session = signal(null);
+
+const router = createRouter({
+    routes: {
+        "/": () => p("Home"),
+        "/login": loginPage,
+        "/users": usersPage,
+        "/users/:id": ({ id }) => p("User ", id)
+    },
+    notFound: ({ path }) => p("There is nothing at ", path),
+
+    // Returns true, or the address to go to instead. It runs again when the session changes
+    canEnter: to => to.route === "/login" || session() ? true : \`/login?next=\${encodeURIComponent(to.url)}\`
+});
+
+newApp(() => div(
+    nav(a("Users").$href(router.href("/users"))),
+    main(router.view())
+));`, "main.js"),
+        ul(
+            li(withCode("`router.view()` — The place where the screens are shown.")),
+            li(withCode("`router.href(address)` — The address for a link. Use it instead of relative links, which depend on the current address.")),
+            li(withCode("`router.navigate(address, { replace })` — Goes to an address from the code. Returns a promise: `false` if the user decided to stay.")),
+            li(withCode("`router.path()`, `router.query()`, `router.isActive(address)` — Read the current address, and update what reads them.")),
+            li(withCode("`router.setQuery({ q: \"ana\" })` — Changes `?q=ana` and keeps the screen: useful for searches and pages.")),
+            li(withCode("`router.confirmLeave(isDirty)` — Inside a component, asks before leaving it while `isDirty()` is true.")),
+            li(withCode("`router.stop()` — Stops following the address."))
+        ).$class("mt-4 mb-4 list-disc list-inside space-y-1.5 text-sm text-slate-600 dark:text-slate-300"),
+        note(withCode("`canEnter()` only decides what to show. Anyone can change the code that runs in their browser, so the API must check every permission again.")),
+        note("The ", a("backoffice demo").$href("backoffice/").$class("font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"), " puts it all together: login, search, details, editing, and errors.")
+    );
+}
+
+function hosting() {
+    const title = text => h3(text).$class("mt-6 text-lg font-bold text-slate-900 dark:text-white mb-2");
+
+    return docsSection("hosting", sectionTitle("Large Apps", "Publishing Clean Addresses"),
+        lead(withCode("When someone reloads `/users/5`, the server looks for a file with that name, and there is none. It must answer with your app, which then reads the address and shows the user. How to do it depends on where you publish:", INLINE_CODE)),
+
+        title("Your own server"),
+        note(withCode("Answer with `index.html` to every address that is not a file or part of the API. With Express:")),
+        codeBlock(`app.use("/api", api);                                          // 1. the API
+app.use("/api", (request, response) => response.sendStatus(404));
+app.use("/static", express.static("static"));                  // 2. files: JavaScript, CSS, images
+app.use("/static", (request, response) => response.sendStatus(404));
+app.use((request, response) => response.sendFile(INDEX_HTML)); // 3. everything else: the app`, "server.js"),
+        div(codeBlock(`<!-- index.html: relative addresses start here, whatever the current address is -->
+<base href="/">
+<script type="module" src="static/main.js"></script>`, "index.html")).$class("mt-4 mb-4"),
+        note(withCode("Pages made by the server, such as `/admin`, can live in the same site: declare them before the last line.")),
+
+        title("GitHub Pages, with one app"),
+        note(withCode("GitHub Pages answers with `404.html` when there is no file. Make it a copy of `index.html`, with the folder of the site in both: `<base href=\"/my-repo/\">`.")),
+
+        title("GitHub Pages, with several apps"),
+        note(withCode("There is only one `404.html` per site, so it sends each address to its app: `/backoffice/users/5` goes to `/backoffice/?hui-route=/users/5`, and the router restores the original address. Copy the `404.html` of hui and write your folders in `APPS`. This is how the backoffice demo works.")),
+
+        title("On your computer"),
+        note(withCode("`node dev-server.js` serves the folder like GitHub Pages, with its `404.html`. It is optional and has nothing to install. Other simple servers work too, but reloading an inner address may show their error page.")),
+        note(withCode("On GitHub Pages, inner addresses answer with status 404 before opening the app. People do not notice, but search engines may not index them."))
     );
 }
 
@@ -987,7 +1156,7 @@ count.update(n => n + 1);`),
         ul(
             li(withCode("Turn each state variable into a `signal()`, and values calculated in the component into a `computed()`.")),
             li(withCode("Wrap texts, classes, and values that change in a function: `.$class(() => ...)`.")),
-            li(withCode("Replace `list.map()` with `each()`, and conditions with `when()`.")),
+            li(withCode("Replace `list.map()` with `each()`, whose view receives a signal: `item().name`, not `item.name`. Replace conditions with `when()`.")),
             li(withCode("Remove every `render()`, and code that reopened dialogs or restored focus after it.")),
             li(withCode("Line breaks in a text no longer become `<br>`: use the CSS property `white-space: pre-line`. Booleans are now skipped."))
         ).$class("mt-4 list-disc list-inside space-y-1.5 text-sm text-slate-600 dark:text-slate-300")
@@ -1056,6 +1225,8 @@ function docsApp() {
                     quickStart(),
                     reactivityModel(),
                     modules(),
+                    routing(),
+                    hosting(),
                     migration(),
                     builtWithHui(),
                     apiReference(),
@@ -1176,7 +1347,7 @@ function highlightCode(raw) {
         { type: 'tag',  regex: /<!DOCTYPE\s+\w+>|<\/?[a-zA-Z][\w-]*(?:\s+[^>]*?)?\/?>/ },
         { type: 'kw',   regex: /\b(?:function|return|let|const|var|if|else|for|typeof|new|async|await|import|export|from)\b/ },
         { type: 'num',  regex: /\b\d+\b/ },
-        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup)\b|\$(?:class|append|style|attr|on|id|src|alt|onClick|onSubmit|onInput|onChange|onKeyDown|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
+        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup|tag|resource|action|createRouter)\b|\$(?:class|append|style|attr|on|id|src|alt|onClick|onSubmit|onInput|onChange|onKeyDown|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
     ];
 
     const masterRegex = new RegExp(tokens.map(t => "(" + t.regex.source + ")").join("|"), "g");

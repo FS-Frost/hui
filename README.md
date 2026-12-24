@@ -14,6 +14,7 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 - **Fluent DOM Builder API**: Compose UIs declaratively using chained methods (`.$class()`, `.$append()`, `.$onClick()`, etc.).
 - **Signals**: Keep your state in `signal()` and only the parts of the page that read it change. Focus, scroll, and open dialogs are kept.
 - **Scripts or modules**: Load `hui.js` with a plain `<script>`, or import from `hui.module.js` in larger apps.
+- **Ready to grow**: Optional files add routes with clean addresses (`hui-router.js`) and data loading (`hui-data.js`), also on static hosts such as GitHub Pages.
 - **Typed**: JSDoc types give autocompletion and error checking in the editor, without TypeScript files.
 - **Zero Dependencies**: Core framework has no external dependencies. Demos use Tailwind CSS (via Tailwind Play CDN) for styling.
 
@@ -35,8 +36,28 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 | Function | Description |
 |---|---|
 | `newApp(component, selector)` | Mounts a component, which runs once (default selector: `#app`). Returns a function that removes it. |
-| `each(items, getKey, view)` | Shows a list, keeping the element of each item that does not change. |
+| `each(items, getKey, view)` | Shows a list, keeping the element and state of each row. The view receives a signal: read it as `item().name`. |
 | `when(condition, view, otherwise)` | Shows a view while a condition is met. |
+
+### Data (`hui-data.js`)
+
+| Function | Description |
+|---|---|
+| `resource(getSource, load, options)` | Loads data, and loads it again when its source changes. An old answer never replaces a newer one. Read `user()`, `user.isLoading()`, and `user.error()`; call `user.reload()`. |
+| `action(save)` | Wraps a function that saves something, so that a double click saves once. Call `save.run(...)`; read `save.isRunning()`, `save.error()`, and `save.result()`. |
+
+### Routes (`hui-router.js`)
+
+| Function | Description |
+|---|---|
+| `createRouter({ routes, canEnter, notFound, base })` | Shows a component for each address, such as `/users/:id`. |
+| `router.view()` | The place where the screens are shown. |
+| `router.href(to)`, `router.navigate(to)` | The address of a link, and going to it from the code. |
+| `router.path()`, `router.query()`, `router.isActive(to)` | Read the current address. |
+| `router.setQuery(changes)` | Changes the query and keeps the screen. |
+| `router.confirmLeave(isDirty)` | Asks before leaving a screen with unsaved changes. |
+
+The server must answer inner addresses with the app. See [how to publish it](https://fs-frost.github.io/hui/docs.html#hosting), also on GitHub Pages.
 
 ### Builders
 
@@ -60,6 +81,7 @@ Values can be fixed, a signal, or a function that reads signals. Children can al
 | `table`, `thead`, `tbody`, `tr`, `th` | |
 | `td` | `.$colSpan(columns)` |
 | `dialog` | |
+| `tag(name, ...children)` | Creates any other element, including SVG: `tag("fieldset")` |
 
 ## Quick Start
 
@@ -106,10 +128,13 @@ v2 replaces `render()` with signals. See the [migration guide](https://fs-frost.
 
 ## Running Locally
 
-Clone the repository and serve the files with any local HTTP server (or open `index.html` directly):
+Clone the repository and serve the files with any local HTTP server:
 
 ```bash
-# Example using Python:
+# Answers like GitHub Pages, so the inner addresses of the backoffice can be reloaded. Nothing to install:
+node dev-server.js
+
+# Or any other, such as Python:
 python -m http.server 8000
 ```
 
@@ -117,6 +142,7 @@ Open `http://localhost:8000` to browse the interactive demos:
 - **Task Manager (`todoApp.js`)**: Productivity todo app with filters and localStorage persistence.
 - **User Directory (`userTable.js`)**: Enterprise data table with live search, role/status badges, and CRUD.
 - **Quick Start Counter (`counter.js`)**: Minimal reactive counter.
+- **Backoffice (`backoffice/`)**: Several screens with login, search, editing, and a simulated API, in ES modules.
 
 ## Tests
 

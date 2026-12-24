@@ -94,6 +94,9 @@
                         <button class="demo-tab px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 flex items-center gap-2 transition cursor-pointer" data-target="app-counter">
                             <span>Counter</span>
                         </button>
+                        <button class="demo-tab px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 flex items-center gap-2 transition cursor-pointer" data-target="app-backoffice">
+                            <span>Backoffice</span>
+                        </button>
                         <button class="demo-tab px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 flex items-center gap-2 transition cursor-pointer" data-target="app-docs">
                             <span>Documentation</span>
                         </button>
@@ -136,6 +139,7 @@
                         <div id="app-todo" class="demo-content"></div>
                         <div id="app-table" class="demo-content hidden"></div>
                         <div id="app-counter" class="demo-content hidden"></div>
+                        <div id="app-backoffice" class="demo-content hidden"></div>
                         <div id="app-docs" class="demo-content hidden"></div>
                     </div>
 
@@ -173,15 +177,36 @@
 
         <!-- Logic Controller -->
         <script>
-            function docsCard() {
+            function linkCard(title, description, linkText, url) {
                 return div(
-                    h2("The documentation is built with hui").$class("text-2xl font-bold text-slate-800 dark:text-slate-100"),
-                    p("Its header, sidebar, filter, and live examples are hui components, like the other demos. The source code is ", code("docsApp.js").$class("font-mono text-indigo-600 dark:text-indigo-400"), ".")
-                        .$class("my-4 text-sm text-slate-500 dark:text-slate-400"),
-                    a("Open the documentation")
-                        .$href("docs.html")
+                    h2(title).$class("text-2xl font-bold text-slate-800 dark:text-slate-100"),
+                    p(description).$class("my-4 text-sm text-slate-500 dark:text-slate-400"),
+                    a(linkText)
+                        .$href(url)
                         .$class("inline-block px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-sm rounded-lg shadow-sm transition")
                 ).$class("p-6 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 transition-colors duration-200");
+            }
+
+            function fileName(name) {
+                return code(name).$class("font-mono text-indigo-600 dark:text-indigo-400");
+            }
+
+            function docsCard() {
+                return linkCard(
+                    "The documentation is built with hui",
+                    ["Its header, sidebar, filter, and live examples are hui components, like the other demos. The source code is ", fileName("docsApp.js"), "."],
+                    "Open the documentation",
+                    "docs.html"
+                );
+            }
+
+            function backofficeCard() {
+                return linkCard(
+                    "A system with several screens",
+                    ["Login, a list with search, details, and editing. Each screen has its own address, which you can reload and share. It uses ", fileName("hui-router.js"), " and ", fileName("hui-data.js"), ", with a simulated API."],
+                    "Open the backoffice",
+                    "backoffice/"
+                );
             }
 
             document.addEventListener("DOMContentLoaded", function () {
@@ -189,6 +214,7 @@
                 initTodoApp("#app-todo");
                 initUserTable("#app-table");
                 huiCounter("#app-counter");
+                newApp(backofficeCard, "#app-backoffice");
                 newApp(docsCard, "#app-docs");
 
                 // Demos meta information
@@ -207,6 +233,11 @@
                         title: "Counter",
                         desc: "Minimal example: a signal, a component function, and newApp().",
                         filename: "counter.js"
+                    },
+                    "app-backoffice": {
+                        title: "Backoffice",
+                        desc: "Routes, data loading, and saving, split into ES modules. This is its main file.",
+                        filename: "backoffice/main.js"
                     },
                     "app-docs": {
                         title: "Documentation",
@@ -239,7 +270,7 @@
                         { type: 'str',  regex: /(?:'[^'\\]*(?:\\.[^'\\]*)*'|"[^"\\]*(?:\\.[^"\\]*)*"|`[\s\S]*?`)/ },
                         { type: 'kw',   regex: /\b(?:function|return|let|const|var|if|else|for|typeof|new|async|await)\b/ },
                         { type: 'num',  regex: /\b\d+\b/ },
-                        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup)\b|\$(?:class|append|style|attr|on|id|src|alt|onClick|onSubmit|onInput|onChange|onKeyDown|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
+                        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup|tag|resource|action|createRouter)\b|\$(?:class|append|style|attr|on|id|src|alt|onClick|onSubmit|onInput|onChange|onKeyDown|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
                     ];
 
                     const masterRegex = new RegExp(tokens.map(t => '(' + t.regex.source + ')').join('|'), 'g');

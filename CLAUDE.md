@@ -11,8 +11,14 @@ Reactive HTML UI framework for simple web applications.
 ## Project Structure
 - `hui.js`: Core library: signals, dynamic content, element builders and `newApp`. Internals live inside `createHui()`.
 - `hui.module.js`: ES module that re-exports `hui.js`. Add every new public name to it.
+- `hui-data.js`: Optional. `resource()` and `action()`, to read and save data. Adds its names to `globalThis.hui`.
+- `hui-router.js`: Optional. `createRouter()`: screens with clean URLs. Adds its name to `globalThis.hui`.
+- `hui-data.module.js`, `hui-router.module.js`: ES modules of the optional files.
 - `hui-v1.js`: Previous version with `render()`. Not maintained.
 - `tests.html`, `tests.js`: Tests that run in the browser. Open `tests.html`, or read `window.testResults` through CDP.
+- `404.html`: On GitHub Pages, sends inner URLs to their app. List each app folder that uses the router in `APPS`.
+- `dev-server.js`: Optional local server that imitates GitHub Pages (`node dev-server.js`).
+- `backoffice/`: Multi-screen demo in ES modules, with a simulated API (`api.js`).
 - `index.html`: Main demo page with tabbed showcase and integrated source code viewer.
 - `docs.html`: Shell of the documentation page (root element, theme setup, scripts).
 - `docsApp.js`: Documentation built with hui: guides, API reference, and live examples. Each example shows the source of the function it runs.
@@ -22,7 +28,7 @@ Reactive HTML UI framework for simple web applications.
 
 ## Development & Testing
 - Pure client-side JavaScript. No build step or package manager required.
-- To test changes, open `index.html` in a web browser or serve via any static HTTP server (e.g. `npx serve`, `python -m http.server 8000`, or Node.js).
+- To test changes, open `index.html` in a web browser or serve via any static HTTP server (e.g. `node dev-server.js`, `npx serve`, `python -m http.server 8000`, or Node.js).
 - For automated testing / remote debugging with Microsoft Edge via DevTools Protocol (CDP):
   ```bash
   msedge.exe --headless=new --remote-debugging-port=9222 --user-data-dir="C:\temp\edge-cdp-profile" "http://localhost:8000"
@@ -35,6 +41,8 @@ Reactive HTML UI framework for simple web applications.
 - Element builders follow the fluent interface pattern (`element.$method(...)` returning `element`).
 - Avoid adding third-party build tooling or heavy external dependencies unless explicitly requested.
 - Keep `hui.js` a small core that works with a plain `<script>`. App-level pieces (router, data loading) go in optional files.
+- App routes are clean URLs (History API), never `#` routes, and must work on GitHub Pages without a build step.
+- The view of `each()` receives a signal: read `item().name` inside a function.
 - State held in a signal is replaced with `set()`/`update()`, never mutated in place.
 - Pass signals or functions to builders (`p(count)`), not their values (`p(count())`), when they must update.
 
