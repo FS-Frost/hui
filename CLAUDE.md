@@ -5,11 +5,14 @@ Reactive HTML UI framework for simple web applications.
 ## Overview
 - **hui** is a minimalist, build-free, vanilla JavaScript UI library.
 - Provides fluent helper functions wrapping DOM elements (`div`, `p`, `button`, `input`, `table`, etc.).
-- Reactive model based on `newApp(component, selector)` and manual/triggered `render()`.
+- Reactive model based on signals: components run once, and `signal()`, `computed()`, `each()` and `when()` update only what changes.
 - Uses Tailwind CSS (via Tailwind Play CDN) for styling in demo applications.
 
 ## Project Structure
-- `hui.js`: Core library implementation containing element builders and application registry (`newApp`, `render`).
+- `hui.js`: Core library: signals, dynamic content, element builders and `newApp`. Internals live inside `createHui()`.
+- `hui.module.js`: ES module that re-exports `hui.js`. Add every new public name to it.
+- `hui-v1.js`: Previous version with `render()`. Not maintained.
+- `tests.html`, `tests.js`: Tests that run in the browser. Open `tests.html`, or read `window.testResults` through CDP.
 - `index.html`: Main demo page with tabbed showcase and integrated source code viewer.
 - `docs.html`: Shell of the documentation page (root element, theme setup, scripts).
 - `docsApp.js`: Documentation built with hui: guides, API reference, and live examples. Each example shows the source of the function it runs.
@@ -31,6 +34,9 @@ Reactive HTML UI framework for simple web applications.
 - Maintain JSDoc annotations for element builder functions in `hui.js`.
 - Element builders follow the fluent interface pattern (`element.$method(...)` returning `element`).
 - Avoid adding third-party build tooling or heavy external dependencies unless explicitly requested.
+- Keep `hui.js` a small core that works with a plain `<script>`. App-level pieces (router, data loading) go in optional files.
+- State held in a signal is replaced with `set()`/`update()`, never mutated in place.
+- Pass signals or functions to builders (`p(count)`), not their values (`p(count())`), when they must update.
 
 ## Assistant Rules
 - NEVER scan `node_modules`, `build` or `.git`.

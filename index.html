@@ -76,7 +76,7 @@
                             Reactive HTML UI Framework
                         </h1>
                         <p class="mt-2 text-base text-slate-500 dark:text-slate-400 max-w-2xl">
-                            Minimalist, build-free fluent DOM builder with deterministic re-rendering for simple web apps.
+                            Minimalist, build-free fluent DOM builder with signals that update only what changes.
                         </p>
                         <a href="docs.html#built-with-hui" class="mt-4 inline-flex items-center px-2.5 py-1 text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/80 rounded-full hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition">
                             The demos and the documentation are built with hui
@@ -205,7 +205,7 @@
                     },
                     "app-counter": {
                         title: "Counter",
-                        desc: "Minimal example: a variable, a component function, and render().",
+                        desc: "Minimal example: a signal, a component function, and newApp().",
                         filename: "counter.js"
                     },
                     "app-docs": {
@@ -239,7 +239,7 @@
                         { type: 'str',  regex: /(?:'[^'\\]*(?:\\.[^'\\]*)*'|"[^"\\]*(?:\\.[^"\\]*)*"|`[\s\S]*?`)/ },
                         { type: 'kw',   regex: /\b(?:function|return|let|const|var|if|else|for|typeof|new|async|await)\b/ },
                         { type: 'num',  regex: /\b\d+\b/ },
-                        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|newApp|render)\b|\$(?:class|append|style|id|onClick|onInput|onChange|onKeyDown|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
+                        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup)\b|\$(?:class|append|style|attr|on|id|src|alt|onClick|onSubmit|onInput|onChange|onKeyDown|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
                     ];
 
                     const masterRegex = new RegExp(tokens.map(t => '(' + t.regex.source + ')').join('|'), 'g');

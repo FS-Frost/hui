@@ -2,81 +2,78 @@
 // Example state and handlers: the page shows this same code next to its result
 // ---------------------------------------------------------------------------
 
-let count = 0;
+const count = signal(0);
 
 function counter() {
-    function increment() {
-        count++;
-        render();
-    }
-
     return div(
         h1("HUI Counter"),
-        p(`Current count: ${count}`),
-        button("+ Add 1").$onClick(increment)
+        p("Current count: ", count),
+        button("+ Add 1").$onClick(() => count.update(n => n + 1))
     );
 }
 
-let saves = 0;
+const price = signal(100);
+const total = computed(() => price() * 1.19);
 
-function saveData() {
-    saves++;
-    render();
+const seconds = signal(0);
+
+function clock() {
+    const timer = setInterval(() => seconds.update(n => n + 1), 1000);
+    onCleanup(() => clearInterval(timer));
+
+    return p("Open for ", seconds, " seconds");
 }
 
-let memberName = "";
+const isClockVisible = signal(false);
 
-let clicks = 0;
+const saves = signal(0);
+
+const memberName = signal("");
+
+const role = signal("design");
+const notes = signal("");
+const sentMessage = signal("");
+
+const isLocked = signal(false);
+
+const clicks = signal(0);
 
 function clicker() {
-    return button(`Clicked ${clicks} times`)
+    return button("Clicked ", clicks, " times")
         .$class("px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg shadow-sm")
-        .$onClick(() => {
-            clicks++;
-            render();
-        });
+        .$onClick(() => clicks.update(n => n + 1));
 }
 
-let items = [
+const items = signal([
     { id: 1, title: "Write the docs" },
     { id: 2, title: "Build them with hui" },
     { id: 3, title: "Ship it" }
-];
+]);
 
 function removeItem(id) {
-    items = items.filter(item => item.id !== id);
-    render();
+    items.update(list => list.filter(item => item.id !== id));
 }
 
 const members = ["Alice", "Bob", "Carol"];
-let form = { query: "" };
+const query = signal("");
+const matches = computed(() => members.filter(name => name.toLowerCase().includes(query().toLowerCase())));
 
-let deletions = 0;
+const deletions = signal(0);
 
 function openModal() {
-    const modal = document.getElementById("confirm-dialog");
-    if (modal) modal.showModal();
+    document.getElementById("confirm-dialog").showModal();
 }
 
 function closeModal() {
-    const modal = document.getElementById("confirm-dialog");
-    if (modal) modal.close();
+    document.getElementById("confirm-dialog").close();
 }
 
 function deleteConfirmed() {
     closeModal();
-    deletions++;
-    render();
+    deletions.update(n => n + 1);
 }
 
-let isActive = false;
-let progressPercentage = 40;
-
-function toggleActive() {
-    isActive = !isActive;
-    progressPercentage = isActive ? 100 : 40;
-    render();
-}
+const isActive = signal(false);
 
 // ---------------------------------------------------------------------------
 // Page content
@@ -90,7 +87,9 @@ const NAV_GROUPS = [
         links: [
             { id: "introduction", text: "Introduction & Philosophy" },
             { id: "quick-start", text: "Quick Start Guide" },
-            { id: "reactivity-model", text: "Reactivity & Rendering" },
+            { id: "reactivity-model", text: "Reactivity & Signals" },
+            { id: "modules", text: "Scripts & Modules" },
+            { id: "migration", text: "Migrating from v1" },
             { id: "built-with-hui", text: "Built with hui" }
         ]
     },
@@ -98,6 +97,11 @@ const NAV_GROUPS = [
         title: "API Reference",
         isApi: true,
         links: [
+            { id: "api-signal", text: "signal(), computed()", terms: "signal computed peek set update untracked" },
+            { id: "api-effect", text: "effect(), onCleanup()", terms: "effect onCleanup flushUpdates" },
+            { id: "api-each", text: "each(), when()", terms: "each when lists conditions" },
+            { id: "api-core", text: "newApp()", terms: "newApp core mount" },
+            { id: "api-shared", text: "$class, $attr, $on...", terms: "$class $id $style $attr $on shared methods" },
             { id: "api-div", text: "div(...children)", terms: "div" },
             { id: "api-containers", text: "section, header, nav...", terms: "section header nav main aside footer containers" },
             { id: "api-span", text: "span(content)", terms: "span" },
@@ -107,10 +111,12 @@ const NAV_GROUPS = [
             { id: "api-a", text: "a(text)", terms: "a link" },
             { id: "api-button", text: "button(text)", terms: "button" },
             { id: "api-input", text: "input()", terms: "input" },
+            { id: "api-select", text: "select, option, textarea", terms: "select option textarea" },
+            { id: "api-form", text: "form(...children)", terms: "form submit" },
+            { id: "api-img", text: "img()", terms: "img image" },
             { id: "api-dialog", text: "dialog(...children)", terms: "dialog modal" },
             { id: "api-table", text: "table, thead, tbody, tr, td", terms: "table thead tbody tr th td" },
-            { id: "api-label", text: "label(text)", terms: "label" },
-            { id: "api-core", text: "newApp() & render()", terms: "newApp render core" }
+            { id: "api-label", text: "label(text)", terms: "label" }
         ]
     },
     {
@@ -124,7 +130,132 @@ const NAV_GROUPS = [
     }
 ];
 
+const CORE_TAG = "bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400";
+const CORE_BORDER = "border-indigo-200 dark:border-indigo-800/80";
+
 const API_ITEMS = [
+    {
+        id: "api-signal",
+        title: "signal(value), computed(calculate)",
+        tag: "State",
+        tagClasses: CORE_TAG,
+        borderClasses: CORE_BORDER,
+        intro: "A signal holds a value and updates whatever reads it. A computed is a value calculated from signals.",
+        methodsTitle: "Methods",
+        methods: [
+            ["`count()`", "Reads the value and subscribes the part of the page that reads it."],
+            ["`count.set(value)`", "Replaces the value."],
+            ["`count.update(change)`", "Replaces the value with the result of a function that receives the current one."],
+            ["`count.peek()`", "Reads the value without subscribing. `untracked(read)` does the same for a whole function."]
+        ],
+        example: {
+            setup: ["const price = signal(100);\nconst total = computed(() => price() * 1.19);"],
+            view: () =>
+                div(
+                    button("+10")
+                        .$class("px-3 py-1.5 rounded-lg bg-indigo-600 text-white")
+                        .$onClick(() => price.update(n => n + 10)),
+                    p("Price: ", price, ". Total with tax: ", () => total().toFixed(2)).$class("mt-2")
+                )
+        }
+    },
+    {
+        id: "api-effect",
+        title: "effect(run), onCleanup(cleanup)",
+        tag: "Side effects",
+        tagClasses: CORE_TAG,
+        borderClasses: CORE_BORDER,
+        intro: "Use an effect for work outside the page content, such as saving to `localStorage`. Use `onCleanup()` to stop timers and listeners.",
+        methodsTitle: "Functions",
+        methods: [
+            ["`effect(run)`", "Runs now, and again when the signals it reads change. Returns a function that stops it."],
+            ["`onCleanup(cleanup)`", "Runs when the component is removed, or before the effect runs again."],
+            ["`flushUpdates()`", "Applies pending changes now. They are otherwise grouped and applied right after your code finishes."]
+        ],
+        example: {
+            setup: ["const seconds = signal(0);", clock, "const isClockVisible = signal(false);"],
+            view: () =>
+                div(
+                    button(() => isClockVisible() ? "Stop" : "Start")
+                        .$class("px-3 py-1.5 rounded-lg bg-indigo-600 text-white")
+                        .$onClick(() => isClockVisible.update(isVisible => !isVisible)),
+                    when(isClockVisible, clock)
+                )
+        }
+    },
+    {
+        id: "api-each",
+        title: "each(items, getKey, view), when(condition, view, otherwise)",
+        tag: "Lists & conditions",
+        tagClasses: CORE_TAG,
+        borderClasses: CORE_BORDER,
+        intro: "They change only the elements that need it. The rest keep their focus, scroll, and text.",
+        methodsTitle: "Functions",
+        methods: [
+            ["`each(items, getKey, view)`", "Shows a list. `items` is a signal, a function, or an array; `getKey` returns a unique key; `view` returns one element. An element is created again only when its item is replaced."],
+            ["`when(condition, view, otherwise)`", "Shows `view` while the condition is met, and the optional `otherwise` when it is not."]
+        ],
+        example: {
+            setup: [
+                "const items = signal([\n    { id: 1, title: \"Write the docs\" },\n    { id: 2, title: \"Build them with hui\" },\n    { id: 3, title: \"Ship it\" }\n]);"
+            ],
+            view: () =>
+                div(
+                    button("Reverse")
+                        .$class("mb-2 px-3 py-1.5 rounded-lg bg-indigo-600 text-white")
+                        .$onClick(() => items.update(list => [...list].reverse())),
+                    ul(each(items, item => item.id, item => li(item.title))),
+                    when(() => items().length === 0, () => p("Nothing left to do"))
+                )
+        }
+    },
+    {
+        id: "api-core",
+        title: "newApp(component, selector)",
+        tag: "Core Registry",
+        tagClasses: CORE_TAG,
+        borderClasses: CORE_BORDER,
+        intro: "Mounts a component in the page. The component runs only once.",
+        methodsTitle: "Functions",
+        methods: [
+            ["`newApp(component, selector = \"#app\")`", "Mounts an application, replacing the one that was there. Returns a function that removes it."]
+        ],
+        example: {
+            setup: [
+                "const clicks = signal(0);",
+                clicker,
+                "// Mount root component on DOM selector\nnewApp(clicker, \"#clicker\");"
+            ],
+            // Mounted by its own newApp() call at the end of this file
+            result: () => div().$id("clicker")
+        }
+    },
+    {
+        id: "api-shared",
+        title: "Shared methods",
+        tag: "All builders",
+        intro: "Every builder has these methods. Their values can be fixed, a signal, or a function.",
+        methods: [
+            ["`.$class(classes)`", "Appends space-separated CSS classes."],
+            ["`.$id(id)`", "Sets the element ID."],
+            ["`.$style(property, value)`", "Sets an inline CSS property, including variables such as `--gap`."],
+            ["`.$attr(name, value)`", "Sets any attribute. `false`, `null`, and `undefined` remove it."],
+            ["`.$on(event, handler)`", "Listens to any event."]
+        ],
+        example: {
+            setup: ["const isLocked = signal(false);"],
+            view: () =>
+                div(
+                    button("Hover me to lock Save")
+                        .$on("mouseenter", () => isLocked.set(true))
+                        .$on("mouseleave", () => isLocked.set(false)),
+                    button("Save")
+                        .$attr("disabled", isLocked)
+                        .$class("ml-3 px-3 py-1.5 rounded-lg bg-indigo-600 text-white")
+                        .$style("opacity", () => isLocked() ? "0.4" : "1")
+                )
+        }
+    },
     {
         id: "api-div",
         title: "div(...children)",
@@ -149,7 +280,7 @@ const API_ITEMS = [
         id: "api-containers",
         title: "section, header, nav, main, aside, footer",
         tag: "Container",
-        intro: "Semantic containers. They work like `div()`, without `.$style()`.",
+        intro: "Semantic containers. They work like `div()`.",
         methods: [
             ["`.$class(classes)`", "Appends space-separated CSS classes."],
             ["`.$id(id)`", "Sets the element ID, for example to link to it."],
@@ -170,7 +301,7 @@ const API_ITEMS = [
         id: "api-span",
         title: "span(content)",
         tag: "Inline",
-        intro: "Creates an inline `<span>` element accepting a string or an HTMLElement.",
+        intro: "Creates an inline `<span>` element accepting text or elements.",
         methods: [
             ["`.$class(classes)`", "Appends space-separated CSS classes."],
             ["`.$append(...children)`", "Appends nested child elements."]
@@ -209,8 +340,8 @@ const API_ITEMS = [
         example: {
             view: () =>
                 ol(
-                    li("Mutate your state"),
-                    li("Call ", code("render()")),
+                    li("Read a signal in the page"),
+                    li("Call ", code("set()")),
                     li("Enjoy the updated page")
                 ).$class("list-decimal list-inside")
         }
@@ -228,7 +359,7 @@ const API_ITEMS = [
             view: () =>
                 div(
                     p("Text and elements ", strong("can be mixed"), " as children."),
-                    pre(code("let count = 0;\ncount++;")).$class("mt-2 font-mono text-xs")
+                    pre(code("const count = signal(0);\ncount.set(1);")).$class("mt-2 font-mono text-xs")
                 )
         }
     },
@@ -260,13 +391,13 @@ const API_ITEMS = [
             ["`.$onClick(handler)`", "Attaches click event listener."]
         ],
         example: {
-            setup: ["let saves = 0;", saveData],
+            setup: ["const saves = signal(0);"],
             view: () =>
                 div(
                     button("Save Changes")
                         .$class("px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg shadow-sm")
-                        .$onClick(saveData),
-                    p(`Saved ${saves} times`).$class("mt-2")
+                        .$onClick(() => saves.update(n => n + 1)),
+                    p("Saved ", saves, " times").$class("mt-2")
                 )
         }
     },
@@ -277,7 +408,7 @@ const API_ITEMS = [
         intro: "Creates an `<input>` element with fluent properties for value, type, and events.",
         methods: [
             ["`.$class(classes)`", "Appends CSS classes."],
-            ["`.$id(id)`", "Sets the element ID, to link a label or keep the focus across renders."],
+            ["`.$id(id)`", "Sets the element ID, to link a label."],
             ["`.$value(string)`", "Sets the element value."],
             ["`.$placeholder(string)`", "Sets placeholder text."],
             ["`.$type(string)`", "Sets input type (`\"text\"`, `\"checkbox\"`, `\"number\"`, etc.)."],
@@ -287,7 +418,7 @@ const API_ITEMS = [
             ["`.$onKeyDown(handler)`", "Attaches keyboard event listener (`onkeydown`)."]
         ],
         example: {
-            setup: ["let memberName = \"\";"],
+            setup: ["const memberName = signal(\"\");"],
             view: () =>
                 div(
                     input()
@@ -295,12 +426,79 @@ const API_ITEMS = [
                         .$placeholder("Search members...")
                         .$class("px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg")
                         .$value(memberName)
-                        .$onInput(e => {
-                            memberName = e.target.value;
-                            render();
-                        }),
-                    p(`Searching: ${memberName || "nothing yet"}`).$class("mt-2")
+                        .$onInput(e => memberName.set(e.target.value)),
+                    p("Searching: ", () => memberName() || "nothing yet").$class("mt-2")
                 )
+        }
+    },
+    {
+        id: "api-select",
+        title: "select(...children), option(text), textarea()",
+        tag: "Form Field",
+        intro: "Creates drop-down lists `<select>` with `<option>` children, and multi-line fields `<textarea>`.",
+        methods: [
+            ["`.$value(string)`", "Sets the selected option or the text. With a signal, it also works if the options are added later."],
+            ["`.$onChange(handler)`", "Attaches change listener."],
+            ["`.$onInput(handler)`, `.$onKeyDown(handler)`, `.$placeholder(string)`", "Only in `textarea()`."]
+        ],
+        example: {
+            setup: ["const role = signal(\"design\");\nconst notes = signal(\"\");"],
+            view: () =>
+                div(
+                    select(
+                        option("Engineering").$value("engineering"),
+                        option("Design").$value("design")
+                    )
+                        .$attr("aria-label", "Role")
+                        .$class("px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg")
+                        .$value(role)
+                        .$onChange(e => role.set(e.target.value)),
+                    textarea()
+                        .$placeholder("Notes...")
+                        .$class("block mt-2 px-3 py-2 w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg")
+                        .$value(notes)
+                        .$onInput(e => notes.set(e.target.value)),
+                    p("Role: ", role, ". ", () => notes().length, " characters").$class("mt-2")
+                )
+        }
+    },
+    {
+        id: "api-form",
+        title: "form(...children)",
+        tag: "Form",
+        intro: "Creates a `<form>`. Pressing Enter in a field submits it.",
+        methods: [
+            ["`.$onSubmit(handler)`", "Handles the submission without reloading the page."]
+        ],
+        example: {
+            setup: ["const sentMessage = signal(\"\");"],
+            view: () =>
+                form(
+                    input()
+                        .$attr("name", "message")
+                        .$attr("required", true)
+                        .$placeholder("Message")
+                        .$class("px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg"),
+                    button("Send").$class("ml-2 px-3 py-2 rounded-lg bg-indigo-600 text-white"),
+                    p("Sent: ", sentMessage).$class("mt-2")
+                ).$onSubmit(e => sentMessage.set(new FormData(e.target).get("message")))
+        }
+    },
+    {
+        id: "api-img",
+        title: "img()",
+        tag: "Media",
+        intro: "Creates an `<img>` element.",
+        methods: [
+            ["`.$src(url)`", "Sets the image URL."],
+            ["`.$alt(text)`", "Sets the text for people who cannot see the image."]
+        ],
+        example: {
+            view: () =>
+                img()
+                    .$src("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 2'><circle cx='1' cy='1' r='1' fill='tomato'/></svg>")
+                    .$alt("Red circle")
+                    .$class("w-12 h-12")
         }
     },
     {
@@ -333,7 +531,7 @@ const API_ITEMS = [
         title: "table, thead, tbody, tr, th, td",
         tag: "Tabular Data",
         intro: "Complete set of builders for semantic HTML tables.",
-        hideMethodsTitle: true,
+        methodsTitle: "Functions",
         methods: [
             ["`table(...children)`", "Wraps table structure."],
             ["`thead(...children)` & `tbody(...children)`", "Table partitions."],
@@ -374,29 +572,6 @@ const API_ITEMS = [
                         .$class("px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg")
                 )
         }
-    },
-    {
-        id: "api-core",
-        title: "newApp() & render()",
-        tag: "Core Registry",
-        tagClasses: "bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400",
-        borderClasses: "border-indigo-200 dark:border-indigo-800/80",
-        intro: "Core orchestration functions exported globally by HUI.",
-        hideMethodsTitle: true,
-        methods: [
-            ["`newApp(componentFn, selector = \"#app\")`", "Registers and mounts an application."],
-            ["`render()`", "Re-renders all registered HUI applications immediately."]
-        ],
-        example: {
-            setup: [
-                "let clicks = 0;",
-                clicker,
-                "// Register root component to DOM selector\nnewApp(clicker, \"#clicker\");",
-                "// Trigger deterministic re-render of all apps\nrender();"
-            ],
-            // Mounted by its own newApp() call at the end of this file
-            result: () => div().$id("clicker")
-        }
     }
 ];
 
@@ -404,15 +579,15 @@ const PATTERNS = [
     {
         id: "pattern-lists",
         title: "Rendering Dynamic Collections",
-        intro: "Use standard JavaScript `Array.prototype.map()` with the spread operator `...`:",
+        intro: "Use `each()` with a unique key. Fixed lists can use a plain `map()`:",
         example: {
             setup: [
-                "let items = [\n    { id: 1, title: \"Write the docs\" },\n    { id: 2, title: \"Build them with hui\" },\n    { id: 3, title: \"Ship it\" }\n];",
+                "const items = signal([\n    { id: 1, title: \"Write the docs\" },\n    { id: 2, title: \"Build them with hui\" },\n    { id: 3, title: \"Ship it\" }\n]);",
                 removeItem
             ],
             view: () =>
                 div(
-                    ...items.map(item =>
+                    each(items, item => item.id, item =>
                         div(
                             span(item.title).$class("font-medium text-slate-800 dark:text-slate-100"),
                             button("Delete")
@@ -428,21 +603,16 @@ const PATTERNS = [
         title: "Controlled Forms & Inputs",
         intro: "Bind state directly through `.$onInput()` or `.$onKeyDown()`:",
         example: {
-            setup: ["const members = [\"Alice\", \"Bob\", \"Carol\"];\nlet form = { query: \"\" };"],
+            setup: ["const members = [\"Alice\", \"Bob\", \"Carol\"];\nconst query = signal(\"\");\nconst matches = computed(() => members.filter(name => name.toLowerCase().includes(query().toLowerCase())));"],
             view: () =>
                 div(
                     input()
                         .$type("text")
-                        .$value(form.query)
+                        .$value(query)
                         .$placeholder("Search...")
                         .$class("w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100")
-                        .$onInput(e => {
-                            form.query = e.target.value;
-                            render(); // trigger live filter
-                        }),
-                    ...members
-                        .filter(name => name.toLowerCase().includes(form.query.toLowerCase()))
-                        .map(name => p(name).$class("mt-2"))
+                        .$onInput(e => query.set(e.target.value)), // updates matches
+                    each(matches, name => name, name => p(name).$class("mt-2"))
                 )
         }
     },
@@ -451,11 +621,11 @@ const PATTERNS = [
         title: "Native HTML5 Dialogs",
         intro: "Leverage `dialog()` and the browser's built-in `.showModal()` and `.close()` methods:",
         example: {
-            setup: ["let deletions = 0;", openModal, closeModal, deleteConfirmed],
+            setup: ["const deletions = signal(0);", openModal, closeModal, deleteConfirmed],
             view: () =>
                 div(
                     button("Delete").$class("px-3 py-1.5 rounded-lg bg-rose-600 text-white").$onClick(openModal),
-                    p(`Confirmed ${deletions} times`).$class("mt-2"),
+                    p("Confirmed ", deletions, " times").$class("mt-2"),
                     dialog(
                         h1("Confirm Deletion").$class("text-lg font-bold text-slate-900 dark:text-white mb-2"),
                         p("This action cannot be undone.").$class("text-sm text-slate-500 dark:text-slate-400 mb-4"),
@@ -474,13 +644,14 @@ const PATTERNS = [
         title: "Dynamic Styles & Classes",
         intro: "Apply dynamic Tailwind classes or native styles conditionally based on state:",
         example: {
-            setup: ["let isActive = false;\nlet progressPercentage = 40;", toggleActive],
+            setup: ["const isActive = signal(false);"],
             view: () =>
                 div(
-                    button("Toggle").$class("mb-3 px-3 py-1.5 rounded-lg bg-indigo-600 text-white").$onClick(toggleActive),
+                    button("Toggle").$class("mb-3 px-3 py-1.5 rounded-lg bg-indigo-600 text-white").$onClick(() => isActive.update(value => !value)),
                     div()
-                        .$class(`p-4 rounded-xl transition ${isActive ? "bg-emerald-500 text-white" : "bg-slate-100 dark:bg-slate-800"}`)
-                        .$style("width", `${progressPercentage}%`)
+                        .$class("p-4 rounded-xl transition-all")
+                        .$class(() => isActive() ? "bg-emerald-500" : "bg-slate-200 dark:bg-slate-800")
+                        .$style("width", () => isActive() ? "100%" : "40%")
                 )
         }
     }
@@ -497,28 +668,19 @@ const THEMES = {
     system: { icon: "💻", text: "System", title: "Theme: System (Click for Light)", next: "light" }
 };
 
-let apiFilter = "";
-let activeSectionId = "introduction";
-let sidebarScroll = 0;
+const apiFilter = signal("");
+const activeSectionId = signal("introduction");
+const theme = signal(readTheme());
+const isSystemDark = signal(false);
 
-function getTheme() {
-    const theme = localStorage.getItem(THEME_KEY);
-    return Object.hasOwn(THEMES, theme) ? theme : "light";
-}
-
-function applyTheme() {
-    const theme = getTheme();
-    const isDark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-    document.documentElement.classList.toggle("dark", isDark);
+function readTheme() {
+    const saved = localStorage.getItem(THEME_KEY);
+    return Object.hasOwn(THEMES, saved) ? saved : "light";
 }
 
 function cycleTheme() {
-    localStorage.setItem(THEME_KEY, THEMES[getTheme()].next);
-    applyTheme();
-    render();
-
-    // render() only restores the focus of inputs
-    document.getElementById("theme-toggle").focus({ preventScroll: true });
+    theme.set(THEMES[theme()].next);
+    localStorage.setItem(THEME_KEY, theme());
 }
 
 // ---------------------------------------------------------------------------
@@ -552,31 +714,25 @@ function headerLink(text, url, svg, classes) {
 }
 
 function builtWithBadge() {
-    const badge = a("Built with hui")
+    return a("Built with hui")
         .$href("#built-with-hui")
+        .$attr("title", "This page is a hui app")
         .$class("px-2 py-0.5 text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/80 rounded-full whitespace-nowrap hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition");
-    badge.title = "This page is a hui app";
-    return badge;
 }
 
 function themeButton() {
-    const theme = THEMES[getTheme()];
-    const element = button(
-        span(theme.icon).$class("theme-icon text-sm"),
-        span(theme.text).$class(`theme-label ${HEADER_TEXT}`)
+    return button(
+        span(() => THEMES[theme()].icon).$class("theme-icon text-sm"),
+        span(() => THEMES[theme()].text).$class(`theme-label ${HEADER_TEXT}`)
     )
         .$id("theme-toggle")
         .$class("inline-flex items-center gap-1.5 px-2 md:px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition shadow-xs cursor-pointer")
+        .$attr("title", () => THEMES[theme()].title)
         .$onClick(cycleTheme);
-    element.title = theme.title;
-    return element;
 }
 
 function pageHeader() {
     const neutral = "text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700";
-
-    const download = headerLink("Download", "hui.js", DOWNLOAD_ICON, `px-2 md:px-3 font-medium shadow-xs ${neutral}`);
-    download.download = "hui.js";
 
     return header(
         div(
@@ -585,12 +741,13 @@ function pageHeader() {
                     span("hui").$class("px-2.5 py-1 text-xs font-black tracking-widest uppercase bg-indigo-600 text-white rounded-md shadow-sm"),
                     span("Docs").$class("text-lg font-extrabold text-slate-900 dark:text-white tracking-tight")
                 ).$href("docs.html").$class("flex items-center gap-2.5"),
-                span("v1.0 • zero-build").$class("px-2 py-0.5 text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/80 rounded-full hidden sm:inline-block"),
+                span("v2.0 • zero-build").$class("px-2 py-0.5 text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/80 rounded-full hidden sm:inline-block"),
                 div(builtWithBadge()).$class("hidden lg:block")
             ).$class("flex items-center gap-3"),
             div(
                 headerLink("Interactive Demos", "index.html", PLAY_ICON, `px-2 md:px-3.5 font-semibold shadow-sm ${neutral}`),
-                download,
+                headerLink("Download", "hui.js", DOWNLOAD_ICON, `px-2 md:px-3 font-medium shadow-xs ${neutral}`)
+                    .$attr("download", "hui.js"),
                 headerLink("GitHub", "https://github.com/FS-Frost/hui", GITHUB_ICON, "px-2 md:px-3.5 font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm")
                     .$target("_blank"),
                 themeButton()
@@ -601,53 +758,49 @@ function pageHeader() {
 
 function navLinkClasses(id, isApi) {
     const font = isApi ? "font-mono text-xs" : "text-sm";
-    return id === activeSectionId
+    return id === activeSectionId()
         ? `nav-link block font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50/80 dark:bg-indigo-950/70 border-l-2 border-indigo-600 dark:border-indigo-400 -ml-[14px] pl-3 py-1 rounded-r-md transition ${font}`
         : `nav-link block text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 pl-0 py-0.5 transition ${font}`;
 }
 
 function navGroup({ title, links, isApi = false }) {
-    const term = apiFilter.toLowerCase().trim();
-    const visibleLinks = isApi ? links.filter(link => link.terms.toLowerCase().includes(term)) : links;
+    const visibleLinks = computed(() => {
+        const term = apiFilter().toLowerCase().trim();
+        return isApi ? links.filter(link => link.terms.toLowerCase().includes(term)) : links;
+    });
 
     return div(
         h3(title).$class("text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white mb-2.5"),
         ul(
-            visibleLinks.map(({ id, text }) => li(
+            each(visibleLinks, link => link.id, ({ id, text }) => li(
                 a(text)
-                    .$id(`nav-${id}`)
                     .$href(`#${id}`)
-                    .$class(navLinkClasses(id, isApi))
+                    .$class(() => navLinkClasses(id, isApi))
             ))
         ).$class("space-y-1.5 border-l-2 border-slate-200 dark:border-slate-800 pl-3")
     );
 }
 
 function sidebar() {
-    const content = div(
+    return aside(
         div(
-            label("Filter Reference")
-                .$for("api-search-input")
-                .$class("block text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2"),
-            input()
-                .$id("api-search-input")
-                .$type("text")
-                .$placeholder("Filter API elements...")
-                .$value(apiFilter)
-                .$class("w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition shadow-2xs")
-                .$onInput(e => {
-                    apiFilter = e.target.value;
-                    render();
-                })
-        ),
-        nav(NAV_GROUPS.map(navGroup)).$id("docs-nav").$class("space-y-6 text-sm")
-    )
-        .$id("docs-sidebar")
-        .$class("lg:sticky lg:top-24 space-y-6 max-h-[calc(100vh-8rem)] overflow-y-auto pr-2");
-
-    content.onscroll = () => { sidebarScroll = content.scrollTop; };
-
-    return aside(content).$class("w-full lg:w-72 shrink-0");
+            div(
+                label("Filter Reference")
+                    .$for("api-search-input")
+                    .$class("block text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2"),
+                input()
+                    .$id("api-search-input")
+                    .$type("text")
+                    .$placeholder("Filter API elements...")
+                    .$value(apiFilter)
+                    .$class("w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition shadow-2xs")
+                    .$onInput(e => apiFilter.set(e.target.value))
+            ),
+            nav(NAV_GROUPS.map(navGroup)).$id("docs-nav").$class("space-y-6 text-sm")
+        )
+            .$id("docs-sidebar")
+            .$class("lg:sticky lg:top-24 space-y-6 max-h-[calc(100vh-8rem)] overflow-y-auto pr-2")
+    ).$class("w-full lg:w-72 shrink-0");
 }
 
 function sectionTitle(overline, title, buildHeading = h2) {
@@ -673,14 +826,19 @@ function codeBlock(source, filename = "JavaScript") {
     const highlighted = code();
     highlighted.innerHTML = highlightCode(source);
 
-    const copyButton = button("Copy")
-        .$class("copy-btn text-xs text-slate-400 hover:text-white transition cursor-pointer")
-        .$onClick(() => copyCode(source, copyButton));
+    const copyText = signal("Copy");
+
+    async function copy() {
+        copyText.set(await copyCode(source) ? "Copied!" : "Press Ctrl+C");
+        setTimeout(() => copyText.set("Copy"), 2000);
+    }
 
     return div(
         div(
             span(filename).$class("font-mono text-xs text-slate-400"),
-            copyButton
+            button(copyText)
+                .$class("copy-btn text-xs text-slate-400 hover:text-white transition cursor-pointer")
+                .$onClick(copy)
         ).$class("flex items-center justify-between px-4 py-2 bg-slate-950/70 border-b border-slate-800"),
         pre(highlighted).$class("p-4 overflow-x-auto text-xs font-mono text-slate-200 leading-relaxed")
     ).$class("bg-slate-900 rounded-xl border border-slate-800 overflow-hidden shadow-md");
@@ -699,16 +857,14 @@ function liveExample({ setup = [], view, result = view }) {
     return [codeBlock(parts.map(sourceOf).join("\n\n")), liveResult(result())];
 }
 
-function apiCard({ id, title, tag, tagClasses, borderClasses, intro, methods, hideMethodsTitle, example }) {
+function apiCard({ id, title, tag, tagClasses, borderClasses, intro, methods, methodsTitle = "Chained Methods", example }) {
     return div(
         div(
             h3(title).$class("text-xl font-bold font-mono text-indigo-600 dark:text-indigo-400"),
             span(tag).$class(`px-2.5 py-0.5 text-xs font-semibold rounded-md whitespace-nowrap ${tagClasses ?? "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300"}`)
         ).$class("flex flex-wrap items-center justify-between gap-x-3 gap-y-2 mb-3"),
         p(withCode(intro)).$class("text-sm text-slate-600 dark:text-slate-300 mb-4"),
-        hideMethodsTitle
-            ? null
-            : h4("Chained Methods").$class("text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2"),
+        h4(methodsTitle).$class("text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2"),
         ul(
             methods.map(([name, description]) => li(
                 withCode(name, "font-bold"), " — ", withCode(description, INLINE_CODE)
@@ -742,7 +898,7 @@ function introduction() {
         div(
             featureCard("⚡ Zero Build Steps", "No Webpack, Vite, Babel, or npm required. Import with a single standard `<script src=\"hui.js\">` tag and start coding instantly."),
             featureCard("🔗 Fluent Builder API", "Pure JavaScript composition instead of JSX or template strings. Chain modifiers like `.$class()`, `.$onClick()`, and `.$append()`."),
-            featureCard("🎯 Deterministic Updates", "A crystal-clear reactivity model: mutate your state, invoke `render()`, and HUI deterministically rebuilds the component tree without hidden magic.")
+            featureCard("🎯 Deterministic Updates", "A crystal-clear reactivity model: keep your state in signals, and HUI updates only the parts of the page that read them.")
         ).$class("grid grid-cols-1 md:grid-cols-3 gap-4 mb-8")
     );
 }
@@ -756,26 +912,85 @@ function quickStart() {
     );
 }
 
+function note(...children) {
+    return p(...children).$class("text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-4");
+}
+
 function reactivityModel() {
     const step = (title, ...text) => li(strong(title), ": ", ...text);
     const call = text => code(text).$class("font-mono font-bold");
 
-    return docsSection("reactivity-model", sectionTitle("Architecture", "Reactivity & Rendering Model"),
+    return docsSection("reactivity-model", sectionTitle("Architecture", "Reactivity & Signals"),
         lead(
-            "Unlike React or Vue, which employ complex virtual DOM diffing algorithms and proxy observers, ",
+            "Unlike React, ",
             strong("hui"),
-            " relies on an explicit and deterministic update cycle:"
+            " has no virtual DOM. Components run once and create real elements; signals then update only what reads them:"
         ),
         div(
             h4("The HUI Reactivity Cycle").$class("font-bold text-indigo-900 dark:text-indigo-200 text-sm mb-2"),
             ol(
-                step("Application Registration", call("newApp(componentFn, selector)"), " mounts the root component to the DOM."),
-                step("State Modification", "User interactions trigger event handlers that mutate regular JavaScript variables or data structures."),
-                step("Deterministic Re-render", "Calling ", call("render()"), " executes registered component functions and mounts the updated DOM tree cleanly.")
+                step("Application Registration", call("newApp(component, selector)"), " runs the component once and mounts it to the DOM."),
+                step("State Modification", "Event handlers replace the value of a signal with ", call("set()"), " or ", call("update()"), "."),
+                step("Precise Update", "The texts, classes, and lists that read that signal change. Everything else keeps its focus, scroll, and content.")
             ).$class("list-decimal list-inside space-y-1.5 text-xs text-indigo-800 dark:text-indigo-300")
         ).$class("p-5 bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/50 rounded-xl mb-6"),
-        p(withCode("The DOM is rebuilt on every render, but the focused `input()` keeps its focus and, for text inputs, its cursor. It is found again by its `.$id()` or, without one, by its position. Set an ID when the elements around the input can change between renders."))
-            .$class("text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-6")
+        h3("Two rules to remember").$class("text-lg font-bold text-slate-900 dark:text-white mb-2"),
+        note(withCode("Pass a signal or a function, not its value. `count()` reads the value once, so the page would never change:")),
+        div(codeBlock(`p("Count: ", count)                     // updates
+p(() => \`Count: \${count()} items\`)      // updates
+p(\`Count: \${count()} items\`)            // fixed: read only once`)).$class("mb-6"),
+        note("Replace objects and arrays instead of changing them, because signals only notice a new value:"),
+        div(codeBlock(`users.update(list => [...list, ana]);   // updates
+users().push(ana);                      // unnoticed
+
+// Change one item
+users.update(list => list.map(user => user.id === id ? { ...user, name } : user));`)).$class("mb-6"),
+        note("State that belongs to one component is a signal declared inside its function.")
+    );
+}
+
+function modules() {
+    return docsSection("modules", sectionTitle("Large Apps", "Scripts & Modules"),
+        lead(withCode("With a plain `<script>`, every hui function is global. That suits small pages, but your own scripts cannot declare `let form` or `const main`. In larger apps, split the code into native modules, which need no build step either:", INLINE_CODE)),
+        codeBlock(`// main.js, loaded with <script type="module" src="./main.js"></script>
+import { newApp } from "./hui.module.js";
+import { usersPage } from "./pages/users.js";
+
+newApp(usersPage, "#app");`, "main.js"),
+        div(codeBlock(`import { div, each, h1, p, signal } from "../hui.module.js";
+
+const users = signal([{ id: 1, name: "Ana" }]);
+
+export function usersPage() {
+    return div(
+        h1("Users"),
+        each(users, user => user.id, user => p(user.name))
+    );
+}`, "pages/users.js")).$class("mt-4 mb-4"),
+        note(withCode("Keep `hui.js` next to `hui.module.js`. Browsers only load modules over HTTP, so use a local server instead of opening the file directly."))
+    );
+}
+
+function migration() {
+    return docsSection("migration", sectionTitle("Upgrading", "Migrating from v1"),
+        lead(withCode("v2 replaces `render()` with signals, so v1 apps need changes. To keep an app as it is, load `hui-v1.js` instead of `hui.js`.", INLINE_CODE)),
+        codeBlock(`// v1
+let count = 0;
+p(\`Count: \${count}\`);
+count++;
+render();
+
+// v2
+const count = signal(0);
+p("Count: ", count);
+count.update(n => n + 1);`),
+        ul(
+            li(withCode("Turn each state variable into a `signal()`, and values calculated in the component into a `computed()`.")),
+            li(withCode("Wrap texts, classes, and values that change in a function: `.$class(() => ...)`.")),
+            li(withCode("Replace `list.map()` with `each()`, and conditions with `when()`.")),
+            li(withCode("Remove every `render()`, and code that reopened dialogs or restored focus after it.")),
+            li(withCode("Line breaks in a text no longer become `<br>`: use the CSS property `white-space: pre-line`. Booleans are now skipped."))
+        ).$class("mt-4 list-disc list-inside space-y-1.5 text-sm text-slate-600 dark:text-slate-300")
     );
 }
 
@@ -787,7 +1002,7 @@ function builtWithHui() {
     return docsSection("built-with-hui", sectionTitle("Proof", "This Page Is Built with hui"),
         lead(withCode("The header, the sidebar, its filter, and every section you are reading are hui components. `docs.html` only has an empty root element, and `docsApp.js` mounts the page on it:", INLINE_CODE)),
         codeBlock("newApp(docsApp, \"#app\");", "docsApp.js"),
-        p("The live results below run the same code shown above them, and each interaction re-renders the whole page.")
+        p("The live results below run the same code shown above them, and each interaction updates only what changes.")
             .$class("mt-4 mb-4 text-sm text-slate-600 dark:text-slate-300 leading-relaxed"),
         div(
             link("Browse the source of this page", "index.html?tab=app-docs"),
@@ -802,7 +1017,7 @@ function apiReference() {
             sectionTitle("API Reference", "Element Builders & Methods"),
             p("Every builder returns a real DOM element augmented with chainable helper methods returning the element itself.")
                 .$class("text-sm text-slate-500 dark:text-slate-400 mt-2"),
-            p(withCode("All builders have `.$class()` and `.$id()`, and all except `input()` have `.$append()`. Children can be elements, text, numbers, or arrays; `null` and `undefined` are skipped."))
+            p(withCode("All builders have the shared methods below. All except `input()`, `textarea()`, and `img()` have `.$append()`. Children can be elements, text, numbers, arrays, signals, or functions; `null`, `undefined`, and booleans are skipped."))
                 .$class("text-sm text-slate-500 dark:text-slate-400 mt-2")
         ).$class("border-b border-slate-200 dark:border-slate-800 pb-6"),
         API_ITEMS.map(apiCard)
@@ -826,10 +1041,9 @@ function pageFooter() {
 }
 
 function docsApp() {
-    // Runs once the new DOM is in place
-    queueMicrotask(() => {
-        document.getElementById("docs-sidebar").scrollTop = sidebarScroll;
-        updateActiveSection();
+    effect(() => {
+        const isDark = theme() === "dark" || (theme() === "system" && isSystemDark());
+        document.documentElement.classList.toggle("dark", isDark);
     });
 
     return div(
@@ -841,6 +1055,8 @@ function docsApp() {
                     introduction(),
                     quickStart(),
                     reactivityModel(),
+                    modules(),
+                    migration(),
                     builtWithHui(),
                     apiReference(),
                     cookbook()
@@ -855,25 +1071,16 @@ function docsApp() {
 // Navigation
 // ---------------------------------------------------------------------------
 
-// Highlights the link of the section being read. It updates the links in place:
-// a render() on every scroll would be wasteful.
+// Highlights the link of the section being read
 function updateActiveSection() {
     // Reading line: 50% of viewport height (captures elements once they reach the upper half/center)
     const readingLine = Math.max(250, window.innerHeight * 0.5);
     const isAtBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 60;
     const ids = NAV_GROUPS.flatMap(group => group.links.map(link => link.id));
 
-    activeSectionId = isAtBottom
+    activeSectionId.set(isAtBottom
         ? ids.at(-1)
-        : ids.findLast(id => document.getElementById(id).getBoundingClientRect().top <= readingLine) ?? ids[0];
-
-    for (const { links, isApi = false } of NAV_GROUPS) {
-        for (const { id } of links) {
-            // Filtered links are not in the page
-            const link = document.getElementById(`nav-${id}`);
-            if (link) link.className = navLinkClasses(id, isApi);
-        }
-    }
+        : ids.findLast(id => document.getElementById(id).getBoundingClientRect().top <= readingLine) ?? ids[0]);
 }
 
 function scrollToAnchor(event) {
@@ -921,7 +1128,7 @@ function quickStartSource() {
     <div id="app"></div>
 
     <script>
-        let count = 0;
+        const count = signal(0);
 
 ${component}
 
@@ -931,16 +1138,13 @@ ${component}
 </html>`;
 }
 
-async function copyCode(source, copyButton) {
-    let text = "Copied!";
+async function copyCode(source) {
     try {
         await navigator.clipboard.writeText(source);
+        return true;
     } catch {
-        if (!copyWithTextarea(source)) text = "Press Ctrl+C";
+        return copyWithTextarea(source);
     }
-
-    copyButton.textContent = text;
-    setTimeout(() => { copyButton.textContent = "Copy"; }, 2000);
 }
 
 // For pages without access to the clipboard API, such as http:// ones
@@ -960,23 +1164,19 @@ const PLAY_ICON = `<svg class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400"
 const DOWNLOAD_ICON = `<svg class="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>`;
 const GITHUB_ICON = `<svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>`;
 
-const highlightCache = new Map();
-
 function escapeHtml(text) {
     return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 // Syntax highlighter for HTML, JS and HUI
 function highlightCode(raw) {
-    if (highlightCache.has(raw)) return highlightCache.get(raw);
-
     const tokens = [
         { type: 'comm', regex: /\/\/[^\n]*/ },
         { type: 'str',  regex: /(?:'[^'\\]*(?:\\.[^'\\]*)*'|"[^"\\]*(?:\\.[^"\\]*)*"|`[\s\S]*?`)/ },
         { type: 'tag',  regex: /<!DOCTYPE\s+\w+>|<\/?[a-zA-Z][\w-]*(?:\s+[^>]*?)?\/?>/ },
-        { type: 'kw',   regex: /\b(?:function|return|let|const|var|if|else|for|typeof|new|async|await)\b/ },
+        { type: 'kw',   regex: /\b(?:function|return|let|const|var|if|else|for|typeof|new|async|await|import|export|from)\b/ },
         { type: 'num',  regex: /\b\d+\b/ },
-        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|newApp|render)\b|\$(?:class|append|style|id|onClick|onInput|onChange|onKeyDown|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
+        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup)\b|\$(?:class|append|style|attr|on|id|src|alt|onClick|onSubmit|onInput|onChange|onKeyDown|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
     ];
 
     const masterRegex = new RegExp(tokens.map(t => "(" + t.regex.source + ")").join("|"), "g");
@@ -993,7 +1193,6 @@ function highlightCode(raw) {
     }
 
     result += escapeHtml(raw.slice(lastIndex));
-    highlightCache.set(raw, result);
     return result;
 }
 
@@ -1013,11 +1212,13 @@ function highlightTag(text) {
 // Start clean at the top, or at the linked section
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 
-applyTheme();
-window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+isSystemDark.set(systemDark.matches);
+systemDark.addEventListener("change", () => isSystemDark.set(systemDark.matches));
 window.addEventListener("scroll", updateActiveSection, { passive: true });
 document.addEventListener("click", scrollToAnchor);
 window.addEventListener("load", scrollToLinkedSection);
 
 newApp(docsApp, "#app");
 newApp(clicker, "#clicker"); // Example of the newApp() section, mounted inside the page
+updateActiveSection();

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>hui tests</title>
+        <style>
+            body { font: 14px/1.5 system-ui, sans-serif; margin: 2rem; }
+            .failed { color: #be123c; font-weight: 600; }
+            .passed { color: #047857; }
+            /* Rendered, but out of the way */
+            #sandbox { position: absolute; left: -9999px; width: 600px; }
+        </style>
+        <script src="./hui.js"></script>
+    </head>
+
+    <body>
+        <div id="sandbox"></div>
+        <div id="report"></div>
+        <script src="./tests.js"></script>
+    </body>
+</html>

@@ -1,30 +1,35 @@
-let users = [
+const users = signal([
     { id: 1, name: "Alice Freeman", role: "Engineering", age: 28, mail: "alice@example.com", status: "Active" },
     { id: 2, name: "Bob Smith", role: "Product Design", age: 34, mail: "bob@example.com", status: "Active" },
     { id: 3, name: "Charlie Davis", role: "Marketing", age: 26, mail: "charlie@example.com", status: "Pending" },
     { id: 4, name: "Diana Prince", role: "Operations", age: 31, mail: "diana@example.com", status: "Active" }
-];
+]);
 
-let searchQuery = "";
+const searchQuery = signal("");
+const deleteTarget = signal(null);
 let nextId = 5;
 
-let addFormData = {
-    name: "",
-    role: "",
-    age: "",
-    mail: ""
-};
+// Forms: one signal per field
+const EMPTY_MEMBER = { name: "", role: "", age: "", mail: "", status: "Active" };
+const addForm = createForm(EMPTY_MEMBER);
+const editForm = createForm(EMPTY_MEMBER);
+let editedId = null;
 
-let editFormData = {
-    id: null,
-    name: "",
-    role: "",
-    age: "",
-    mail: "",
-    status: "Active"
-};
+function createForm(values) {
+    return Object.fromEntries(Object.entries(values).map(([field, value]) => [field, signal(value)]));
+}
 
-let deleteTarget = null;
+function fillForm(formData, values) {
+    for (const field in formData) formData[field].set(values[field]);
+}
+
+// Returns the member written in a form, or null if a required field is missing
+function readMember(formData) {
+    const { name, role, age, mail, status } = formData;
+    if (!name() || !age() || !mail()) return null;
+
+    return { name: name(), role: role() || "General", age: parseInt(age(), 10), mail: mail(), status: status() };
+}
 
 // Reusable components: plain functions that receive data and callbacks
 
@@ -36,7 +41,7 @@ function closeModal(id) {
     document.getElementById(id)?.close();
 }
 
-function formField({ id, text, value, onInput, onEnter, type = "text", placeholder = "" }) {
+function formField({ id, text, value, onEnter, type = "text", placeholder = "" }) {
     return div(
         label(text)
             .$for(id)
@@ -47,7 +52,7 @@ function formField({ id, text, value, onInput, onEnter, type = "text", placehold
             .$placeholder(placeholder)
             .$value(value)
             .$class("w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-800 transition")
-            .$onInput((e) => onInput(e.target.value))
+            .$onInput((e) => value.set(e.target.value))
             .$onKeyDown((e) => {
                 if (e.key !== "Enter") return;
                 e.preventDefault();
@@ -64,7 +69,6 @@ function memberFields(idPrefix, formData, onEnter) {
             text: "Full Name",
             placeholder: "e.g. Elena Rostova",
             value: formData.name,
-            onInput: (value) => formData.name = value,
             onEnter
         }),
         formField({
@@ -72,7 +76,6 @@ function memberFields(idPrefix, formData, onEnter) {
             text: "Role / Team",
             placeholder: "e.g. Engineering",
             value: formData.role,
-            onInput: (value) => formData.role = value,
             onEnter
         }),
         div(
@@ -82,7 +85,6 @@ function memberFields(idPrefix, formData, onEnter) {
                 type: "number",
                 placeholder: "28",
                 value: formData.age,
-                onInput: (value) => formData.age = value,
                 onEnter
             }),
             formField({
@@ -91,7 +93,6 @@ function memberFields(idPrefix, formData, onEnter) {
                 type: "email",
                 placeholder: "elena@example.com",
                 value: formData.mail,
-                onInput: (value) => formData.mail = value,
                 onEnter
             })
         ).$class("grid grid-cols-1 sm:grid-cols-2 gap-4")
@@ -131,14 +132,14 @@ function primaryButton(text, onClick) {
         .$onClick(onClick);
 }
 
-function statusOption(status, selectedClasses, isSelected, onClick) {
+function statusOption(status, selectedClasses, currentStatus) {
     return button(status)
-        .$class(`flex-1 py-1.5 text-xs font-semibold rounded-lg transition cursor-pointer border ${
-            isSelected
+        .$class(() => `flex-1 py-1.5 text-xs font-semibold rounded-lg transition cursor-pointer border ${
+            currentStatus() === status
                 ? selectedClasses
                 : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700"
         }`)
-        .$onClick(onClick);
+        .$onClick(() => currentStatus.set(status));
 }
 
 function statusBadge(status) {
@@ -177,98 +178,56 @@ function memberRow(user, onEdit, onDelete) {
 }
 
 function userTableApp() {
-    // Add Member Modal handlers
-    function openAddModal() {
-        openModal("add-member-modal");
-    }
+    const filteredUsers = computed(() => {
+        const query = searchQuery().toLowerCase().trim();
+        return users().filter(user => [user.name, user.mail, user.role].some(text => text.toLowerCase().includes(query)));
+    });
 
+    // Add Member Modal handlers
     function closeAddModal() {
         closeModal("add-member-modal");
-        addFormData = { name: "", role: "", age: "", mail: "" };
-        render();
+        fillForm(addForm, EMPTY_MEMBER);
     }
 
     function addMember() {
-        if (addFormData.name && addFormData.age && addFormData.mail) {
-            users.push({
-                id: nextId++,
-                name: addFormData.name,
-                role: addFormData.role || "General",
-                age: parseInt(addFormData.age, 10),
-                mail: addFormData.mail,
-                status: "Active"
-            });
-            closeAddModal();
-        } else {
+        const member = readMember(addForm);
+        if (!member) {
             alert("Please fill all required fields (Name, Age, Email)");
+            return;
         }
+
+        users.update(list => [...list, { id: nextId++, ...member }]);
+        closeAddModal();
     }
 
     // Edit Member Modal handlers
     function openEditModal(user) {
-        editFormData = { ...user };
-        render();
+        editedId = user.id;
+        fillForm(editForm, user);
         openModal("edit-member-modal");
     }
 
-    function closeEditModal() {
-        closeModal("edit-member-modal");
-    }
-
-    function setEditStatus(status) {
-        editFormData.status = status;
-        render();
-        openModal("edit-member-modal"); // render() rebuilds the dialog closed
-    }
-
     function saveEdit() {
-        if (editFormData.name && editFormData.age && editFormData.mail) {
-            const idx = users.findIndex(u => u.id === editFormData.id);
-            if (idx !== -1) {
-                users[idx] = {
-                    ...users[idx],
-                    name: editFormData.name,
-                    role: editFormData.role || "General",
-                    age: parseInt(editFormData.age, 10),
-                    mail: editFormData.mail,
-                    status: editFormData.status
-                };
-            }
-            closeEditModal();
-            render();
-        } else {
+        const member = readMember(editForm);
+        if (!member) {
             alert("Please fill all required fields");
+            return;
         }
+
+        users.update(list => list.map(user => user.id === editedId ? { ...user, ...member } : user));
+        closeModal("edit-member-modal");
     }
 
     // Delete Confirmation Modal handlers
     function openDeleteConfirm(user) {
-        deleteTarget = user;
-        render();
+        deleteTarget.set(user);
         openModal("delete-confirm-modal");
     }
 
-    function closeDeleteModal() {
-        closeModal("delete-confirm-modal");
-        deleteTarget = null;
-    }
-
     function confirmDelete() {
-        if (deleteTarget) {
-            users = users.filter(u => u.id !== deleteTarget.id);
-            closeDeleteModal();
-            render();
-        }
+        users.update(list => list.filter(user => user.id !== deleteTarget().id));
+        closeModal("delete-confirm-modal");
     }
-
-    // Filter users based on search
-    const filteredUsers = users.filter(user => {
-        const query = searchQuery.toLowerCase().trim();
-        if (!query) return true;
-        return user.name.toLowerCase().includes(query) ||
-               user.mail.toLowerCase().includes(query) ||
-               user.role.toLowerCase().includes(query);
-    });
 
     return div()
         .$class("p-6 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 transition-colors duration-200")
@@ -282,7 +241,7 @@ function userTableApp() {
                 div(
                     button("+ Add Member")
                         .$class("px-4 py-2 font-medium text-sm rounded-lg transition shadow-sm cursor-pointer bg-indigo-600 text-white hover:bg-indigo-700 active:scale-95")
-                        .$onClick(openAddModal)
+                        .$onClick(() => openModal("add-member-modal"))
                 )
             ).$class("flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6"),
 
@@ -294,13 +253,10 @@ function userTableApp() {
                         .$class("w-full sm:w-80 px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-800 transition")
                         .$placeholder("Search by name, role or email...")
                         .$value(searchQuery)
-                        .$onInput((e) => {
-                            searchQuery = e.target.value;
-                            render();
-                        })
+                        .$onInput((e) => searchQuery.set(e.target.value))
                 ),
                 div(
-                    span(`Showing ${filteredUsers.length} of ${users.length} members`).$class("text-xs font-medium text-slate-500 dark:text-slate-400")
+                    span(() => `Showing ${filteredUsers().length} of ${users().length} members`).$class("text-xs font-medium text-slate-500 dark:text-slate-400")
                 )
             ).$class("flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5"),
 
@@ -309,7 +265,7 @@ function userTableApp() {
                 id: "add-member-modal",
                 title: "New Team Member",
                 description: "Fill in the member's profile to add them to the team directory.",
-                content: memberFields("add", addFormData, addMember),
+                content: memberFields("add", addForm, addMember),
                 confirmButton: primaryButton("Save Member", addMember),
                 onClose: closeAddModal
             }),
@@ -319,31 +275,31 @@ function userTableApp() {
                 title: "Edit Team Member",
                 description: "Update the member's profile details and directory status.",
                 content: [
-                    ...memberFields("edit", editFormData, saveEdit),
+                    ...memberFields("edit", editForm, saveEdit),
                     div(
                         p("Member Status").$class("block text-xs font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wide"),
                         div(
-                            statusOption("Active", "bg-emerald-600 text-white border-emerald-600 shadow-sm", editFormData.status === "Active", () => setEditStatus("Active")),
-                            statusOption("Pending", "bg-amber-600 text-white border-amber-600 shadow-sm", editFormData.status === "Pending", () => setEditStatus("Pending"))
+                            statusOption("Active", "bg-emerald-600 text-white border-emerald-600 shadow-sm", editForm.status),
+                            statusOption("Pending", "bg-amber-600 text-white border-amber-600 shadow-sm", editForm.status)
                         ).$class("flex gap-2")
                     ).$class("space-y-1.5")
                 ],
                 confirmButton: primaryButton("Save Changes", saveEdit),
-                onClose: closeEditModal
+                onClose: () => closeModal("edit-member-modal")
             }),
 
             modal({
                 id: "delete-confirm-modal",
                 width: "max-w-md",
                 title: "⚠️ Delete Member",
-                description: `Are you sure you want to remove ${deleteTarget ? deleteTarget.name : "this member"} from the directory?`,
+                description: () => `Are you sure you want to remove ${deleteTarget()?.name ?? "this member"} from the directory?`,
                 content: [
                     p("This action is permanent and cannot be undone.").$class("text-xs text-rose-600 dark:text-rose-400 font-medium bg-rose-50 dark:bg-rose-950/40 p-2.5 rounded-lg border border-rose-100 dark:border-rose-900/60")
                 ],
                 confirmButton: button("Yes, Delete Member")
                     .$class("px-4 py-2 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-medium text-sm rounded-lg shadow-sm transition cursor-pointer")
                     .$onClick(confirmDelete),
-                onClose: closeDeleteModal
+                onClose: () => closeModal("delete-confirm-modal")
             }),
 
             // Data Table
@@ -363,15 +319,17 @@ function userTableApp() {
                             )
                         ),
                         tbody(
-                            filteredUsers.length === 0
-                                ? tr(
+                            when(
+                                () => filteredUsers().length === 0,
+                                () => tr(
                                     td("No members match the search query.")
                                         .$colSpan(7)
                                         .$class("px-4 py-8 text-center text-slate-400 dark:text-slate-500 italic")
                                 )
-                                : filteredUsers.map(user =>
-                                    memberRow(user, () => openEditModal(user), () => openDeleteConfirm(user))
-                                )
+                            ),
+                            each(filteredUsers, user => user.id, user =>
+                                memberRow(user, () => openEditModal(user), () => openDeleteConfirm(user))
+                            )
                         )
                     )
             ).$class("overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800")

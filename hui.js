@@ -1,696 +1,1086 @@
+// hui v2: reactive HTML UI without a build step.
+// Load it with <script src="./hui.js"></script>, or import from "./hui.module.js".
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
 /**
- * Content accepted by the builders. Arrays are flattened; null and undefined are skipped.
- * @typedef {Node|string|number|null|undefined|Child[]} Child
+ * A value, or a function that reads signals and returns it. Functions keep the page up to date.
+ * @template T
+ * @typedef {T | (() => T)} Reactive
  */
 
 /**
- * Adds the methods shared by every builder.
- * @param {HTMLElement} element
+ * Content accepted by the builders. Arrays are flattened; null, undefined and booleans are skipped.
+ * @typedef {Node | string | number | bigint | boolean | null | undefined | any[] | (() => any)} Child
  */
-function addBaseMethods(element) {
-    element.$class = (value) => {
-        element.classList.add(...value.split(" ").filter((x) => x.length > 0));
-        return element;
-    };
-
-    element.$id = (value) => {
-        element.id = value;
-        return element;
-    };
-}
 
 /**
- * Adds $append() and appends the initial children.
- * @param {HTMLElement} element
- * @param {Child[]} children
+ * @template T
+ * @typedef {(() => T) & { peek: () => T }} ReadonlySignal
  */
-function addChildren(element, children) {
-    element.$append = (...children) => {
+
+/**
+ * @template T
+ * @typedef {ReadonlySignal<T> & { set: (value: T) => void, update: (change: (value: T) => T) => void }} Signal
+ */
+
+/**
+ * Methods shared by every builder. E is the DOM element and M the methods of its own.
+ * @template E, M
+ * @typedef {Object} SharedMethods
+ * @property {(classes: Reactive<string>) => Built<E, M>} $class
+ * @property {(id: Reactive<string>) => Built<E, M>} $id
+ * @property {(property: string, value: Reactive<string>) => Built<E, M>} $style
+ * @property {(name: string, value: Reactive<string | number | boolean | null | undefined>) => Built<E, M>} $attr
+ * @property {(event: string, handler: (event: any) => void) => Built<E, M>} $on
+ */
+
+/**
+ * @template E, M
+ * @typedef {E & M & SharedMethods<E, M>} Built
+ */
+
+/** @typedef {{ $append: (...children: Child[]) => Container }} ContainerMethods */
+/** @typedef {Built<HTMLElement, ContainerMethods>} Container */
+
+// The internals live inside this function, so that no app can overwrite them by accident
+function createHui() {
+    // ---------------------------------------------------------------------------
+    // Signals
+    // ---------------------------------------------------------------------------
+
+    // State of a computed or effect
+    const CLEAN = 0; // Up to date
+    const CHECK = 1; // A computed it reads may have changed
+    const DIRTY = 2; // Something it reads has changed
+
+    const MAX_UPDATE_ROUNDS = 100;
+
+    let currentObserver = null; // Computed or effect that is reading signals
+    let currentOwner = null; // Effect, row or app that disposes what is created inside it
+    let nextNodeId = 0;
+    const pendingEffects = new Set();
+    let isUpdateScheduled = false;
+
+    /**
+     * Creates a value that updates whatever reads it.
+     * Replace the value with set() or update(): changing an object or array in place goes unnoticed.
+     * @template T
+     * @param {T} initialValue
+     * @returns {Signal<T>}
+     */
+    function signal(initialValue) {
+        const node = { value: initialValue, observers: new Set() };
+
+        const read = () => {
+            track(node);
+            return node.value;
+        };
+
+        read.peek = () => node.value;
+
+        read.set = (value) => {
+            if (Object.is(node.value, value)) return;
+            node.value = value;
+            for (const observer of node.observers) markOutdated(observer, DIRTY);
+        };
+
+        read.update = (change) => read.set(change(node.value));
+
+        return read;
+    }
+
+    /**
+     * Creates a value calculated from signals. It is only recalculated when they change.
+     * @template T
+     * @param {() => T} calculate
+     * @returns {ReadonlySignal<T>}
+     */
+    function computed(calculate) {
+        const node = createObserver(calculate, false);
+
+        const getValue = () => {
+            if (node.error) throw node.error.reason;
+            return node.value;
+        };
+
+        const read = () => {
+            refresh(node);
+            track(node);
+            return getValue();
+        };
+
+        read.peek = () => {
+            refresh(node);
+            return getValue();
+        };
+
+        return read;
+    }
+
+    /**
+     * Runs a function now, and again whenever the signals it reads change.
+     * @param {() => void} run
+     * @returns {() => void} Stops the effect.
+     */
+    function effect(run) {
+        const node = createObserver(run, true);
+        refresh(node);
+        return () => dispose(node);
+    }
+
+    /**
+     * Runs a function when the current component is removed, or before the current effect runs again.
+     * @param {() => void} cleanup
+     */
+    function onCleanup(cleanup) {
+        if (!currentOwner) throw new Error("hui: onCleanup() must be called inside a component or an effect");
+        currentOwner.cleanups.push(cleanup);
+    }
+
+    /**
+     * Reads signals without subscribing to them.
+     * @template T
+     * @param {() => T} read
+     * @returns {T}
+     */
+    function untracked(read) {
+        return runAs(null, currentOwner, read);
+    }
+
+    /**
+     * Applies the pending changes to the page now. They are otherwise applied together,
+     * right after the current code finishes.
+     */
+    function flushUpdates() {
+        isUpdateScheduled = false;
+
+        for (let round = 0; pendingEffects.size > 0; round++) {
+            if (round === MAX_UPDATE_ROUNDS) {
+                pendingEffects.clear();
+                throw new Error("hui: endless update. An effect may be setting a signal that it also reads");
+            }
+
+            // Outer effects go first, since they may dispose the inner ones
+            const effects = [...pendingEffects].sort((a, b) => a.id - b.id);
+            pendingEffects.clear();
+            effects.forEach(refresh);
+        }
+    }
+
+    function createScope() {
+        const scope = { children: new Set(), cleanups: [], owner: currentOwner, isDisposed: false };
+        currentOwner?.children.add(scope);
+        return scope;
+    }
+
+    function createObserver(run, isEffect) {
+        return Object.assign(createScope(), {
+            id: nextNodeId++,
+            run,
+            isEffect,
+            state: DIRTY,
+            isRunning: false,
+            value: undefined,
+            error: null,
+            sources: new Set(),
+            observers: new Set()
+        });
+    }
+
+    function runAs(observer, owner, run) {
+        const previousObserver = currentObserver;
+        const previousOwner = currentOwner;
+        currentObserver = observer;
+        currentOwner = owner;
+        try {
+            return run();
+        } finally {
+            currentObserver = previousObserver;
+            currentOwner = previousOwner;
+        }
+    }
+
+    function track(source) {
+        if (!currentObserver) return;
+        if (currentObserver.isEffect && currentObserver.isDisposed) return; // Stopped while running
+        source.observers.add(currentObserver);
+        currentObserver.sources.add(source);
+    }
+
+    function markOutdated(node, state) {
+        if (node.state >= state) return;
+
+        const wasClean = node.state === CLEAN;
+        node.state = state;
+        if (!wasClean) return;
+
+        if (node.isEffect) {
+            pendingEffects.add(node);
+            if (!isUpdateScheduled) {
+                isUpdateScheduled = true;
+                queueMicrotask(flushUpdates);
+            }
+        } else {
+            for (const observer of node.observers) markOutdated(observer, CHECK);
+        }
+    }
+
+    // Brings a computed or effect up to date, running it only if something it reads has changed
+    function refresh(node) {
+        if (node.isRunning) {
+            if (node.isEffect) return;
+            throw new Error("hui: a computed() cannot read itself");
+        }
+        if (node.isEffect && node.isDisposed) return;
+
+        if (node.state === CHECK) {
+            for (const source of node.sources) {
+                if (source.run) refresh(source); // Marks this node as DIRTY if its value changes
+                if (node.state === DIRTY) break;
+            }
+        }
+
+        const mustRun = node.state === DIRTY;
+        node.state = CLEAN;
+        if (mustRun) runObserver(node);
+    }
+
+    function runObserver(node) {
+        clearScope(node);
+        unsubscribe(node);
+
+        const previousValue = node.value;
+        const previousError = node.error;
+        node.error = null;
+        node.isRunning = true;
+        try {
+            node.value = runAs(node, node, node.run);
+        } catch (reason) {
+            node.error = { reason };
+            // An error in one part of the page must not stop the others
+            if (node.isEffect) console.error(reason);
+        } finally {
+            node.isRunning = false;
+        }
+
+        if (node.isEffect || (Object.is(previousValue, node.value) && !previousError && !node.error)) return;
+        for (const observer of node.observers) {
+            if (observer.state === CHECK) observer.state = DIRTY;
+        }
+    }
+
+    function unsubscribe(node) {
+        for (const source of node.sources) source.observers.delete(node);
+        node.sources.clear();
+    }
+
+    function clearScope(scope) {
+        for (const child of scope.children) dispose(child, false);
+        scope.children.clear();
+
+        for (const cleanup of scope.cleanups.splice(0)) {
+            try {
+                runAs(null, null, cleanup);
+            } catch (reason) {
+                console.error(reason);
+            }
+        }
+    }
+
+    function dispose(scope, mustDetach = true) {
+        if (scope.isDisposed) return;
+        scope.isDisposed = true;
+        if (mustDetach) scope.owner?.children.delete(scope);
+        clearScope(scope);
+
+        if (!scope.run) return;
+        unsubscribe(scope);
+        scope.state = DIRTY; // A disposed computed is recalculated if it is still read
+        pendingEffects.delete(scope);
+    }
+
+    // ---------------------------------------------------------------------------
+    // Dynamic content
+    // ---------------------------------------------------------------------------
+
+    /**
+     * Shows a list, keeping the element of each item while its key stays in the list.
+     * An element is created again only when its item is replaced by another object.
+     * @template T
+     * @param {Reactive<T[]>} items
+     * @param {(item: T) => unknown} getKey - Returns a unique key, such as an ID.
+     * @param {(item: T) => Element} view - Returns the element of an item.
+     * @returns {Node}
+     */
+    function each(items, getKey, view) {
+        let rows = new Map();
+
+        function createRow(item) {
+            const scope = createScope();
+            let element;
+            try {
+                element = runAs(null, scope, () => view(item));
+                if (!(element instanceof Element)) throw new Error("hui: the view of each() must return one element");
+            } catch (reason) {
+                console.error(reason);
+                element = document.createComment("error");
+            }
+            return { item, scope, element };
+        }
+
+        // Rows outlive each update, so they belong to the list and not to its effect
+        const listScope = createScope();
+
+        return createRegion((start, end) => {
+            const list = typeof items === "function" ? items() : items;
+
+            runAs(null, listScope, () => {
+                const activeElement = document.activeElement;
+                const parent = end.parentNode;
+                const nextRows = new Map();
+
+                for (const item of list) {
+                    const key = getKey(item);
+                    if (nextRows.has(key)) {
+                        console.error(new Error(`hui: each() found a repeated key: ${String(key)}`));
+                        continue;
+                    }
+
+                    const row = rows.get(key);
+                    if (!row) {
+                        nextRows.set(key, createRow(item));
+                    } else if (Object.is(row.item, item)) {
+                        nextRows.set(key, row);
+                    } else {
+                        const nextRow = createRow(item);
+                        const restoreFocus = captureFocus([row.element]);
+                        row.element.replaceWith(nextRow.element);
+                        restoreFocus?.([nextRow.element]);
+                        dispose(row.scope);
+                        nextRows.set(key, nextRow);
+                    }
+                }
+
+                for (const [key, row] of rows) {
+                    if (nextRows.has(key)) continue;
+                    dispose(row.scope);
+                    row.element.remove();
+                }
+
+                let next = start.nextSibling;
+                for (const { element } of nextRows.values()) {
+                    if (element === next) next = next.nextSibling;
+                    else parent.insertBefore(element, next);
+                }
+
+                rows = nextRows;
+
+                // Moving an element takes the focus away from it
+                if (activeElement !== document.activeElement && parent.contains(activeElement)) {
+                    activeElement.focus({ preventScroll: true });
+                }
+            });
+        });
+    }
+
+    /**
+     * Shows a view while a condition is met. The view is kept until the condition changes.
+     * @param {() => unknown} condition
+     * @param {() => Child} view
+     * @param {() => Child} [otherwise]
+     * @returns {Node}
+     */
+    function when(condition, view, otherwise = () => null) {
+        const isMet = computed(() => Boolean(condition()));
+        return createContent(() => {
+            const currentView = isMet() ? view : otherwise;
+            return untracked(currentView);
+        });
+    }
+
+    // Content between two markers that an effect keeps up to date
+    function createRegion(update) {
+        const start = document.createComment("");
+        const end = document.createComment("");
+        const region = document.createDocumentFragment();
+        region.append(start, end);
+        effect(() => update(start, end));
+        return region;
+    }
+
+    function createContent(getContent) {
+        return createRegion((start, end) => {
+            const nodes = [];
+            for (let node = start.nextSibling; node !== end; node = node.nextSibling) nodes.push(node);
+
+            const next = document.createDocumentFragment();
+            try {
+                const content = getContent();
+
+                const isText = typeof content === "string" || typeof content === "number";
+                if (isText && nodes.length === 1 && nodes[0] instanceof Text) {
+                    nodes[0].data = String(content);
+                    return;
+                }
+
+                appendChildren(next, [content]);
+            } catch (reason) {
+                nodes.forEach(node => node.remove());
+                throw reason;
+            }
+
+            const restoreFocus = captureFocus(nodes);
+            const nextNodes = [...next.childNodes];
+            nodes.forEach(node => node.remove());
+            end.before(next);
+            restoreFocus?.(nextNodes);
+        });
+    }
+
+    function appendChildren(parent, children) {
         for (const child of children.flat(Infinity)) {
-            if (child === undefined || child === null) continue;
-            element.append(child instanceof Node ? child : child.toString());
+            if (child === null || child === undefined || typeof child === "boolean") continue;
+
+            if (typeof child === "function") parent.append(createContent(child));
+            else parent.append(child instanceof Node ? child : String(child));
         }
-
-        return element;
-    };
-
-    element.$append(...children);
-}
-
-/**
- * Like addChildren(), but a single text keeps its line breaks, as innerText does.
- * @param {HTMLElement} element
- * @param {Child[]} children
- */
-function addText(element, children) {
-    const [text] = children;
-    const isSingleText = children.length === 1 && (typeof text === "string" || typeof text === "number");
-
-    addChildren(element, isSingleText ? [] : children);
-    if (isSingleText) element.innerText = text;
-}
-
-/**
- * @typedef {Object} DivProps
- * @property {(classes: string) => Div} $class
- * @property {(id: string) => Div} $id
- * @property {(...children: Child[]) => Div} $append
- * @property {(property: string, value: string) => Div} $style
- *
- * @typedef {HTMLDivElement & DivProps} Div
- */
-
-/**
- * Creates a generic container.
- * @param {...Child} [children]
- * @returns {Div}
- */
-function div(...children) {
-    let element = document.createElement("div");
-    addBaseMethods(element);
-    addChildren(element, children);
-
-    element.$style = (property, value) => {
-        element.style[property] = value;
-        return element;
-    };
-
-    return element;
-}
-
-/**
- * @typedef {Object} ContainerProps
- * @property {(classes: string) => Container} $class
- * @property {(id: string) => Container} $id
- * @property {(...children: Child[]) => Container} $append
- *
- * @typedef {HTMLElement & ContainerProps} Container
- */
-
-/**
- * Creates a header container.
- * @param {...Child} [children]
- * @returns {Container}
- */
-function header(...children) {
-    let element = document.createElement("header");
-    addBaseMethods(element);
-    addChildren(element, children);
-
-    return element;
-}
-
-/**
- * Creates a navigation container.
- * @param {...Child} [children]
- * @returns {Container}
- */
-function nav(...children) {
-    let element = document.createElement("nav");
-    addBaseMethods(element);
-    addChildren(element, children);
-
-    return element;
-}
-
-/**
- * Creates the main content container.
- * @param {...Child} [children]
- * @returns {Container}
- */
-function main(...children) {
-    let element = document.createElement("main");
-    addBaseMethods(element);
-    addChildren(element, children);
-
-    return element;
-}
-
-/**
- * Creates a section container.
- * @param {...Child} [children]
- * @returns {Container}
- */
-function section(...children) {
-    let element = document.createElement("section");
-    addBaseMethods(element);
-    addChildren(element, children);
-
-    return element;
-}
-
-/**
- * Creates a sidebar container.
- * @param {...Child} [children]
- * @returns {Container}
- */
-function aside(...children) {
-    let element = document.createElement("aside");
-    addBaseMethods(element);
-    addChildren(element, children);
-
-    return element;
-}
-
-/**
- * Creates a footer container.
- * @param {...Child} [children]
- * @returns {Container}
- */
-function footer(...children) {
-    let element = document.createElement("footer");
-    addBaseMethods(element);
-    addChildren(element, children);
-
-    return element;
-}
-
-/**
- * Creates an unordered list.
- * @param {...Child} [children]
- * @returns {Container}
- */
-function ul(...children) {
-    let element = document.createElement("ul");
-    addBaseMethods(element);
-    addChildren(element, children);
-
-    return element;
-}
-
-/**
- * Creates an ordered list.
- * @param {...Child} [children]
- * @returns {Container}
- */
-function ol(...children) {
-    let element = document.createElement("ol");
-    addBaseMethods(element);
-    addChildren(element, children);
-
-    return element;
-}
-
-/**
- * Creates a list item.
- * @param {...Child} [children]
- * @returns {Container}
- */
-function li(...children) {
-    let element = document.createElement("li");
-    addBaseMethods(element);
-    addChildren(element, children);
-
-    return element;
-}
-
-/**
- * Creates a preformatted text block.
- * @param {...Child} [children]
- * @returns {Container}
- */
-function pre(...children) {
-    let element = document.createElement("pre");
-    addBaseMethods(element);
-    addChildren(element, children);
-
-    return element;
-}
-
-/**
- * Creates a code fragment.
- * @param {...Child} [children]
- * @returns {Container}
- */
-function code(...children) {
-    let element = document.createElement("code");
-    addBaseMethods(element);
-    addChildren(element, children);
-
-    return element;
-}
-
-/**
- * Creates a strong text fragment.
- * @param {...Child} [children]
- * @returns {Container}
- */
-function strong(...children) {
-    let element = document.createElement("strong");
-    addBaseMethods(element);
-    addChildren(element, children);
-
-    return element;
-}
-
-/**
- * @typedef {Object} HeadProps
- * @property {(classes: string) => Head} $class
- * @property {(id: string) => Head} $id
- * @property {(...children: Child[]) => Head} $append
- *
- * @typedef {HTMLHeadingElement & HeadProps} Head
- */
-
-/**
- * Creates a level 1 heading.
- * @param {...Child} [children]
- * @returns {Head}
- */
-function h1(...children) {
-    let element = document.createElement("h1");
-    addBaseMethods(element);
-    addText(element, children);
-
-    return element;
-}
-
-/**
- * Creates a level 2 heading.
- * @param {...Child} [children]
- * @returns {Head}
- */
-function h2(...children) {
-    let element = document.createElement("h2");
-    addBaseMethods(element);
-    addText(element, children);
-
-    return element;
-}
-
-/**
- * Creates a level 3 heading.
- * @param {...Child} [children]
- * @returns {Head}
- */
-function h3(...children) {
-    let element = document.createElement("h3");
-    addBaseMethods(element);
-    addText(element, children);
-
-    return element;
-}
-
-/**
- * Creates a level 4 heading.
- * @param {...Child} [children]
- * @returns {Head}
- */
-function h4(...children) {
-    let element = document.createElement("h4");
-    addBaseMethods(element);
-    addText(element, children);
-
-    return element;
-}
-
-/**
- * @typedef {Object} ParagraphProps
- * @property {(classes: string) => Paragraph} $class
- * @property {(id: string) => Paragraph} $id
- * @property {(...children: Child[]) => Paragraph} $append
- *
- * @typedef {HTMLParagraphElement & ParagraphProps} Paragraph
- */
-
-/**
- * Creates a paragraph.
- * @param {...Child} [children]
- * @returns {Paragraph}
- */
-function p(...children) {
-    let element = document.createElement("p");
-    addBaseMethods(element);
-    addText(element, children);
-
-    return element;
-}
-
-/**
- * @typedef {Object} AnchorProps
- * @property {(classes: string) => Anchor} $class
- * @property {(id: string) => Anchor} $id
- * @property {(...children: Child[]) => Anchor} $append
- * @property {(value: string) => Anchor} $href
- * @property {(value: string) => Anchor} $target
- *
- * @typedef {HTMLAnchorElement & AnchorProps} Anchor
- */
-
-/**
- * Creates a link.
- * @param {...Child} [children]
- * @returns {Anchor}
- */
-function a(...children) {
-    let element = document.createElement("a");
-    addBaseMethods(element);
-    addText(element, children);
-
-    element.$href = (value) => {
-        element.href = value;
-        return element;
-    };
-
-    element.$target = (value) => {
-        element.target = value;
-        return element;
-    };
-
-    return element;
-}
-
-/**
- * @typedef {Object} ButtonProps
- * @property {(classes: string) => Button} $class
- * @property {(id: string) => Button} $id
- * @property {(...children: Child[]) => Button} $append
- * @property {(handler: () => void) => Button} $onClick
- *
- * @typedef {HTMLButtonElement & ButtonProps} Button
- */
-
-/**
- * Creates a button.
- * @param {...Child} [children]
- * @returns {Button}
- */
-function button(...children) {
-    let element = document.createElement("button");
-    addBaseMethods(element);
-    addText(element, children);
-
-    element.$onClick = (handler) => {
-        element.onclick = handler;
-        return element;
-    };
-
-    return element;
-}
-
-/**
- * @typedef {Object} InputProps
- * @property {(classes: string) => Input} $class
- * @property {(id: string) => Input} $id
- * @property {(value: string) => Input} $value
- * @property {(value: string) => Input} $placeholder
- * @property {(value: string) => Input} $type
- * @property {(checked: boolean) => Input} $checked
- * @property {(handler: (e: Event) => void) => Input} $onInput
- * @property {(handler: (e: Event) => void) => Input} $onChange
- * @property {(handler: (e: KeyboardEvent) => void) => Input} $onKeyDown
- *
- * @typedef {HTMLInputElement & InputProps} Input
- */
-
-/**
- *
- * @returns {Input}
- */
-function input() {
-    let element = document.createElement("input");
-
-    addBaseMethods(element);
-
-    element.$value = (value) => {
-        element.value = value;
-        return element;
-    };
-
-    element.$placeholder = (value) => {
-        element.placeholder = value;
-        return element;
-    };
-
-    element.$type = (value) => {
-        element.type = value;
-        return element;
-    };
-
-    element.$checked = (value) => {
-        element.checked = Boolean(value);
-        return element;
-    };
-
-    element.$onInput = (handler) => {
-        element.oninput = handler;
-        return element;
-    };
-
-    element.$onChange = (handler) => {
-        element.onchange = handler;
-        return element;
-    };
-
-    element.$onKeyDown = (handler) => {
-        element.onkeydown = handler;
-        return element;
-    };
-
-    return element;
-}
-
-/**
- * @typedef {Object} TableProps
- * @property {(classes: string) => Table} $class
- * @property {(id: string) => Table} $id
- * @property {(...children: Child[]) => Table} $append
- *
- * @typedef {HTMLTableElement & TableProps} Table
- */
-
-/**
- * Creates a table.
- * @param {...Child} [children]
- * @returns {Table}
- */
-function table(...children) {
-    let element = document.createElement("table");
-    addBaseMethods(element);
-    addChildren(element, children);
-
-    return element;
-}
-
-/**
- * Creates a table header group.
- * @param {...Child} [children]
- * @returns {Container}
- */
-function thead(...children) {
-    let element = document.createElement("thead");
-    addBaseMethods(element);
-    addChildren(element, children);
-
-    return element;
-}
-
-/**
- * Creates a table body group.
- * @param {...Child} [children]
- * @returns {Container}
- */
-function tbody(...children) {
-    let element = document.createElement("tbody");
-    addBaseMethods(element);
-    addChildren(element, children);
-
-    return element;
-}
-
-/**
- * Creates a table row.
- * @param {...Child} [children]
- * @returns {Container}
- */
-function tr(...children) {
-    let element = document.createElement("tr");
-    addBaseMethods(element);
-    addChildren(element, children);
-
-    return element;
-}
-
-/**
- * Creates a table header cell.
- * @param {...Child} [children]
- * @returns {Container}
- */
-function th(...children) {
-    let element = document.createElement("th");
-    addBaseMethods(element);
-    addText(element, children);
-
-    return element;
-}
-
-/**
- * @typedef {Object} TableCellProps
- * @property {(classes: string) => TableCell} $class
- * @property {(id: string) => TableCell} $id
- * @property {(...children: Child[]) => TableCell} $append
- * @property {(columns: number) => TableCell} $colSpan
- *
- * @typedef {HTMLTableCellElement & TableCellProps} TableCell
- */
-
-/**
- * Creates a table cell.
- * @param {...Child} [children]
- * @returns {TableCell}
- */
-function td(...children) {
-    let element = document.createElement("td");
-    addBaseMethods(element);
-    addChildren(element, children);
-
-    element.$colSpan = (value) => {
-        element.colSpan = value;
-        return element;
-    };
-
-    return element;
-}
-
-/**
- * @typedef {Object} LabelProps
- * @property {(classes: string) => Label} $class
- * @property {(id: string) => Label} $id
- * @property {(...children: Child[]) => Label} $append
- * @property {(inputId: string) => Label} $for
- *
- * @typedef {HTMLLabelElement & LabelProps} Label
- */
-
-/**
- * Creates a form label.
- * @param {...Child} [children]
- * @returns {Label}
- */
-function label(...children) {
-    let element = document.createElement("label");
-    addBaseMethods(element);
-    addText(element, children);
-
-    element.$for = (value) => {
-        element.htmlFor = value;
-        return element;
-    };
-
-    return element;
-}
-
-/**
- * @typedef {Object} SpanProps
- * @property {(classes: string) => Span} $class
- * @property {(id: string) => Span} $id
- * @property {(...children: Child[]) => Span} $append
- *
- * @typedef {HTMLSpanElement & SpanProps} Span
- */
-
-/**
- * Creates an inline container.
- * @param {...Child} [children]
- * @returns {Span}
- */
-function span(...children) {
-    let element = document.createElement("span");
-    addBaseMethods(element);
-    addText(element, children);
-
-    return element;
-}
-
-/**
- * @typedef {Object} DialogProps
- * @property {(classes: string) => Dialog} $class
- * @property {(id: string) => Dialog} $id
- * @property {(...children: Child[]) => Dialog} $append
- *
- * @typedef {HTMLDialogElement & DialogProps} Dialog
- */
-
-/**
- * Creates a native dialog.
- * @param {...Child} [children]
- * @returns {Dialog}
- */
-function dialog(...children) {
-    let element = document.createElement("dialog");
-    addBaseMethods(element);
-    addChildren(element, children);
-
-    return element;
-}
-
-let apps = [];
-
-/**
- * Creates a new HUI application.
- * @param {() => HTMLElement} component - The root component function.
- * @param {string} selector - The CSS selector for the root element. Defaults to "#app".
- */
-function newApp(component, selector = "#app") {
-    // Check if an app is already registered for this selector to avoid duplicates
-    const existingApp = apps.find(a => a.selector === selector);
-    if (existingApp) {
-        existingApp.component = component;
-    } else {
-        apps.push({ component, selector });
-    }
-    render();
-}
-
-/**
- * Remembers the focused input of an app, so it can be focused again after its DOM is rebuilt.
- * Only inputs are tracked: restoring a button could leave the focus on a different action.
- * @param {Element} root
- * @returns {(() => void) | null} Restores the focus, or null if there is nothing to restore.
- */
-function captureFocus(root) {
-    const active = document.activeElement;
-    if (!(active instanceof HTMLInputElement) || !root.contains(active)) return null;
-
-    const { id, type, selectionStart, selectionEnd, selectionDirection } = active;
-
-    // Position of the input inside the root, used when it has no id
-    const path = [];
-    for (let node = active; node !== root; node = node.parentElement) {
-        path.unshift(Array.prototype.indexOf.call(node.parentElement.children, node));
     }
 
-    return () => {
-        const target = id
-            ? document.getElementById(id)
-            : path.reduce((node, index) => node?.children[index], root);
+    // Remembers the focused element inside some nodes that are about to be replaced.
+    // The returned function focuses its equivalent in the new nodes: the one in the same position.
+    function captureFocus(nodes) {
+        const active = document.activeElement;
+        const rootIndex = nodes.findIndex(node => node.contains(active));
+        if (rootIndex === -1) return null;
 
-        if (!(target instanceof HTMLInputElement) || target.type !== type || !root.contains(target)) return;
-
-        target.focus({ preventScroll: true });
-
-        // Types such as "number" or "email" do not expose the cursor position
-        if (selectionStart !== null) {
-            target.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+        const path = [];
+        for (let node = active; node !== nodes[rootIndex]; node = node.parentNode) {
+            path.unshift([...node.parentNode.childNodes].indexOf(node));
         }
+
+        const isField = active.matches("input, select, textarea");
+        const { selectionStart, selectionEnd, selectionDirection } = active;
+
+        return (nextNodes) => {
+            const target = path.reduce((node, index) => node?.childNodes[index], nextNodes[rootIndex]);
+            if (!(target instanceof HTMLElement) || target.tagName !== active.tagName || target.type !== active.type) return;
+
+            // Another text means another action
+            if (!isField && target.textContent !== active.textContent) return;
+
+            target.focus({ preventScroll: true });
+
+            // Only text fields have a cursor position
+            if (typeof selectionStart === "number") {
+                target.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+            }
+        };
+    }
+
+    // ---------------------------------------------------------------------------
+    // Element methods
+    // ---------------------------------------------------------------------------
+
+    // Applies a value now or, if it is a function, every time its signals change
+    function bind(value, apply) {
+        if (typeof value === "function") effect(() => apply(value()));
+        else apply(value);
+    }
+
+    function createElement(tagName) {
+        const element = document.createElement(tagName);
+
+        element.$class = (classes) => {
+            let current = [];
+            bind(classes, (value) => {
+                const next = String(value ?? "").split(/\s+/).filter(name => name !== "");
+                element.classList.remove(...current.filter(name => !next.includes(name)));
+                element.classList.add(...next);
+                current = next;
+            });
+            return element;
+        };
+
+        element.$style = (property, value) => {
+            bind(value, (text) => {
+                if (property.startsWith("--")) element.style.setProperty(property, text);
+                else element.style[property] = text;
+            });
+            return element;
+        };
+
+        element.$attr = (name, value) => {
+            bind(value, (content) => {
+                if (content === null || content === undefined || content === false) element.removeAttribute(name);
+                else element.setAttribute(name, content === true ? "" : String(content));
+            });
+            return element;
+        };
+
+        element.$on = (event, handler) => {
+            element.addEventListener(event, handler);
+            return element;
+        };
+
+        addProperties(element, { $id: "id" });
+
+        return element;
+    }
+
+    function createParent(tagName, children) {
+        const element = createElement(tagName);
+
+        element.$append = (...children) => {
+            appendChildren(element, children);
+            return element;
+        };
+
+        return element.$append(...children);
+    }
+
+    function addProperties(element, properties) {
+        for (const [method, property] of Object.entries(properties)) {
+            element[method] = (value) => {
+                bind(value, (content) => { element[property] = content; });
+                return element;
+            };
+        }
+        return element;
+    }
+
+    function addHandlers(element, handlers) {
+        for (const [method, property] of Object.entries(handlers)) {
+            element[method] = (handler) => {
+                element[property] = handler;
+                return element;
+            };
+        }
+        return element;
+    }
+
+    function addValue(element) {
+        element.$value = (value) => {
+            bind(value, (content) => {
+                const text = String(content ?? "");
+                if (element.value !== text) element.value = text; // Setting the same text would move the cursor
+            });
+            return element;
+        };
+        return element;
+    }
+
+    // ---------------------------------------------------------------------------
+    // Builders
+    // ---------------------------------------------------------------------------
+
+    /**
+     * Creates a generic container.
+     * @param {...Child} children
+     * @returns {Container}
+     */
+    function div(...children) {
+        return createParent("div", children);
+    }
+
+    /**
+     * Creates a header container.
+     * @param {...Child} children
+     * @returns {Container}
+     */
+    function header(...children) {
+        return createParent("header", children);
+    }
+
+    /**
+     * Creates a navigation container.
+     * @param {...Child} children
+     * @returns {Container}
+     */
+    function nav(...children) {
+        return createParent("nav", children);
+    }
+
+    /**
+     * Creates the main content container.
+     * @param {...Child} children
+     * @returns {Container}
+     */
+    function main(...children) {
+        return createParent("main", children);
+    }
+
+    /**
+     * Creates a section container.
+     * @param {...Child} children
+     * @returns {Container}
+     */
+    function section(...children) {
+        return createParent("section", children);
+    }
+
+    /**
+     * Creates a sidebar container.
+     * @param {...Child} children
+     * @returns {Container}
+     */
+    function aside(...children) {
+        return createParent("aside", children);
+    }
+
+    /**
+     * Creates a footer container.
+     * @param {...Child} children
+     * @returns {Container}
+     */
+    function footer(...children) {
+        return createParent("footer", children);
+    }
+
+    /**
+     * Creates an unordered list.
+     * @param {...Child} children
+     * @returns {Container}
+     */
+    function ul(...children) {
+        return createParent("ul", children);
+    }
+
+    /**
+     * Creates an ordered list.
+     * @param {...Child} children
+     * @returns {Container}
+     */
+    function ol(...children) {
+        return createParent("ol", children);
+    }
+
+    /**
+     * Creates a list item.
+     * @param {...Child} children
+     * @returns {Container}
+     */
+    function li(...children) {
+        return createParent("li", children);
+    }
+
+    /**
+     * Creates a preformatted text block.
+     * @param {...Child} children
+     * @returns {Container}
+     */
+    function pre(...children) {
+        return createParent("pre", children);
+    }
+
+    /**
+     * Creates a code fragment.
+     * @param {...Child} children
+     * @returns {Container}
+     */
+    function code(...children) {
+        return createParent("code", children);
+    }
+
+    /**
+     * Creates a strong text fragment.
+     * @param {...Child} children
+     * @returns {Container}
+     */
+    function strong(...children) {
+        return createParent("strong", children);
+    }
+
+    /**
+     * Creates an inline container.
+     * @param {...Child} children
+     * @returns {Container}
+     */
+    function span(...children) {
+        return createParent("span", children);
+    }
+
+    /**
+     * Creates a level 1 heading.
+     * @param {...Child} children
+     * @returns {Container}
+     */
+    function h1(...children) {
+        return createParent("h1", children);
+    }
+
+    /**
+     * Creates a level 2 heading.
+     * @param {...Child} children
+     * @returns {Container}
+     */
+    function h2(...children) {
+        return createParent("h2", children);
+    }
+
+    /**
+     * Creates a level 3 heading.
+     * @param {...Child} children
+     * @returns {Container}
+     */
+    function h3(...children) {
+        return createParent("h3", children);
+    }
+
+    /**
+     * Creates a level 4 heading.
+     * @param {...Child} children
+     * @returns {Container}
+     */
+    function h4(...children) {
+        return createParent("h4", children);
+    }
+
+    /**
+     * Creates a paragraph.
+     * @param {...Child} children
+     * @returns {Container}
+     */
+    function p(...children) {
+        return createParent("p", children);
+    }
+
+    /**
+     * @typedef {Object} AnchorMethods
+     * @property {(...children: Child[]) => Anchor} $append
+     * @property {(url: Reactive<string>) => Anchor} $href
+     * @property {(target: Reactive<string>) => Anchor} $target
+     *
+     * @typedef {Built<HTMLAnchorElement, AnchorMethods>} Anchor
+     */
+
+    /**
+     * Creates a link.
+     * @param {...Child} children
+     * @returns {Anchor}
+     */
+    function a(...children) {
+        return addProperties(createParent("a", children), { $href: "href", $target: "target" });
+    }
+
+    /**
+     * @typedef {Object} ImgMethods
+     * @property {(url: Reactive<string>) => Img} $src
+     * @property {(text: Reactive<string>) => Img} $alt
+     *
+     * @typedef {Built<HTMLImageElement, ImgMethods>} Img
+     */
+
+    /**
+     * Creates an image.
+     * @returns {Img}
+     */
+    function img() {
+        return addProperties(createElement("img"), { $src: "src", $alt: "alt" });
+    }
+
+    /**
+     * @typedef {Object} ButtonMethods
+     * @property {(...children: Child[]) => Button} $append
+     * @property {(handler: (event: MouseEvent) => void) => Button} $onClick
+     *
+     * @typedef {Built<HTMLButtonElement, ButtonMethods>} Button
+     */
+
+    /**
+     * Creates a button.
+     * @param {...Child} children
+     * @returns {Button}
+     */
+    function button(...children) {
+        return addHandlers(createParent("button", children), { $onClick: "onclick" });
+    }
+
+    /**
+     * @typedef {Object} FormMethods
+     * @property {(...children: Child[]) => Form} $append
+     * @property {(handler: (event: SubmitEvent) => void) => Form} $onSubmit
+     *
+     * @typedef {Built<HTMLFormElement, FormMethods>} Form
+     */
+
+    /**
+     * Creates a form. Its submit handler replaces the page load that browsers do by default.
+     * @param {...Child} children
+     * @returns {Form}
+     */
+    function form(...children) {
+        const element = createParent("form", children);
+
+        element.$onSubmit = (handler) => {
+            element.onsubmit = (event) => {
+                event.preventDefault();
+                handler(event);
+            };
+            return element;
+        };
+
+        return element;
+    }
+
+    /**
+     * @typedef {Object} LabelMethods
+     * @property {(...children: Child[]) => Label} $append
+     * @property {(fieldId: Reactive<string>) => Label} $for
+     *
+     * @typedef {Built<HTMLLabelElement, LabelMethods>} Label
+     */
+
+    /**
+     * Creates a form label.
+     * @param {...Child} children
+     * @returns {Label}
+     */
+    function label(...children) {
+        return addProperties(createParent("label", children), { $for: "htmlFor" });
+    }
+
+    /**
+     * @typedef {Object} InputMethods
+     * @property {(value: Reactive<string | number>) => Input} $value
+     * @property {(text: Reactive<string>) => Input} $placeholder
+     * @property {(type: Reactive<string>) => Input} $type
+     * @property {(isChecked: Reactive<boolean>) => Input} $checked
+     * @property {(handler: (event: any) => void) => Input} $onInput
+     * @property {(handler: (event: any) => void) => Input} $onChange
+     * @property {(handler: (event: KeyboardEvent) => void) => Input} $onKeyDown
+     *
+     * @typedef {Built<HTMLInputElement, InputMethods>} Input
+     */
+
+    /**
+     * Creates an input field.
+     * @returns {Input}
+     */
+    function input() {
+        const element = addValue(createElement("input"));
+        addProperties(element, { $placeholder: "placeholder", $type: "type", $checked: "checked" });
+        return addHandlers(element, { $onInput: "oninput", $onChange: "onchange", $onKeyDown: "onkeydown" });
+    }
+
+    /**
+     * @typedef {Object} TextareaMethods
+     * @property {(value: Reactive<string | number>) => Textarea} $value
+     * @property {(text: Reactive<string>) => Textarea} $placeholder
+     * @property {(handler: (event: any) => void) => Textarea} $onInput
+     * @property {(handler: (event: any) => void) => Textarea} $onChange
+     * @property {(handler: (event: KeyboardEvent) => void) => Textarea} $onKeyDown
+     *
+     * @typedef {Built<HTMLTextAreaElement, TextareaMethods>} Textarea
+     */
+
+    /**
+     * Creates a multi-line text field.
+     * @returns {Textarea}
+     */
+    function textarea() {
+        const element = addValue(createElement("textarea"));
+        addProperties(element, { $placeholder: "placeholder" });
+        return addHandlers(element, { $onInput: "oninput", $onChange: "onchange", $onKeyDown: "onkeydown" });
+    }
+
+    /**
+     * @typedef {Object} SelectMethods
+     * @property {(...children: Child[]) => Select} $append
+     * @property {(value: Reactive<string | number>) => Select} $value
+     * @property {(handler: (event: any) => void) => Select} $onChange
+     *
+     * @typedef {Built<HTMLSelectElement, SelectMethods>} Select
+     */
+
+    /**
+     * Creates a drop-down list. Its children are option() elements.
+     * @param {...Child} children
+     * @returns {Select}
+     */
+    function select(...children) {
+        const element = addValue(createParent("select", children));
+        const setValue = element.$value;
+
+        element.$value = (value) => {
+            setValue(value);
+
+            // The option of the current value may be added later, for example after loading the list
+            if (typeof value === "function") {
+                const observer = new MutationObserver(() => { element.value = String(untracked(value) ?? ""); });
+                observer.observe(element, { childList: true, subtree: true });
+            }
+            return element;
+        };
+
+        return addHandlers(element, { $onChange: "onchange" });
+    }
+
+    /**
+     * @typedef {Object} OptionMethods
+     * @property {(...children: Child[]) => Option} $append
+     * @property {(value: Reactive<string | number>) => Option} $value
+     *
+     * @typedef {Built<HTMLOptionElement, OptionMethods>} Option
+     */
+
+    /**
+     * Creates an option of a select().
+     * @param {...Child} children
+     * @returns {Option}
+     */
+    function option(...children) {
+        return addProperties(createParent("option", children), { $value: "value" });
+    }
+
+    /**
+     * Creates a table.
+     * @param {...Child} children
+     * @returns {Container}
+     */
+    function table(...children) {
+        return createParent("table", children);
+    }
+
+    /**
+     * Creates a table header group.
+     * @param {...Child} children
+     * @returns {Container}
+     */
+    function thead(...children) {
+        return createParent("thead", children);
+    }
+
+    /**
+     * Creates a table body group.
+     * @param {...Child} children
+     * @returns {Container}
+     */
+    function tbody(...children) {
+        return createParent("tbody", children);
+    }
+
+    /**
+     * Creates a table row.
+     * @param {...Child} children
+     * @returns {Container}
+     */
+    function tr(...children) {
+        return createParent("tr", children);
+    }
+
+    /**
+     * Creates a table header cell.
+     * @param {...Child} children
+     * @returns {Container}
+     */
+    function th(...children) {
+        return createParent("th", children);
+    }
+
+    /**
+     * @typedef {Object} TableCellMethods
+     * @property {(...children: Child[]) => TableCell} $append
+     * @property {(columns: Reactive<number>) => TableCell} $colSpan
+     *
+     * @typedef {Built<HTMLTableCellElement, TableCellMethods>} TableCell
+     */
+
+    /**
+     * Creates a table cell.
+     * @param {...Child} children
+     * @returns {TableCell}
+     */
+    function td(...children) {
+        return addProperties(createParent("td", children), { $colSpan: "colSpan" });
+    }
+
+    /**
+     * @typedef {Object} DialogMethods
+     * @property {(...children: Child[]) => Dialog} $append
+     *
+     * @typedef {Built<HTMLDialogElement, DialogMethods>} Dialog
+     */
+
+    /**
+     * Creates a native dialog. Open it with showModal() and close it with close().
+     * @param {...Child} children
+     * @returns {Dialog}
+     */
+    function dialog(...children) {
+        return createParent("dialog", children);
+    }
+
+    // ---------------------------------------------------------------------------
+    // Apps
+    // ---------------------------------------------------------------------------
+
+    const mountedApps = new Map();
+
+    /**
+     * Mounts a component in the page. The component runs only once: use signals to change what it shows.
+     * @param {() => Child} component - The root component function.
+     * @param {string} selector - The CSS selector for the root element. Defaults to "#app".
+     * @returns {() => void} Removes the app from the page.
+     */
+    function newApp(component, selector = "#app") {
+        const root = document.querySelector(selector);
+        if (!root) {
+            console.warn(`hui: root element "${selector}" not found`);
+            return () => {};
+        }
+
+        mountedApps.get(root)?.();
+
+        const scope = runAs(null, null, createScope);
+        const content = document.createDocumentFragment();
+        try {
+            runAs(null, scope, () => appendChildren(content, [component()]));
+        } catch (reason) {
+            // An error in one app must not stop the others
+            console.error(reason);
+            dispose(scope);
+            content.replaceChildren();
+        }
+        root.replaceChildren(content);
+
+        function unmount() {
+            if (scope.isDisposed) return;
+            dispose(scope);
+            root.replaceChildren();
+            mountedApps.delete(root);
+        }
+
+        mountedApps.set(root, unmount);
+        return unmount;
+    }
+
+    /**
+     * Removed in v2.
+     * @deprecated Use signals.
+     */
+    function render() {
+        throw new Error("hui: render() was removed in v2. Keep your state in signal() and the page updates itself, or load hui-v1.js instead. See docs.html#migration");
+    }
+
+    return {
+        signal, computed, effect, onCleanup, untracked, flushUpdates, each, when, newApp,
+        div, header, nav, main, section, aside, footer, ul, ol,
+        li, pre, code, strong, span, h1, h2, h3, h4,
+        p, a, img, button, form, label, input, textarea, select,
+        option, table, thead, tbody, tr, th, td, dialog, render
     };
 }
 
-/**
- * Re-renders all registered HUI applications, keeping the focus and cursor of the active input.
- */
-function render() {
-    for (const app of apps) {
-        const root = document.querySelector(app.selector);
-        if (root == null) {
-            console.warn(`HUI Warning: Root element "${app.selector}" not found`);
-            continue;
-        }
+// If a page loads hui twice, the first copy wins: signals only work within the same copy
+globalThis.hui ??= createHui();
 
-        const restoreFocus = captureFocus(root);
-        root.innerHTML = "";
-        root.appendChild(app.component());
-        restoreFocus?.();
-    }
-}
-
+var {
+    signal, computed, effect, onCleanup, untracked, flushUpdates, each, when, newApp,
+    div, header, nav, main, section, aside, footer, ul, ol,
+    li, pre, code, strong, span, h1, h2, h3, h4,
+    p, a, img, button, form, label, input, textarea, select,
+    option, table, thead, tbody, tr, th, td, dialog, render
+} = /** @type {ReturnType<typeof createHui>} */ (globalThis.hui);

@@ -12,29 +12,54 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 
 - **No build steps**: Pure vanilla JavaScript running directly in any modern browser.
 - **Fluent DOM Builder API**: Compose UIs declaratively using chained methods (`.$class()`, `.$append()`, `.$onClick()`, etc.).
-- **Lightweight State & Reactivity**: Simple component registration via `newApp()` and deterministic updates with `render()`.
+- **Signals**: Keep your state in `signal()` and only the parts of the page that read it change. Focus, scroll, and open dialogs are kept.
+- **Scripts or modules**: Load `hui.js` with a plain `<script>`, or import from `hui.module.js` in larger apps.
+- **Typed**: JSDoc types give autocompletion and error checking in the editor, without TypeScript files.
 - **Zero Dependencies**: Core framework has no external dependencies. Demos use Tailwind CSS (via Tailwind Play CDN) for styling.
 
 ## Available Elements & Methods
 
-All builders have `.$class(names)` and `.$id(id)`, and all except `input()` have `.$append(...children)`. Children can be elements, text, numbers, or arrays; `null` and `undefined` are skipped.
+### State
 
-| Element / Function | Additional methods |
+| Function | Description |
 |---|---|
-| `div(...children)` | `.$style(property, value)` |
-| `header`, `nav`, `main`, `section`, `aside`, `footer` | |
-| `h1(text)`, `h2(text)`, `h3(text)`, `h4(text)`, `p(text)` | |
-| `span(content)`, `strong(...children)`, `code(...children)`, `pre(...children)` | |
-| `ul(...children)`, `ol(...children)`, `li(...children)` | |
-| `a(text)` | `.$href(url)`, `.$target(target)` |
-| `button(text)` | `.$onClick(handler)` |
-| `input()` | `.$value(val)`, `.$placeholder(txt)`, `.$type(type)`, `.$checked(bool)`, `.$onInput(fn)`, `.$onChange(fn)`, `.$onKeyDown(fn)` |
-| `label(text)` | `.$for(inputId)` |
-| `table`, `thead`, `tbody`, `tr`, `th(text)` | |
-| `td(content)` | `.$colSpan(columns)` |
-| `dialog(...children)` | |
-| `newApp(component, selector)` | Registers and renders a root component to a CSS selector (default: `#app`). |
-| `render()` | Re-renders all registered HUI applications. The focused input keeps its focus, matched by `$id` or, without one, by position. |
+| `signal(value)` | Holds a value. Read it with `count()`, and replace it with `count.set(value)` or `count.update(change)`. `count.peek()` reads it without subscribing. |
+| `computed(calculate)` | A value calculated from signals. |
+| `effect(run)` | Runs now, and again when the signals it reads change. Returns a function that stops it. |
+| `onCleanup(cleanup)` | Runs when the component is removed, or before the effect runs again. |
+| `untracked(read)` | Reads signals without subscribing. |
+| `flushUpdates()` | Applies pending changes now instead of right after the current code. |
+
+### Page
+
+| Function | Description |
+|---|---|
+| `newApp(component, selector)` | Mounts a component, which runs once (default selector: `#app`). Returns a function that removes it. |
+| `each(items, getKey, view)` | Shows a list, keeping the element of each item that does not change. |
+| `when(condition, view, otherwise)` | Shows a view while a condition is met. |
+
+### Builders
+
+All builders have `.$class(names)`, `.$id(id)`, `.$style(property, value)`, `.$attr(name, value)`, and `.$on(event, handler)`. All except `input()`, `textarea()`, and `img()` also have `.$append(...children)`.
+
+Values can be fixed, a signal, or a function that reads signals. Children can also be elements or arrays; `null`, `undefined`, and booleans are skipped.
+
+| Builder | Additional methods |
+|---|---|
+| `div`, `header`, `nav`, `main`, `section`, `aside`, `footer` | |
+| `h1`, `h2`, `h3`, `h4`, `p`, `span`, `strong`, `code`, `pre` | |
+| `ul`, `ol`, `li` | |
+| `a` | `.$href(url)`, `.$target(target)` |
+| `img` | `.$src(url)`, `.$alt(text)` |
+| `button` | `.$onClick(handler)` |
+| `form` | `.$onSubmit(handler)` (does not reload the page) |
+| `label` | `.$for(fieldId)` |
+| `input` | `.$value(val)`, `.$placeholder(txt)`, `.$type(type)`, `.$checked(bool)`, `.$onInput(fn)`, `.$onChange(fn)`, `.$onKeyDown(fn)` |
+| `textarea` | `.$value(val)`, `.$placeholder(txt)`, `.$onInput(fn)`, `.$onChange(fn)`, `.$onKeyDown(fn)` |
+| `select`, `option` | `.$value(val)`; `select` also has `.$onChange(fn)` |
+| `table`, `thead`, `tbody`, `tr`, `th` | |
+| `td` | `.$colSpan(columns)` |
+| `dialog` | |
 
 ## Quick Start
 
@@ -52,30 +77,15 @@ All builders have `.$class(names)` and `.$id(id)`, and all except `input()` have
         <div id="app"></div>
 
         <script>
-            let count = 0;
+            const count = signal(0);
 
             function counter() {
-                function increaseCounter() {
-                    count++;
-                    render();
-                }
-
-                function decreaseCounter() {
-                    count--;
-                    render();
-                }
-
-                function resetCounter() {
-                    count = 0;
-                    render();
-                }
-
                 return div(
                     h1("hui counter"),
-                    p(`Count: ${count}`),
-                    button("+").$onClick(increaseCounter),
-                    button("-").$onClick(decreaseCounter),
-                    button("Reset").$onClick(resetCounter)
+                    p("Count: ", count),
+                    button("+").$onClick(() => count.update(n => n + 1)),
+                    button("-").$onClick(() => count.update(n => n - 1)),
+                    button("Reset").$onClick(() => count.set(0))
                 );
             }
 
@@ -84,6 +94,15 @@ All builders have `.$class(names)` and `.$id(id)`, and all except `input()` have
     </body>
 </html>
 ```
+
+Two rules to remember:
+
+- Pass the signal or a function, not its value: `p("Count: ", count)` updates, but `p(`Count: ${count()}`)` is read only once.
+- Replace objects and arrays instead of changing them: `users.update(list => [...list, ana])` updates, but `users().push(ana)` goes unnoticed.
+
+## Migrating from v1
+
+v2 replaces `render()` with signals. See the [migration guide](https://fs-frost.github.io/hui/docs.html#migration), or load `hui-v1.js` to keep an app as it is.
 
 ## Running Locally
 
@@ -97,7 +116,11 @@ python -m http.server 8000
 Open `http://localhost:8000` to browse the interactive demos:
 - **Task Manager (`todoApp.js`)**: Productivity todo app with filters and localStorage persistence.
 - **User Directory (`userTable.js`)**: Enterprise data table with live search, role/status badges, and CRUD.
-- **Quick Start Counter (`counter.js`)**: Minimal reactive counter demonstrating deterministic rendering.
+- **Quick Start Counter (`counter.js`)**: Minimal reactive counter.
+
+## Tests
+
+Open `http://localhost:8000/tests.html`. The tests run in the browser, with nothing to install.
 
 ## Testing with Microsoft Edge (CDP)
 

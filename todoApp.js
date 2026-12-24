@@ -15,27 +15,27 @@ function loadTasks() {
     ];
 }
 
-let tasks = loadTasks();
-let currentFilter = "all"; // 'all' | 'active' | 'completed'
-let newTodoInput = "";
-let nextTaskId = tasks.length > 0 ? Math.max(...tasks.map(t => t.id)) + 1 : 1;
+const tasks = signal(loadTasks());
+const currentFilter = signal("all"); // 'all' | 'active' | 'completed'
+const newTodoInput = signal("");
+let nextTaskId = Math.max(0, ...tasks().map(t => t.id)) + 1;
 
 function saveTasks() {
     try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks()));
     } catch (e) {
         console.warn("Could not save to localStorage", e);
     }
 }
 
-function filterButton(text, isSelected, onClick) {
+function filterButton(text, filter) {
     return button(text)
-        .$class(`px-3 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer ${
-            isSelected
+        .$class(() => `px-3 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer ${
+            currentFilter() === filter
                 ? "bg-indigo-600 text-white shadow-sm"
                 : "text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
         }`)
-        .$onClick(onClick);
+        .$onClick(() => currentFilter.set(filter));
 }
 
 function taskItem(task, onToggle, onDelete) {
@@ -60,55 +60,37 @@ function taskItem(task, onToggle, onDelete) {
 }
 
 function todoApp() {
-    function addTask() {
-        const trimmed = newTodoInput.trim();
-        if (!trimmed) return;
+    const activeTasks = computed(() => tasks().filter(t => !t.completed));
+    const completedTasks = computed(() => tasks().filter(t => t.completed));
 
-        tasks.push({
-            id: nextTaskId++,
-            text: trimmed,
-            completed: false
-        });
-        newTodoInput = "";
-        saveTasks();
-        render();
+    const filteredTasks = computed(() => {
+        if (currentFilter() === "active") return activeTasks();
+        if (currentFilter() === "completed") return completedTasks();
+        return tasks();
+    });
+
+    // Runs now and every time the tasks change
+    effect(saveTasks);
+
+    function addTask() {
+        const text = newTodoInput().trim();
+        if (!text) return;
+
+        tasks.update(list => [...list, { id: nextTaskId++, text, completed: false }]);
+        newTodoInput.set("");
     }
 
     function toggleTask(id) {
-        const item = tasks.find(t => t.id === id);
-        if (item) {
-            item.completed = !item.completed;
-            saveTasks();
-            render();
-        }
+        tasks.update(list => list.map(t => t.id === id ? { ...t, completed: !t.completed } : t));
     }
 
     function deleteTask(id) {
-        tasks = tasks.filter(t => t.id !== id);
-        saveTasks();
-        render();
+        tasks.update(list => list.filter(t => t.id !== id));
     }
 
     function clearCompleted() {
-        tasks = tasks.filter(t => !t.completed);
-        saveTasks();
-        render();
+        tasks.set(activeTasks());
     }
-
-    function setFilter(filter) {
-        currentFilter = filter;
-        render();
-    }
-
-    // Filter calculations
-    const activeCount = tasks.filter(t => !t.completed).length;
-    const completedCount = tasks.filter(t => t.completed).length;
-
-    const filteredTasks = tasks.filter(task => {
-        if (currentFilter === "active") return !task.completed;
-        if (currentFilter === "completed") return task.completed;
-        return true;
-    });
 
     return div()
         .$class("p-6 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 transition-colors duration-200")
@@ -120,7 +102,7 @@ function todoApp() {
                     p("Interactive todo list demonstrating collections, filters, and localStorage persistence.").$class("text-slate-500 dark:text-slate-400 text-sm")
                 ).$class("flex-1 min-w-0"),
                 div(
-                    span(`${activeCount} pending`).$class("px-3 py-1 text-xs font-semibold rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/80 whitespace-nowrap inline-flex items-center")
+                    span(() => `${activeTasks().length} pending`).$class("px-3 py-1 text-xs font-semibold rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/80 whitespace-nowrap inline-flex items-center")
                 ).$class("shrink-0")
             ).$class("flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6"),
 
@@ -131,7 +113,7 @@ function todoApp() {
                     .$class("flex-1 min-w-0 px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-800 transition")
                     .$placeholder("What needs to be done? (Press Enter to add)")
                     .$value(newTodoInput)
-                    .$onInput((e) => newTodoInput = e.target.value)
+                    .$onInput((e) => newTodoInput.set(e.target.value))
                     .$onKeyDown((e) => {
                         if (e.key === "Enter") addTask();
                     }),
@@ -143,26 +125,29 @@ function todoApp() {
             // Filter Tabs & Clear Actions
             div(
                 div(
-                    filterButton(`All (${tasks.length})`, currentFilter === "all", () => setFilter("all")),
-                    filterButton(`Active (${activeCount})`, currentFilter === "active", () => setFilter("active")),
-                    filterButton(`Completed (${completedCount})`, currentFilter === "completed", () => setFilter("completed"))
+                    filterButton(() => `All (${tasks().length})`, "all"),
+                    filterButton(() => `Active (${activeTasks().length})`, "active"),
+                    filterButton(() => `Completed (${completedTasks().length})`, "completed")
                 ).$class("flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg"),
 
-                completedCount > 0 ? button("Clear Completed")
-                    .$class("text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition cursor-pointer")
-                    .$onClick(clearCompleted) : div()
+                when(
+                    () => completedTasks().length > 0,
+                    () => button("Clear Completed")
+                        .$class("text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition cursor-pointer")
+                        .$onClick(clearCompleted)
+                )
             ).$class("flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-4 pb-3 border-b border-slate-100 dark:border-slate-800"),
 
             // Task List
-            filteredTasks.length === 0 
-                ? div(
-                    p("No tasks in this view.").$class("text-sm text-slate-400 dark:text-slate-500 text-center py-8 italic")
+            when(
+                () => filteredTasks().length === 0,
+                () => p("No tasks in this view.").$class("text-sm text-slate-400 dark:text-slate-500 text-center py-8 italic")
+            ),
+            div(
+                each(filteredTasks, task => task.id, task =>
+                    taskItem(task, () => toggleTask(task.id), () => deleteTask(task.id))
                 )
-                : div(
-                    ...filteredTasks.map(task =>
-                        taskItem(task, () => toggleTask(task.id), () => deleteTask(task.id))
-                    )
-                ).$class("space-y-1")
+            ).$class("space-y-1")
         );
 }
 
