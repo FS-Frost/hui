@@ -738,6 +738,32 @@ test("class: a list joins its parts, and only updates the ones that change", () 
 });
 
 
+test("each: moves only the rows that are needed, whatever the new order is", async () => {
+    const list = signal([]);
+    mount(() => ul(each(list, "id", item => li(item.id))));
+    let moves = new Set();
+    const observer = new MutationObserver(records => records.forEach(({ addedNodes }) => addedNodes.forEach(node => moves.add(node))));
+    observer.observe(find("ul"), { childList: true });
+    const show = async (ids) => {
+        moves = new Set();
+        list.set(ids.map(id => ({ id })));
+        flushUpdates();
+        await settle();
+        equal([...sandbox.querySelectorAll("li")].map(row => Number(row.textContent)), ids);
+        return moves.size;
+    };
+    const ids = Array.from({ length: 1000 }, (_, id) => id);
+    await show(ids);
+    equal(await show([...ids.slice(1), 0]), 1);
+    equal(await show(ids), 1);
+    equal(await show([0, 998, ...ids.slice(2, 998), 1, 999]), 2);
+    equal(await show([]), 0);
+    for (let round = 0; round < 60; round++) {
+        await show(ids.slice(0, 12).filter(() => Math.random() < 0.7).sort(() => Math.random() - 0.5));
+    }
+    observer.disconnect();
+});
+
 test("each: a row that failed is shown when its item is fixed", () => {
     const list = signal([{ id: 1, tags: null }, { id: 2, tags: ["y"] }]);
     mount(() => ul(each(list, item => item.id, item => li(item().tags.join()))));
@@ -2575,6 +2601,31 @@ test("$animate: does nothing if the user prefers less motion, nor when the app i
         isOpen.set(true);
         mount(view)();
         equal(find("p"), null);
+    });
+});
+
+test("$animate: the rows that change their place slide to it", async () => {
+    await withMotion(false, async () => {
+        const list = signal(createRows("a", "b", "c"));
+        mount(() => ul(each(list, "id", item => li(item.name).$animate({ move: "test-slide", leave: "test-leave" }))));
+        const [first, , last] = sandbox.querySelectorAll("li");
+        const { top } = first.getBoundingClientRect();
+        const bottom = last.getBoundingClientRect().top;
+        list.change(items => items.reverse());
+        flushUpdates();
+        equal([showRows(), first.className, Math.round(first.getBoundingClientRect().top - top)], ["c b a", "test-slide", 0]);
+        equal(sandbox.querySelectorAll("li")[1].className, ""); // It stays in the middle
+        await settle(150);
+        equal([first.className, first.getAttribute("style") ?? "", first.getBoundingClientRect().top], ["", "", bottom]);
+
+        // The ones below wait for the one that leaves, and then slide
+        list.change(items => { items.shift(); });
+        flushUpdates();
+        equal([showRows(), first.className], ["c* b a", ""]);
+        for (let i = 0; i < 100 && find("li") === last; i++) await settle(5);
+        equal([showRows(), first.className], ["b a", "test-slide"]);
+        await settle(150);
+        equal([first.className, find("li").getBoundingClientRect().top], ["", top]);
     });
 });
 

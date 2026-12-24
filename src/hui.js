@@ -135,6 +135,7 @@
  * The animations of an element. The classes are yours, and hui only decides when to add and remove them.
  * @typedef {Object} AnimationClasses
  * @property {string} [enter] - Added when it appears, and removed when its animation ends.
+ * @property {string} [move] - Added to a row of each() while it slides to its new place. It must use `transition` on `transform`.
  * @property {string} [leave] - Added when when(), each() or a function stop showing it, which wait for the animation before removing it.
  */
 
@@ -996,14 +997,14 @@ function createHui() {
             if (changedField === undefined) return;
 
             hasWarned = true;
-            warn(`hui: "${changedField}" was changed inside an item of each(), so its row will not change. Replace the item instead: list.update(items => items.map(item => item.id === id ? { ...item, ${changedField}: value } : item))`, item);
+            warn(`hui: "${changedField}" was changed inside an item of each(), so its row will not change. Use change() instead: list.change(items => { items.find(item => item.id === id).${changedField} = value; })`, item);
         }
 
         // Rows outlive each update, so they belong to the list and not to its effect
         const listScope = createScope();
         inspector?.created(listScope);
 
-        return createRegion((start, end) => {
+        return createRegion((_, end) => {
             listEffect = currentObserver;
             const list = typeof items === "function" ? items() : items;
 
@@ -1028,15 +1029,21 @@ function createHui() {
 
                 const oldRows = [...rows].filter(([key]) => !nextRows.has(key)).map(([, row]) => row);
                 for (const { scope } of oldRows) dispose(scope);
-                removeNodes(oldRows.map(({ element }) => element));
 
-                let next = start.nextSibling;
-                for (const { element } of nextRows.values()) {
-                    while (next && leavingNodes.has(next)) next = next.nextSibling;
-                    if (next && element === next) next = next.nextSibling;
-                    else parent.insertBefore(element, next);
-                }
+                const positions = new Map([...rows.keys()].map((key, index) => [key, index]));
+                const kept = [...nextRows.keys()].filter(key => positions.has(key));
+                const still = new Set(findIncreasing(kept.map(key => /** @type {number} */ (positions.get(key)))).map(index => kept[index]));
 
+                animateMoves(kept.map(key => /** @type {Row<T>} */ (nextRows.get(key)).element), () => {
+                    removeNodes(oldRows.map(({ element }) => element));
+
+                    // From the last one, so that what goes after each row is already in its place
+                    let next = /** @type {ChildNode} */ (end);
+                    for (const [key, { element }] of [...nextRows].reverse()) {
+                        if (!still.has(key)) moveNode(parent, element, next);
+                        next = element;
+                    }
+                });
                 rows = nextRows;
 
                 // Moving an element takes the focus away from it
@@ -1045,6 +1052,45 @@ function createHui() {
                 }
             });
         });
+    }
+
+    /**
+     * Finds the longest group of numbers that are already in order, so that the rest are the fewest that have to move.
+     * @param {number[]} numbers - Without repetitions.
+     * @returns {number[]} The indexes of the group, from the last to the first.
+     */
+    function findIncreasing(numbers) {
+        /** @type {number[]} */
+        const ends = []; // For each length, the index of the lowest number that ends a group of that length
+        const previous = numbers.map((number, index) => {
+            let low = 0;
+            let high = ends.length;
+            if (high > 0 && numbers[ends[high - 1]] < number) low = high; // The usual case: nothing moved
+            while (low < high) {
+                const middle = (low + high) >> 1;
+                if (numbers[ends[middle]] < number) low = middle + 1;
+                else high = middle;
+            }
+            ends[low] = index;
+            return ends[low - 1];
+        });
+
+        const group = [];
+        for (let index = ends.at(-1); index !== undefined; index = previous[index]) group.push(index);
+        return group;
+    }
+
+    /**
+     * Puts a node before another. If it is already in the page and the browser can, it moves without losing the focus,
+     * the scroll, its animations, or what an iframe shows.
+     * @param {ParentNode} parent
+     * @param {Node} node
+     * @param {Node} next
+     */
+    function moveNode(parent, node, next) {
+        const area = /** @type {ParentNode & { moveBefore?: (node: Node, next: Node) => void }} */ (parent);
+        if (area.moveBefore && node.parentNode === parent) area.moveBefore(node, next);
+        else area.insertBefore(node, next);
     }
 
     /**
@@ -1364,17 +1410,74 @@ function createHui() {
             animated.push(node);
         }
 
-        if (animated.length === 0) return;
+        for (const [node, own] of getRunning(animated)) removeAfter(node, own);
+    }
 
-        // Asking for all the animations once is much faster than asking each element for its own
-        const root = /** @type {Document | ShadowRoot} */ (animated[0].getRootNode());
-        /** @type {Map<Element, Animation[]>} */
-        const running = new Map(animated.map(/** @returns {[Element, Animation[]]} */ node => [node, []]));
+    /**
+     * The animations of some elements that will end, without those of what they contain.
+     * Asking for all of them once is much faster than asking each element for its own.
+     * @param {Element[]} elements - All in the same page.
+     * @returns {Map<Element, Animation[]>}
+     */
+    function getRunning(elements) {
+        const running = new Map(elements.map(/** @returns {[Element, Animation[]]} */ element => [element, []]));
+        if (elements.length === 0) return running;
+        const root = /** @type {Document | ShadowRoot} */ (elements[0].getRootNode());
         for (const animation of root.getAnimations()) {
             const { target, pseudoElement } = /** @type {KeyframeEffect} */ (animation.effect);
             if (target && !pseudoElement && Number.isFinite(getEndTime(animation))) running.get(target)?.push(animation);
         }
-        for (const [node, own] of running) removeAfter(node, own);
+        return running;
+    }
+
+    /** @type {WeakMap<Element, () => void>} */
+    const movingElements = new WeakMap(); // How to stop the movement of each one
+
+    /**
+     * Makes a change in the page. The elements with $animate({ move }) that end up in another place slide to it from the previous one.
+     * @param {Node[]} nodes - The ones that the change can move.
+     * @param {() => void} change
+     */
+    function animateMoves(nodes, change) {
+        const elements = /** @type {HTMLElement[]} */ (nodes.filter(node => animations.get(node)?.move && node.isConnected && !leavingNodes.has(node)));
+        if (elements.length === 0 || !canAnimate()) {
+            change();
+            return;
+        }
+
+        const places = elements.map(element => element.getBoundingClientRect());
+        change();
+        for (const element of elements) movingElements.get(element)?.(); // The new movement starts where the previous one was
+        const moved = elements.flatMap((element, index) => {
+            const { left, top } = element.getBoundingClientRect();
+            const x = places[index].left - left;
+            const y = places[index].top - top;
+            return x === 0 && y === 0 ? [] : [{ element, x, y, transform: element.style.transform, transition: element.style.transition }];
+        });
+        if (moved.length === 0) return;
+
+        for (const { element, x, y, transform } of moved) {
+            element.style.transition = "none";
+            element.style.transform = `translate(${x}px, ${y}px) ${transform}`;
+        }
+        moved[0].element.getBoundingClientRect(); // The browser notes where they start
+        for (const { element, transform, transition } of moved) {
+            const names = splitClasses(animations.get(element)?.move);
+            element.style.transition = transition;
+            element.style.transform = transform;
+            element.classList.add(...names);
+            const stop = () => {
+                element.classList.remove(...names);
+                movingElements.delete(element);
+            };
+            movingElements.set(element, stop);
+        }
+        for (const [element, own] of getRunning(moved.map(({ element }) => element))) {
+            const stop = movingElements.get(element);
+            Promise.allSettled(own.map(animation => animation.finished)).then(() => {
+                if (movingElements.get(element) === stop) stop?.();
+            });
+        }
     }
 
     /**
@@ -1383,6 +1486,17 @@ function createHui() {
      */
     function getEndTime(animation) {
         return Number(animation.effect?.getComputedTiming().endTime ?? 0);
+    }
+
+    /** @type {Set<Element>} */
+    const endedLeaves = new Set(); // The elements that finished leaving, which are removed together
+
+    /** Removes the elements that finished leaving. The next ones slide to their place, if they have $animate({ move }). */
+    function finishLeaves() {
+        const elements = [...endedLeaves];
+        endedLeaves.clear();
+        const parents = new Set(elements.map(element => element.parentNode));
+        animateMoves([...parents].flatMap(parent => [...parent?.children ?? []]), () => elements.forEach(element => element.remove()));
     }
 
     /**
@@ -1400,7 +1514,8 @@ function createHui() {
         const maxTime = Math.min(MAX_LEAVE_TIME, Math.max(...running.map(getEndTime)) + 100);
         const finish = () => {
             clearTimeout(timer);
-            element.remove();
+            if (endedLeaves.size === 0) queueMicrotask(finishLeaves);
+            endedLeaves.add(element);
         };
         const timer = setTimeout(finish, maxTime);
         Promise.allSettled(running.map(animation => animation.finished)).then(finish);

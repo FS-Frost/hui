@@ -264,7 +264,7 @@ const NAV_GROUPS = [
             { id: "api-core", text: "newApp()", terms: "newApp core mount" },
             { id: "api-attributes", text: "{ class, ...attributes }", terms: "class attributes object first argument aria id disabled" },
             { id: "api-shared", text: "$class, $attr, $onClick...", terms: "$class $style $attr $on $onClick $onInput $onChange $onKeyDown events shared methods" },
-            { id: "api-animate", text: "$animate()", terms: "$animate animation transition enter leave fade css motion" },
+            { id: "api-animate", text: "$animate()", terms: "$animate animation transition enter move leave sort reorder slide flip fade css motion" },
             { id: "api-tag", text: "tag(name, ...children)", terms: "tag svg fieldset custom elements any" },
             { id: "api-web-components", text: "Web components, $prop()", terms: "$prop web components custom elements properties objects library $bind $field cdn" },
             { id: "api-div", text: "div(...children)", terms: "div" },
@@ -897,30 +897,31 @@ const API_ITEMS = [
     },
     {
         id: "api-animate",
-        title: ".$animate({ enter, leave })",
+        title: ".$animate({ enter, move, leave })",
         tag: "All builders",
-        intro: "Animates an element when it appears and when it leaves. The animations are classes of your CSS: hui adds them at the right moment, and waits before removing the element.",
+        intro: "Animates an element when it appears, when it moves, and when it leaves. The animations are classes of your CSS: hui adds them at the right moment, and waits before removing the element.",
         methodsTitle: "How it works",
         methods: [
             ["`enter`", "Added when the element appears, also the first time that the page is shown. It must use `animation`, and it is removed when it ends."],
+            ["`move`", "Added to a row of `each()` while it slides to its new place, for example after sorting the list or removing another row. It must use `transition` on `transform`."],
             ["`leave`", "Added when `each()`, `when()`, or a function stop showing the element. It can use `animation` or `transition`."],
             ["While it leaves", "It no longer follows its signals, and ignores clicks, the keyboard, and screen readers. If its animation is paused, it is removed anyway."],
             ["Which element", "The one that appears or leaves, not the ones inside it: `each(tasks, \"id\", task => li(...).$animate(...))`."],
-            ["Less motion", "If the user asked the system for less motion, nothing is animated and nothing waits."],
-            ["What it does not do", "The other rows jump to their new place: they do not slide."]
+            ["Less motion", "If the user asked the system for less motion, nothing is animated and nothing waits."]
         ],
         example: {
             setup: [
-                "/* In your CSS\n@keyframes appear { from { opacity: 0; translate: 0 -0.5rem; } }\n.appear { animation: appear .2s ease-out; }\n.disappear { animation: appear .2s ease-in reverse forwards; }\n*/\nconst tasks = signal([{ id: 1 }, { id: 2 }, { id: 3 }]);",
+                "/* In your CSS\n@keyframes appear { from { opacity: 0; translate: 0 -0.5rem; } }\n.appear { animation: appear .2s ease-out; }\n.disappear { animation: appear .2s ease-in reverse forwards; }\n.slide { transition: transform .25s ease-out; }\n*/\nconst tasks = signal([{ id: 1 }, { id: 2 }, { id: 3 }]);",
                 addTask,
                 removeTask
             ],
             view: () =>
                 div(
-                    button({ class: "mb-2 px-3 py-1.5 rounded-lg bg-indigo-600 text-white" }, "Add").$onClick(addTask),
+                    button({ class: "mb-2 mr-2 px-3 py-1.5 rounded-lg bg-indigo-600 text-white" }, "Add").$onClick(addTask),
+                    button({ class: "mb-2 px-3 py-1.5 rounded-lg bg-indigo-600 text-white" }, "Reverse").$onClick(() => tasks.change(list => list.reverse())),
                     ul(each(tasks, "id", task =>
                         li("Task ", task.id, " ", button({ class: "underline" }, "Remove").$onClick(() => removeTask(task().id)))
-                            .$animate({ enter: "appear", leave: "disappear" })
+                            .$animate({ enter: "appear", move: "slide", leave: "disappear" })
                     ))
                 )
         }

@@ -34,6 +34,7 @@
             /* For $animate(). Leaving is the same animation backwards */
             @keyframes appear { from { opacity: 0; translate: 0 -0.5rem; } }
             .appear { animation: appear .2s ease-out; }
+            .slide { transition: transform .25s ease-out; }
             .disappear { animation: appear .2s ease-in reverse forwards; }
             .tok-comm { color: #64748b; font-style: italic; }
             .tok-hui { color: #fde047; font-weight: 600; }

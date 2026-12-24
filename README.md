@@ -123,7 +123,7 @@ section({ class: "p-4", "aria-label": "Reports" },
 
 The object accepts any attribute with its HTML name. Events, values, styles, and animations are methods, and writing them there throws an error that explains it.
 
-All builders have `.$onClick(handler)`, `.$onInput(handler)`, `.$onChange(handler)`, `.$onKeyDown(handler)`, `.$on(event, handler)`, `.$class(names)`, `.$style(property, value)`, `.$attr(name, value)`, `.$prop(name, value)`, and `.$animate({ enter, leave })`, which animates the element with classes of your CSS when it appears and leaves. All except `input()`, `textarea()`, and `img()` also have `.$append(...children)`.
+All builders have `.$onClick(handler)`, `.$onInput(handler)`, `.$onChange(handler)`, `.$onKeyDown(handler)`, `.$on(event, handler)`, `.$class(names)`, `.$style(property, value)`, `.$attr(name, value)`, `.$prop(name, value)`, and `.$animate({ enter, move, leave })`, which animates the element with classes of your CSS when it appears, changes its place in `each()`, and leaves. All except `input()`, `textarea()`, and `img()` also have `.$append(...children)`.
 
 Values can be fixed, a signal, or a function that reads signals. Children can also be elements or arrays; `null`, `undefined`, and booleans are skipped.
 
