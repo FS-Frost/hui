@@ -655,10 +655,36 @@ function createHui() {
         return element;
     }
 
-    function addHandlers(element, handlers) {
+    const handlerLists = new WeakMap(); // For each element, the functions of each event
+
+    // Adding a handler keeps the previous ones, for example the one of a component that wraps the element
+    function addHandler(element, property, handler, finish = () => {}) {
+        const lists = handlerLists.get(element) ?? {};
+        handlerLists.set(element, lists);
+        if (lists[property]) {
+            lists[property].push(handler);
+            return;
+        }
+
+        const list = lists[property] = [handler];
+        element[property] = (event) => {
+            let result;
+            for (const currentHandler of list) {
+                try {
+                    if (currentHandler?.call(element, event) === false) result = false; // Cancels the default action
+                } catch (reason) {
+                    globalThis.reportError(reason); // An error does not stop the others
+                }
+            }
+            finish(event);
+            return result;
+        };
+    }
+
+    function addHandlers(element, handlers, finish) {
         for (const [method, property] of Object.entries(handlers)) {
             element[method] = (handler) => {
-                element[property] = handler;
+                addHandler(element, property, handler, finish);
                 return element;
             };
         }
@@ -667,16 +693,9 @@ function createHui() {
 
     // Fields whose value is a signal always show it, even if a handler rejects or corrects what was typed
     function addFieldHandlers(element, handlers) {
-        for (const [method, property] of Object.entries(handlers)) {
-            element[method] = (handler) => {
-                element[property] = (event) => {
-                    handler(event);
-                    if (!event.isComposing) syncField(element);
-                };
-                return element;
-            };
-        }
-        return element;
+        return addHandlers(element, handlers, (event) => {
+            if (!event.isComposing) syncField(element);
+        });
     }
 
     const fieldSources = new WeakMap(); // Functions that show again the current value of a field
@@ -986,10 +1005,7 @@ function createHui() {
         const element = createParent("form", children);
 
         element.$onSubmit = (handler) => {
-            element.onsubmit = (event) => {
-                event.preventDefault();
-                handler(event);
-            };
+            addHandler(element, "onsubmit", handler, event => event.preventDefault());
             return element;
         };
 

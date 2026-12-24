@@ -171,6 +171,18 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
             return true;
         }
 
+        /**
+         * Returns a navigate() that does nothing once the current screen is closed: a save that finishes late
+         * must not move the user, who is already somewhere else. Call it inside a component.
+         */
+        function navigateFromHere() {
+            let isHere = true;
+            onCleanup(() => { isHere = false; });
+
+            /** @type {typeof navigate} */
+            return async (to, options) => isHere ? navigate(to, options) : false;
+        }
+
         function scrollToTarget(target, previousPath) {
             const id = decode(target.hash.slice(1));
             const element = id ? document.getElementById(id) : null;
@@ -243,6 +255,7 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
 
         return {
             navigate,
+            navigateFromHere,
 
             /**
              * The place where the screens are shown: main(router.view()).

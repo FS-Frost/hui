@@ -44,7 +44,9 @@ Reactive HTML UI framework for simple web applications.
 - App routes are clean URLs (History API), never `#` routes, and must work on GitHub Pages without a build step.
 - The view of `each()` receives a signal: read `item().name` inside a function.
 - State held in a signal is replaced with `set()`/`update()`, never mutated in place.
-- Within v2.x, only add to the API: code written for v2.0.0 must keep working, and its tests must pass unchanged.
+- The next version will be v3.0.0, because the library moved to `src/`. Do not tag it or write that number anywhere until the user asks to release it.
+- Even so, code written for v2 must keep working except for the file paths and for repeated handlers (`$onClick` twice runs both). Existing tests must pass unchanged.
+- hui includes no validation rules: `validate` is a function of the app.
 - Only reads may retry on their own (`resource()`). Never retry a save automatically: it could be stored twice.
 - Pass signals or functions to builders (`p(count)`), not their values (`p(count())`), when they must update.
 

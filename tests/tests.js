@@ -1020,6 +1020,75 @@ test("router: onError shows a failed screen, and the others still work", async (
     });
 });
 
+// --- Shared requests, repeated handlers and late saves ---
+
+test("handlers: several of the same kind run in order, even if one fails", () => {
+    const log = [];
+    const text = signal("");
+    let failures = 0;
+    const countFailure = (event) => { failures++; event.preventDefault(); };
+    window.addEventListener("error", countFailure);
+    mount(() => div(
+        button("x").$onClick(() => { log.push(1); throw new Error("boom"); }).$onClick(() => log.push(2)),
+        form().$onSubmit(() => log.push(3)).$onSubmit(() => log.push(4)),
+        input().$value(text).$onInput(e => log.push(e.target.value)).$onInput(e => text.set(e.target.value))
+    ));
+    find("button").click();
+    find("form").requestSubmit();
+    find("input").value = "a";
+    find("input").dispatchEvent(new Event("input"));
+    window.removeEventListener("error", countFailure);
+    equal([log, failures, text()], [[1, 2, 3, 4, "a"], 1, "a"]);
+});
+
+test("resource: the ones with the same cache and source share a request", async () => {
+    const { requests, load } = createFakeApi();
+    const open = () => { let data; const unmount = effect(() => { data = untracked(() => resource(() => 1, load, { cache: "shared" })); }); return { data, unmount }; };
+    const [first, second, third] = [open(), open(), open()];
+    const other = resource(() => 2, load, { cache: "shared" });
+    equal(requests.map(({ id }) => id), [1, 2]);
+
+    first.unmount();
+    second.unmount();
+    equal(requests[0].signal.aborted, false);
+    requests[0].resolve("one");
+    await settle();
+    equal([third.data(), other() ?? null], ["one", null]);
+
+    refresh("shared");
+    flushUpdates();
+    equal([requests.length, requests[1].signal.aborted], [4, true]);
+    third.unmount();
+    equal(requests[2].signal.aborted, true);
+});
+
+test("resource: a shared request shares its error and its retries", async () => {
+    let calls = 0;
+    const load = () => { calls++; throw new Error("offline"); };
+    const open = () => resource(() => 1, load, { cache: "shared-error", retries: 1 });
+    const [first, second] = [open(), open()];
+    first.error();
+    second.error();
+    await settle(20);
+    const late = open();
+    equal([first.isRetrying(), second.isRetrying(), late.isRetrying(), late.error()], [true, true, true, null]);
+    await settle(600);
+    equal([calls, first.error().message, second.error().message, late.error().message, first.isRetrying()], [2, "offline", "offline", "offline", false]);
+});
+
+test("router: navigateFromHere() does nothing once its screen is closed", async () => {
+    let router;
+    let goTo;
+    const routes = { ...screens, "/": () => { goTo = router.navigateFromHere(); return p("home"); } };
+    await withRouter("/users", { routes }, async (current) => {
+        router = current;
+        await router.navigate("/");
+        const goToFromOld = goTo;
+        equal([await goTo("/users/1"), sandbox.textContent], [true, "user 1"]);
+        equal([await goToFromOld("/users"), sandbox.textContent], [false, "user 1"]);
+    });
+});
+
 // --- Performance ---
 
 test("performance: changing 1 of 1,000 rows takes less than 16 ms", () => {

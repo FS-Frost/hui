@@ -16,7 +16,7 @@
  * @property {boolean} [keepPrevious] - Shows the previous data while the next one arrives, for example in a search.
  * @property {number} [retries] - How many times to try again after an error. By default, 0.
  * @property {(error: any) => boolean} [shouldRetry] - Returns false for errors that would happen again, such as "not found".
- * @property {string} [cache] - A name to remember the data. When the same source is needed again, the data is shown at once and updated behind. Use a different name for each kind of data.
+ * @property {string} [cache] - A name to remember the data. When the same source is needed again, the data is shown at once and updated behind. If several parts of the page need it at the same time, they share the request. Use a different name for each kind of data.
  */
 
 /**
@@ -34,7 +34,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
     const RETRY_DELAY = 500; // Milliseconds. It grows with each attempt, to give the server time to recover
     const MAX_CACHED_SOURCES = 50; // For each name: a search has a source for each text
 
-    const caches = new Map(); // The data of each source, by cache name
+    const caches = new Map(); // For each cache name, the data and the requests on their way of each source
     const cachedResources = new Set(); // The ones in use, to reload them
 
     /**
@@ -55,7 +55,11 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
         let previousReloadCount = 0;
         let previousSource;
 
-        const reload = () => reloadCount.update(count => count + 1);
+        function reload() {
+            // Those that share the data and are reloaded at the same time share a new request, not the current one
+            if (cache !== undefined) getStore(cache).requests.delete(getKey(previousSource));
+            reloadCount.update(count => count + 1);
+        }
 
         function show(nextData, nextError, isStillLoading) {
             replace(data, nextData);
@@ -64,14 +68,27 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
             isRetrying.set(false);
         }
 
-        async function loadWithRetries(currentSource, abortSignal) {
+        // A request lasts while someone needs it
+        function startRequest(currentSource) {
+            const controller = new AbortController();
+            const request = { listeners: new Set(), isRetrying: false, controller, promise: null };
+
+            const announceRetry = () => {
+                request.isRetrying = true;
+                for (const listener of request.listeners) listener();
+            };
+            request.promise = loadWithRetries(currentSource, controller.signal, announceRetry);
+            return request;
+        }
+
+        async function loadWithRetries(currentSource, abortSignal, announceRetry) {
             for (let attempt = 1; ; attempt++) {
                 try {
                     return await load(currentSource, { signal: abortSignal });
                 } catch (reason) {
                     if (abortSignal.aborted || attempt > retries || !shouldRetry(reason)) throw reason;
                 }
-                isRetrying.set(true);
+                announceRetry();
                 await wait(RETRY_DELAY * attempt, abortSignal);
             }
         }
@@ -79,9 +96,6 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
         effect(() => {
             const hasReloaded = reloadCount() !== previousReloadCount;
             previousReloadCount = reloadCount.peek();
-
-            const controller = new AbortController();
-            onCleanup(() => controller.abort());
 
             let currentSource;
             try {
@@ -101,7 +115,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
 
             // If the cache is cleared meanwhile, this answer goes to the old store, which nobody reads
             const store = cache === undefined ? null : getStore(cache);
-            const key = store && JSON.stringify(currentSource);
+            const key = store && getKey(currentSource);
             if (store) {
                 const user = { cache, reload };
                 cachedResources.add(user);
@@ -109,16 +123,40 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
             }
 
             const previousData = isSameSource || keepPrevious ? data.peek() : undefined;
-            show(!isSameSource && store?.has(key) ? store.get(key) : previousData, null, true);
+            show(!isSameSource && store?.data.has(key) ? store.data.get(key) : previousData, null, true);
 
-            const request = untracked(() => loadWithRetries(/** @type {any} */ (currentSource), controller.signal));
-            request.then(
+            const request = store?.requests.get(key) ?? untracked(() => startRequest(/** @type {any} */ (currentSource)));
+            store?.requests.set(key, request);
+            const forgetRequest = () => {
+                if (store?.requests.get(key) === request) store.requests.delete(key);
+            };
+
+            let isNeeded = true;
+            const showRetry = () => isRetrying.set(true);
+            request.listeners.add(showRetry);
+            if (request.isRetrying) showRetry();
+
+            onCleanup(() => {
+                isNeeded = false;
+                request.listeners.delete(showRetry);
+                if (request.listeners.size > 0) return;
+                forgetRequest();
+                request.controller.abort();
+            });
+
+            request.promise.then(
                 (result) => {
-                    if (controller.signal.aborted) return;
-                    if (store) remember(store, key, result);
+                    if (!isNeeded) return;
+                    // A newer request may have replaced this one
+                    if (store?.requests.get(key) === request) remember(store.data, key, result);
+                    forgetRequest();
                     show(result, null, false);
                 },
-                (reason) => { if (!controller.signal.aborted) show(data.peek(), reason, false); }
+                (reason) => {
+                    if (!isNeeded) return;
+                    forgetRequest();
+                    show(data.peek(), reason, false);
+                }
             );
         });
 
@@ -178,14 +216,18 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
     }
 
     function getStore(name) {
-        if (!caches.has(name)) caches.set(name, new Map());
+        if (!caches.has(name)) caches.set(name, { data: new Map(), requests: new Map() });
         return caches.get(name);
     }
 
-    function remember(store, key, value) {
-        store.delete(key); // The most recent goes last
-        store.set(key, value);
-        if (store.size > MAX_CACHED_SOURCES) store.delete(store.keys().next().value);
+    function getKey(source) {
+        return JSON.stringify(source);
+    }
+
+    function remember(data, key, value) {
+        data.delete(key); // The most recent goes last
+        data.set(key, value);
+        if (data.size > MAX_CACHED_SOURCES) data.delete(data.keys().next().value);
     }
 
     function wait(time, abortSignal) {
