@@ -9,26 +9,32 @@ const searchQuery = signal("");
 const deleteTarget = signal(null);
 let nextId = 5;
 
-// Forms: one signal per field
-const EMPTY_MEMBER = { name: "", role: "", age: "", mail: "", status: "Active" };
-const addForm = createForm(EMPTY_MEMBER);
-const editForm = createForm(EMPTY_MEMBER);
-let editedId = null;
+// Its text fields are strings, also the age, until they are saved
+const EMPTY_MEMBER = { id: null, name: "", role: "", age: "", mail: "", status: "Active" };
 
-function createForm(values) {
-    return Object.fromEntries(Object.entries(values).map(([field, value]) => [field, signal(value)]));
+const addForm = createForm({
+    initial: EMPTY_MEMBER,
+    validate: validateMember,
+    save: values => { users.update(list => [...list, { ...toMember(values), id: nextId++ }]); }
+});
+
+const editForm = createForm({
+    initial: EMPTY_MEMBER,
+    validate: validateMember,
+    save: values => { users.update(list => list.map(user => user.id === values.id ? toMember(values) : user)); }
+});
+
+function validateMember({ name, age, mail }) {
+    const years = Number(age);
+    return {
+        name: !name.trim() && "Write the full name",
+        age: !(Number.isInteger(years) && years >= 1 && years <= 120) && "Write an age from 1 to 120",
+        mail: !/^\S+@\S+\.\S+$/.test(mail) && "Write a valid email"
+    };
 }
 
-function fillForm(formData, values) {
-    for (const field in formData) formData[field].set(values[field]);
-}
-
-// Returns the member written in a form, or null if a required field is missing
-function readMember(formData) {
-    const { name, role, age, mail, status } = formData;
-    if (!name() || !age() || !mail()) return null;
-
-    return { name: name(), role: role() || "General", age: parseInt(age(), 10), mail: mail(), status: status() };
+function toMember(values) {
+    return { ...values, name: values.name.trim(), role: values.role.trim() || "General", age: Number(values.age) };
 }
 
 // Reusable components: plain functions that receive data and callbacks
@@ -41,7 +47,9 @@ function closeModal(id) {
     document.getElementById(id)?.close();
 }
 
-function formField({ id, text, value, onEnter, type = "text", placeholder = "" }) {
+function formField({ formData, name, id, text, type = "text", placeholder = "" }) {
+    const error = formData.error(name);
+
     return div(
         label(text)
             .$for(id)
@@ -50,64 +58,38 @@ function formField({ id, text, value, onEnter, type = "text", placeholder = "" }
             .$id(id)
             .$type(type)
             .$placeholder(placeholder)
-            .$value(value)
-            .$class("w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-800 transition")
-            .$onInput((e) => value.set(e.target.value))
-            .$onKeyDown((e) => {
-                if (e.key !== "Enter") return;
-                e.preventDefault();
-                onEnter();
-            })
+            .$field(formData, name) // Its value, and when to show its error
+            .$attr("aria-describedby", () => error() ? `${id}-error` : null)
+            .$class("w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border rounded-lg text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-800 transition")
+            .$class(() => error() ? "border-rose-500" : "border-slate-300 dark:border-slate-700"),
+        when(error, () => p(error).$id(`${id}-error`).$class("text-xs text-rose-600 dark:text-rose-400"))
     ).$class("space-y-1.5");
 }
 
 // Name, role, age and email fields, shared by the add and edit modals
-function memberFields(idPrefix, formData, onEnter) {
+function memberFields(idPrefix, formData) {
     return [
-        formField({
-            id: `${idPrefix}-name`,
-            text: "Full Name",
-            placeholder: "e.g. Elena Rostova",
-            value: formData.name,
-            onEnter
-        }),
-        formField({
-            id: `${idPrefix}-role`,
-            text: "Role / Team",
-            placeholder: "e.g. Engineering",
-            value: formData.role,
-            onEnter
-        }),
+        formField({ formData, name: "name", id: `${idPrefix}-name`, text: "Full Name", placeholder: "e.g. Elena Rostova" }),
+        formField({ formData, name: "role", id: `${idPrefix}-role`, text: "Role / Team", placeholder: "e.g. Engineering" }),
         div(
-            formField({
-                id: `${idPrefix}-age`,
-                text: "Age",
-                type: "number",
-                placeholder: "28",
-                value: formData.age,
-                onEnter
-            }),
-            formField({
-                id: `${idPrefix}-mail`,
-                text: "Email Address",
-                type: "email",
-                placeholder: "elena@example.com",
-                value: formData.mail,
-                onEnter
-            })
+            formField({ formData, name: "age", id: `${idPrefix}-age`, text: "Age", type: "number", placeholder: "28" }),
+            formField({ formData, name: "mail", id: `${idPrefix}-mail`, text: "Email Address", type: "email", placeholder: "elena@example.com" })
         ).$class("grid grid-cols-1 sm:grid-cols-2 gap-4")
     ];
 }
 
-function modal({ id, title, description, content, confirmButton, onClose, width = "max-w-lg" }) {
+// The confirm button, or Enter in a field, runs onConfirm
+function modal({ id, title, description, content, confirmButton, onConfirm, onClose, width = "max-w-lg" }) {
     return dialog(
-        div(
+        form(
             div(
                 div(
                     h1(title).$class("text-lg font-bold text-slate-900 dark:text-white"),
                     p(description).$class("text-xs text-slate-500 dark:text-slate-400")
                 ),
                 button("✕")
+                    .$attr("type", "button")
+                    .$attr("aria-label", "Close")
                     .$class("text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-base font-bold p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer")
                     .$onClick(onClose)
             ).$class("flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800 mb-5"),
@@ -116,30 +98,33 @@ function modal({ id, title, description, content, confirmButton, onClose, width 
 
             div(
                 button("Cancel")
+                    .$attr("type", "button")
                     .$class("px-4 py-2 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer")
                     .$onClick(onClose),
                 confirmButton
             ).$class("flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800")
-        ).$class("p-6")
+        ).$class("p-6").$attr("novalidate", true).$onSubmit(onConfirm) // Each field shows its own error
     )
         .$id(id)
         .$class(`rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 backdrop:bg-slate-900/50 backdrop:backdrop-blur-sm ${width} w-full bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 p-0`);
 }
 
-function primaryButton(text, onClick) {
+function primaryButton(text) {
     return button(text)
-        .$class("px-5 py-2 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-medium text-sm rounded-lg shadow-sm transition cursor-pointer")
-        .$onClick(onClick);
+        .$class("px-5 py-2 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-medium text-sm rounded-lg shadow-sm transition cursor-pointer");
 }
 
-function statusOption(status, selectedClasses, currentStatus) {
+function statusOption(status, selectedClasses) {
+    const currentStatus = editForm.value("status");
+
     return button(status)
+        .$attr("type", "button")
         .$class(() => `flex-1 py-1.5 text-xs font-semibold rounded-lg transition cursor-pointer border ${
             currentStatus() === status
                 ? selectedClasses
                 : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700"
         }`)
-        .$onClick(() => currentStatus.set(status));
+        .$onClick(() => editForm.set("status", status));
 }
 
 function statusBadge(status) {
@@ -186,36 +171,21 @@ function userTableApp() {
     // Add Member Modal handlers
     function closeAddModal() {
         closeModal("add-member-modal");
-        fillForm(addForm, EMPTY_MEMBER);
+        addForm.reset();
     }
 
-    function addMember() {
-        const member = readMember(addForm);
-        if (!member) {
-            alert("Please fill all required fields (Name, Age, Email)");
-            return;
-        }
-
-        users.update(list => [...list, { id: nextId++, ...member }]);
-        closeAddModal();
+    async function addMember() {
+        if (await addForm.submit()) closeAddModal();
     }
 
     // Edit Member Modal handlers
     function openEditModal(user) {
-        editedId = user.id;
-        fillForm(editForm, user);
+        editForm.reset(user);
         openModal("edit-member-modal");
     }
 
-    function saveEdit() {
-        const member = readMember(editForm);
-        if (!member) {
-            alert("Please fill all required fields");
-            return;
-        }
-
-        users.update(list => list.map(user => user.id === editedId ? { ...user, ...member } : user));
-        closeModal("edit-member-modal");
+    async function saveEdit() {
+        if (await editForm.submit()) closeModal("edit-member-modal");
     }
 
     // Delete Confirmation Modal handlers
@@ -265,8 +235,9 @@ function userTableApp() {
                 id: "add-member-modal",
                 title: "New Team Member",
                 description: "Fill in the member's profile to add them to the team directory.",
-                content: memberFields("add", addForm, addMember),
-                confirmButton: primaryButton("Save Member", addMember),
+                content: memberFields("add", addForm),
+                confirmButton: primaryButton("Save Member"),
+                onConfirm: addMember,
                 onClose: closeAddModal
             }),
 
@@ -275,16 +246,17 @@ function userTableApp() {
                 title: "Edit Team Member",
                 description: "Update the member's profile details and directory status.",
                 content: [
-                    ...memberFields("edit", editForm, saveEdit),
+                    ...memberFields("edit", editForm),
                     div(
                         p("Member Status").$class("block text-xs font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wide"),
                         div(
-                            statusOption("Active", "bg-emerald-600 text-white border-emerald-600 shadow-sm", editForm.status),
-                            statusOption("Pending", "bg-amber-600 text-white border-amber-600 shadow-sm", editForm.status)
+                            statusOption("Active", "bg-emerald-600 text-white border-emerald-600 shadow-sm"),
+                            statusOption("Pending", "bg-amber-600 text-white border-amber-600 shadow-sm")
                         ).$class("flex gap-2")
                     ).$class("space-y-1.5")
                 ],
-                confirmButton: primaryButton("Save Changes", saveEdit),
+                confirmButton: primaryButton("Save Changes"),
+                onConfirm: saveEdit,
                 onClose: () => closeModal("edit-member-modal")
             }),
 
@@ -297,8 +269,8 @@ function userTableApp() {
                     p("This action is permanent and cannot be undone.").$class("text-xs text-rose-600 dark:text-rose-400 font-medium bg-rose-50 dark:bg-rose-950/40 p-2.5 rounded-lg border border-rose-100 dark:border-rose-900/60")
                 ],
                 confirmButton: button("Yes, Delete Member")
-                    .$class("px-4 py-2 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-medium text-sm rounded-lg shadow-sm transition cursor-pointer")
-                    .$onClick(confirmDelete),
+                    .$class("px-4 py-2 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-medium text-sm rounded-lg shadow-sm transition cursor-pointer"),
+                onConfirm: confirmDelete,
                 onClose: () => closeModal("delete-confirm-modal")
             }),
 

@@ -14,7 +14,7 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 - **Fluent DOM Builder API**: Compose UIs declaratively using chained methods (`.$class()`, `.$append()`, `.$onClick()`, etc.).
 - **Signals**: Keep your state in `signal()` and only the parts of the page that read it change. Focus, scroll, and open dialogs are kept.
 - **Scripts or modules**: Load `hui.js` with a plain `<script>`, or import from `hui.module.js` in larger apps.
-- **Ready to grow**: Optional files add routes with clean addresses (`hui-router.js`) and data loading (`hui-data.js`), also on static hosts such as GitHub Pages.
+- **Ready to grow**: Optional files add routes with clean addresses (`hui-router.js`), data loading (`hui-data.js`), forms (`hui-forms.js`), and long lists (`hui-list.js`), also on static hosts such as GitHub Pages.
 - **Typed**: JSDoc types give autocompletion and error checking in the editor, without TypeScript files.
 - **Zero Dependencies**: Core framework has no external dependencies. Demos use Tailwind CSS (via Tailwind Play CDN) for styling.
 
@@ -44,19 +44,35 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 
 | Function | Description |
 |---|---|
-| `resource(getSource, load, options)` | Loads data, and loads it again when its source changes. An old answer never replaces a newer one. Read `user()`, `user.isLoading()`, `user.isRetrying()`, and `user.error()`; call `user.reload()`. Options: `keepPrevious`, `retries`, `shouldRetry`, and `cache`. |
+| `resource(getSource, load, options)` | Loads data, and loads it again when its source changes. An old answer never replaces a newer one. Read `user()`, `user.isLoading()`, `user.isRetrying()`, and `user.error()`; call `user.reload()`. Options: `keepPrevious`, `retries`, `shouldRetry`, and `cache`, which also lets several parts share one request. |
 | `refresh(...names)` | Forgets the data cached with those names and reloads what is on the page. |
 | `clearCache()` | Forgets all the cached data. Call it when the session ends. |
 | `action(save)` | Wraps a function that saves something, so that a double click saves once. It never tries again on its own. Call `save.run(...)`; read `save.isRunning()`, `save.error()`, and `save.result()`. |
+
+### Forms (`hui-forms.js`)
+
+| Function | Description |
+|---|---|
+| `createForm({ initial, validate, save })` | Keeps the values and errors of a form. Errors appear when the user leaves a field, or when saving. Read `contact.values()`, `contact.error(name)`, `contact.isDirty()`, `contact.isSaving()`, `contact.saveError()`, and `contact.result()`; call `contact.submit()`, `contact.set(name, value)`, and `contact.reset()`. |
+| `input().$field(contact, name)` | Connects a field with an `input`, `textarea`, or `select`. |
+
+### Long lists (`hui-list.js`)
+
+| Function | Description |
+|---|---|
+| `virtualList(items, getKey, view, { rowHeight, height })` | Like `each()`, for thousands of rows of the same height: only the ones near the visible part exist. |
 
 ### Routes (`hui-router.js`)
 
 | Function | Description |
 |---|---|
-| `createRouter({ routes, canEnter, notFound, onError, base })` | Shows a component for each address, such as `/users/:id`. |
+| `createRouter({ routes, canEnter, notFound, onError, base })` | Shows a component for each address, such as `/users/:id`. A route can also be `{ layout, routes }`, to share a part between several screens. |
+| `lazy(load, name)` | A component whose file is downloaded when it is first used: `lazy(() => import("./users.js"), "usersPage")`. |
 | `router.view()` | The place where the screens are shown. |
 | `router.href(to)`, `router.navigate(to)` | The address of a link, and going to it from the code. |
+| `router.navigateFromHere()` | Returns a `navigate()` that does nothing once the user leaves the screen. Use it after saving. |
 | `router.path()`, `router.query()`, `router.isActive(to)` | Read the current address. |
+| `router.isLoading()` | Tells if a screen is downloading. |
 | `router.setQuery(changes)` | Changes the query and keeps the screen. |
 | `router.confirmLeave(isDirty)` | Asks before leaving a screen with unsaved changes. |
 | `router.setTitle(title)` | Sets the title of the page while the screen is shown. |
@@ -152,7 +168,7 @@ Open `http://localhost:8000` to browse the interactive demos:
 - **Task Manager (`demos/todoApp.js`)**: Productivity todo app with filters and localStorage persistence.
 - **User Directory (`demos/userTable.js`)**: Enterprise data table with live search, role/status badges, and CRUD.
 - **Quick Start Counter (`demos/counter.js`)**: Minimal reactive counter.
-- **Backoffice (`demos/backoffice/`)**: Several screens with login, search, editing, and a simulated API, in ES modules.
+- **Backoffice (`demos/backoffice/`)**: Several screens with login, search, tabs, forms, a long list, and a simulated API, in ES modules.
 
 ## Tests
 

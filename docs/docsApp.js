@@ -89,6 +89,28 @@ const user = resource(userId, loadUser);
 
 const saveUser = action(() => new Promise(resolve => setTimeout(() => resolve("Saved"), 1000)));
 
+const contact = createForm({
+    initial: { name: "", mail: "" },
+    validate: ({ name, mail }) => ({
+        name: !name && "Write your name",
+        mail: !mail.includes("@") && "Write a valid email"
+    }),
+    save: values => new Promise(resolve => setTimeout(() => resolve(`Hello, ${values.name}`), 600))
+});
+
+const rows = Array.from({ length: 20000 }, (_, index) => ({ id: index + 1 }));
+
+const message = lazy(() => import("../src/hui.module.js"), "p");
+const isOpen = signal(false);
+
+function field(text, name, control) {
+    return label(
+        text,
+        control.$field(contact, name).$class("block w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"),
+        when(contact.error(name), () => p(contact.error(name)).$class("text-rose-600 dark:text-rose-400"))
+    ).$class("block mb-2");
+}
+
 // ---------------------------------------------------------------------------
 // Page content
 // ---------------------------------------------------------------------------
@@ -119,6 +141,9 @@ const NAV_GROUPS = [
             { id: "api-guard", text: "guard()", terms: "guard errors fallback retry" },
             { id: "api-resource", text: "resource(), refresh()", terms: "resource hui-data load fetch isLoading isRetrying error reload cache retries refresh clearCache" },
             { id: "api-action", text: "action()", terms: "action hui-data save run isRunning error result" },
+            { id: "api-forms", text: "createForm(), $field()", terms: "createForm $field hui-forms validate errors submit reset isDirty isSaving form" },
+            { id: "api-list", text: "virtualList()", terms: "virtualList hui-list long lists rows scroll performance" },
+            { id: "api-lazy", text: "lazy()", terms: "lazy hui-router import download on demand isLoading" },
             { id: "api-core", text: "newApp()", terms: "newApp core mount" },
             { id: "api-shared", text: "$class, $attr, $on...", terms: "$class $id $style $attr $on shared methods" },
             { id: "api-tag", text: "tag(name, ...children)", terms: "tag svg fieldset custom elements any" },
@@ -276,7 +301,7 @@ const API_ITEMS = [
             ["`load(source, { signal })`", "Returns the data. Pass `signal` to `fetch()` to cancel old requests."],
             ["`{ keepPrevious: true }`", "Shows the previous data while the next one arrives, for example in a search."],
             ["`{ retries: 2, shouldRetry }`", "Tries again after an error, waiting a little longer each time. `shouldRetry(error)` returns `false` for errors that would happen again. Meanwhile, `user.isRetrying()` is true."],
-            ["`{ cache: \"user\" }`", "Remembers the data: when the same source is needed again, it is shown at once and updated behind. Use a different name for each kind of data, and no cache in forms, which must start with the current data."],
+            ["`{ cache: \"user\" }`", "Remembers the data: when the same source is needed again, it is shown at once and updated behind. Several parts that ask for the same at the same time share one request. Use a different name for each kind of data, and no cache in forms, which must start with the current data."],
             ["`refresh(\"user\", ...)`", "Forgets the data cached with those names and reloads what is on the page. Call it after saving."],
             ["`clearCache()`", "Forgets everything. Call it when the session ends, or the next person could see data of the previous one."]
         ],
@@ -319,6 +344,80 @@ const API_ITEMS = [
         }
     },
     {
+        id: "api-forms",
+        title: "createForm({ initial, validate, save })",
+        tag: "hui-forms.js",
+        tagClasses: CORE_TAG,
+        borderClasses: CORE_BORDER,
+        intro: "Keeps the values and errors of a form. The error of a field appears when the user leaves it, or when saving, and disappears once it is corrected. hui has no validation rules: `validate` is yours. Load `hui-forms.js` after `hui.js` to use it.",
+        methodsTitle: "Methods",
+        methods: [
+            ["`input().$field(contact, \"mail\")`", "Connects an `input()`, `textarea()`, or `select()` with a field. A field that starts with a boolean is a checkbox, and one that starts with a number stays a number, or `null` if it is empty."],
+            ["`validate(values)`", "Returns the message of each wrong field."],
+            ["`contact.error(\"mail\")`", "A function that returns the error to show, or `null`."],
+            ["`contact.submit()`", "Saves, or shows the errors and focuses the first wrong field. `await` it to get `true` if it was saved. While it saves, calling it again is ignored."],
+            ["`contact.isDirty()`", "Tells if something is not saved: `router.confirmLeave(contact.isDirty)`."],
+            ["`contact.isSaving()`, `contact.result()`", "Tells if it is saving, and what the last save returned."],
+            ["`contact.saveError()`", "The error of the last save, if it does not belong to a field."],
+            ["`contact.values()`, `contact.set(name, value)`, `contact.reset(values)`", "Read and change the values from the code."],
+            ["`throw Object.assign(new Error(\"Rejected\"), { fields: { mail: \"Already used\" } })`", "Inside `save`, shows the fields that the server rejected."]
+        ],
+        example: {
+            setup: ["const contact = createForm({\n    initial: { name: \"\", mail: \"\" },\n    validate: ({ name, mail }) => ({\n        name: !name && \"Write your name\",\n        mail: !mail.includes(\"@\") && \"Write a valid email\"\n    }),\n    save: values => new Promise(resolve => setTimeout(() => resolve(`Hello, ${values.name}`), 600))\n});", field],
+            view: () =>
+                form(
+                    field("Name", "name", input()),
+                    field("Email", "mail", input()),
+                    button(() => contact.isSaving() ? "Saving..." : "Save")
+                        .$class("px-3 py-1.5 rounded-lg bg-indigo-600 text-white disabled:opacity-50")
+                        .$attr("disabled", contact.isSaving),
+                    p(contact.result).$class("mt-2")
+                ).$onSubmit(contact.submit)
+        }
+    },
+    {
+        id: "api-list",
+        title: "virtualList(items, getKey, view, options)",
+        tag: "hui-list.js",
+        tagClasses: CORE_TAG,
+        borderClasses: CORE_BORDER,
+        intro: "Like `each()`, for lists of thousands of rows: it shows a box with its own scroll, where only the rows near the visible part exist. Load `hui-list.js` after `hui.js` to use it. With a few hundred rows, `each()` is enough.",
+        methodsTitle: "Options",
+        methods: [
+            ["`rowHeight`", "The height of every row, in pixels. What does not fit is hidden."],
+            ["`height`", "The height of the box, with its unit: `\"400px\"`, `\"60vh\"`."],
+            ["Limits", "A row that moves far away is removed, along with what was written in it: keep that in a signal. The search of the browser (Ctrl+F) only finds the rows that exist, so offer your own."]
+        ],
+        example: {
+            setup: ["const rows = Array.from({ length: 20000 }, (_, index) => ({ id: index + 1 }));"],
+            view: () =>
+                virtualList(rows, row => row.id, row => p(() => `Row ${row().id}`), { rowHeight: 28, height: "140px" })
+                    .$attr("aria-label", "Rows")
+        }
+    },
+    {
+        id: "api-lazy",
+        title: "lazy(load, name)",
+        tag: "hui-router.js",
+        tagClasses: CORE_TAG,
+        borderClasses: CORE_BORDER,
+        intro: "A component whose file is downloaded the first time it is used, and only once. In the routes, the previous screen stays until the new one is ready, so the app starts quickly no matter how many screens it has.",
+        methodsTitle: "Parameters",
+        methods: [
+            ["`load`", "Imports the module: `() => import(\"./pages/users.js\")`."],
+            ["`name`", "The component that the module exports: `\"usersPage\"`. By default, its default export."],
+            ["If the download fails", "The error appears where the component is used: in `onError` of the router, or in `guard()`. Its `retry()` downloads the file again."]
+        ],
+        example: {
+            setup: ["// The same as the function p(), but downloaded from a module when the button is clicked\nconst message = lazy(() => import(\"./hui.module.js\"), \"p\");\nconst isOpen = signal(false);"],
+            view: () =>
+                div(
+                    button("Show").$class("px-3 py-1.5 rounded-lg bg-indigo-600 text-white").$onClick(() => isOpen.set(true)),
+                    when(isOpen, () => div(message("Downloaded")).$class("mt-2"))
+                )
+        }
+    },
+    {
         id: "api-core",
         title: "newApp(component, selector)",
         tag: "Core Registry",
@@ -349,7 +448,7 @@ const API_ITEMS = [
             ["`.$id(id)`", "Sets the element ID."],
             ["`.$style(property, value)`", "Sets an inline CSS property, including variables such as `--gap`."],
             ["`.$attr(name, value)`", "Sets any attribute. `false`, `null`, and `undefined` remove it."],
-            ["`.$on(event, handler)`", "Listens to any event."]
+            ["`.$on(event, handler)`", "Listens to any event. Repeating a handler, such as two `$onClick()`, runs all of them in order."]
         ],
         example: {
             setup: ["const isLocked = signal(false);"],
@@ -735,7 +834,7 @@ const PATTERNS = [
     {
         id: "pattern-forms",
         title: "Controlled Forms & Inputs",
-        intro: "Bind state directly through `.$onInput()` or `.$onKeyDown()`:",
+        intro: "Bind state directly through `.$onInput()` or `.$onKeyDown()`. To validate and save several fields, use `createForm()`:",
         example: {
             setup: ["const members = [\"Alice\", \"Bob\", \"Carol\"];\nconst query = signal(\"\");\nconst matches = computed(() => members.filter(name => name.toLowerCase().includes(query().toLowerCase())));"],
             view: () =>
@@ -1003,7 +1102,7 @@ function apiCard({ id, title, tag, tagClasses, borderClasses, intro, methods, me
             methods.map(([name, description]) => li(
                 withCode(name, "font-bold"), " — ", withCode(description, INLINE_CODE)
             ))
-        ).$class("text-xs font-mono text-slate-700 dark:text-slate-300 space-y-1.5 mb-4 pl-3 border-l-2 border-indigo-200 dark:border-indigo-900/60"),
+        ).$class("text-xs font-mono text-slate-700 dark:text-slate-300 break-words space-y-1.5 mb-4 pl-3 border-l-2 border-indigo-200 dark:border-indigo-900/60"),
         liveExample(example)
     ).$id(id).$class(`api-item scroll-mt-24 p-6 ${CARD} ${borderClasses ?? CARD_BORDER}`);
 }
@@ -1115,17 +1214,15 @@ function routing() {
     return docsSection("routing", sectionTitle("Large Apps", "Apps with Several Screens"),
         lead(withCode("`hui-router.js` gives each screen its own address, such as `/users/5`. Links change the screen without loading the page again; reloading, sharing an address, Back, and Forward work as in any website. Load it after `hui.js`, or import it as a module:", INLINE_CODE)),
         codeBlock(`import { a, button, div, main, nav, newApp, p, signal } from "./hui.module.js";
-import { createRouter } from "./hui-router.module.js";
-import { loginPage } from "./pages/login.js";
-import { usersPage } from "./pages/users.js";
+import { createRouter, lazy } from "./hui-router.module.js";
 
 const session = signal(null);
 
 const router = createRouter({
     routes: {
         "/": () => p("Home"),
-        "/login": loginPage,
-        "/users": usersPage,
+        "/login": lazy(() => import("./pages/login.js"), "loginPage"), // downloaded when it is opened
+        "/users": lazy(() => import("./pages/users.js"), "usersPage"),
         "/users/:id": ({ id }) => p("User ", id)
     },
     notFound: ({ path }) => p("There is nothing at ", path),
@@ -1143,15 +1240,33 @@ newApp(() => div(
             li(withCode("`router.view()` — The place where the screens are shown.")),
             li(withCode("`router.href(address)` — The address for a link. Use it instead of relative links, which depend on the current address.")),
             li(withCode("`router.navigate(address, { replace })` — Goes to an address from the code. Returns a promise: `false` if the user decided to stay.")),
-            li(withCode("`router.path()`, `router.query()`, `router.isActive(address)` — Read the current address, and update what reads them.")),
+            li(withCode("`router.navigateFromHere()` — Inside a component, returns a `navigate()` that does nothing once the user leaves the screen. Use it after saving: `const goTo = router.navigateFromHere()`.")),
+            li(withCode("`router.path()`, `router.query()`, `router.isActive(address)` — Read the current address, and update what reads them. `/users` is also active in `/users/5`, except with `{ exact: true }`.")),
+            li(withCode("`router.isLoading()` — True while a screen made with `lazy()` is downloading, for example to show a bar.")),
             li(withCode("`router.setQuery({ q: \"ana\" })` — Changes `?q=ana` and keeps the screen: useful for searches and pages.")),
             li(withCode("`router.confirmLeave(isDirty)` — Inside a component, asks before leaving it while `isDirty()` is true.")),
             li(withCode("`router.setTitle(title)` — Inside a component, sets the title of the page. With a function, it follows its data: `() => user()?.name ?? \"User\"`.")),
             li(withCode("`router.stop()` — Stops following the address."))
         ).$class("mt-4 mb-4 list-disc list-inside space-y-1.5 text-sm text-slate-600 dark:text-slate-300"),
+        h3("Sections with a shared part").$class("mt-6 text-lg font-bold text-slate-900 dark:text-white mb-2"),
+        note(withCode("When several screens share a part, such as the tabs of a user, group them. The `layout` receives the params and the place of its screens, and it is not created again while the user moves between them, so it keeps its data and what was written in it. A group can contain other groups.")),
+        div(codeBlock(`function userLayout({ id }, view) {
+    return div(
+        a("Details").$href(router.href(\`/users/\${id}\`)),
+        a("Notes").$href(router.href(\`/users/\${id}/notes\`)),
+        view
+    );
+}
+
+// In the routes
+"/users/:id": {
+    layout: userLayout,
+    routes: { "/": userDetails, "/notes": userNotes }
+}`)).$class("mb-4"),
+        note("Back and Forward return to the position where each screen was, even if its data arrives later."),
         note(withCode("When the screen changes, the keyboard focus moves to its `h1`, and screen readers announce the title of the page.")),
         note(withCode("`canEnter()` only decides what to show. Anyone can change the code that runs in their browser, so the API must check every permission again.")),
-        note("The ", a("backoffice demo").$href("demos/backoffice/").$class("font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"), " puts it all together: login, search, details, editing, and errors.")
+        note("The ", a("backoffice demo").$href("demos/backoffice/").$class("font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"), " puts it all together: login, search, tabs, forms, a long list, and errors.")
     );
 }
 
@@ -1392,7 +1507,7 @@ function highlightCode(raw) {
         { type: 'tag',  regex: /<!DOCTYPE\s+\w+>|<\/?[a-zA-Z][\w-]*(?:\s+[^>]*?)?\/?>/ },
         { type: 'kw',   regex: /\b(?:function|return|let|const|var|if|else|for|typeof|new|async|await|import|export|from)\b/ },
         { type: 'num',  regex: /\b\d+\b/ },
-        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup|tag|resource|action|createRouter|guard|refresh|clearCache)\b|\$(?:class|append|style|attr|on|id|src|alt|onClick|onSubmit|onInput|onChange|onKeyDown|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
+        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup|tag|resource|action|createRouter|guard|refresh|clearCache|createForm|virtualList|lazy)\b|\$(?:class|append|style|attr|on|id|src|alt|onClick|onSubmit|onInput|onChange|onKeyDown|field|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
     ];
 
     const masterRegex = new RegExp(tokens.map(t => "(" + t.regex.source + ")").join("|"), "g");

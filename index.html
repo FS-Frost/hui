@@ -16,6 +16,7 @@
             window.HUI_BUILD_HASH = "__BUILD_HASH__";
         </script>
         <script src="./src/hui.js?v=__BUILD_HASH__"></script>
+        <script src="./src/hui-forms.js?v=__BUILD_HASH__"></script>
         <script src="./demos/todoApp.js?v=__BUILD_HASH__"></script>
         <script src="./demos/userTable.js?v=__BUILD_HASH__"></script>
         <script src="./demos/counter.js?v=__BUILD_HASH__"></script>
@@ -203,7 +204,7 @@
             function backofficeCard() {
                 return linkCard(
                     "A system with several screens",
-                    ["Login, a list with search, details, and editing. Each screen has its own address, which you can reload and share. It uses ", fileName("hui-router.js"), " and ", fileName("hui-data.js"), ", with a simulated API."],
+                    ["Login, a list with search, a user with tabs, forms, and a list of 5,000 entries. Each screen has its own address, which you can reload and share, and is downloaded when it is opened. It uses all the optional files of hui, with a simulated API."],
                     "Open the backoffice",
                     "demos/backoffice/"
                 );
@@ -226,7 +227,7 @@
                     },
                     "app-table": {
                         title: "User Directory",
-                        desc: "Dynamic management table with real-time search, status badges, and dynamic rows.",
+                        desc: "Dynamic management table with real-time search, status badges, and forms with an error for each field.",
                         filename: "demos/userTable.js"
                     },
                     "app-counter": {
@@ -270,7 +271,7 @@
                         { type: 'str',  regex: /(?:'[^'\\]*(?:\\.[^'\\]*)*'|"[^"\\]*(?:\\.[^"\\]*)*"|`[\s\S]*?`)/ },
                         { type: 'kw',   regex: /\b(?:function|return|let|const|var|if|else|for|typeof|new|async|await)\b/ },
                         { type: 'num',  regex: /\b\d+\b/ },
-                        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup|tag|resource|action|createRouter|guard|refresh|clearCache)\b|\$(?:class|append|style|attr|on|id|src|alt|onClick|onSubmit|onInput|onChange|onKeyDown|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
+                        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup|tag|resource|action|createRouter|guard|refresh|clearCache|createForm|virtualList|lazy)\b|\$(?:class|append|style|attr|on|id|src|alt|onClick|onSubmit|onInput|onChange|onKeyDown|field|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
                     ];
 
                     const masterRegex = new RegExp(tokens.map(t => '(' + t.regex.source + ')').join('|'), 'g');
