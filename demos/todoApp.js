@@ -124,6 +124,7 @@ function todoApp() {
     );
 }
 
+// eslint-disable-next-line no-unused-vars -- index.html uses it
 function initTodoApp(selector) {
     newApp(todoApp, selector);
 }

@@ -293,7 +293,8 @@ function createHuiForms({ signal, computed, effect, untracked, each, getInspecto
         function createInputHandler({ first, write }) {
             return (event) => {
                 const target = /** @type {HTMLInputElement} */ (event.target);
-                if (target.type === "file") write(Array.isArray(first) ? [...target.files] : target.files[0] ?? null);
+                const files = [...target.files ?? []];
+                if (target.type === "file") write(Array.isArray(first) ? files : files[0] ?? null);
                 else if (typeof first === "boolean") write(target.checked);
                 else if (typeof first === "number") write(target.value === "" ? null : Number(target.value));
                 else write(target.value);
@@ -618,7 +619,7 @@ function createHuiForms({ signal, computed, effect, untracked, each, getInspecto
                 saved.set(sent); // What was written meanwhile is still unsaved
                 report?.finished("done");
                 return true;
-            } catch (reason) {
+            } catch (/** @type {any} */ reason) {
                 report?.finished("failed", reason);
                 const hasKnownField = Object.keys(reason?.fields ?? {}).some(name => Object.hasOwn(sent, name));
                 if (hasKnownField) {
@@ -666,8 +667,9 @@ function createHuiForms({ signal, computed, effect, untracked, each, getInspecto
     return { createForm };
 }
 
-if (!globalThis.hui) throw new Error("hui: load hui.js before hui-forms.js");
-if (!globalThis.hui.createForm) Object.assign(globalThis.hui, createHuiForms(globalThis.hui));
-
-/** @type {ReturnType<typeof createHuiForms>["createForm"]} */
-globalThis.createForm = globalThis.hui.createForm;
+{
+    const page = /** @type {any} */ (globalThis);
+    if (!page.hui) throw new Error("hui: load hui.js before hui-forms.js");
+    if (!page.hui.createForm) Object.assign(page.hui, createHuiForms(page.hui));
+    page.createForm = page.hui.createForm; // Not var, so that a script can declare that name for itself
+}

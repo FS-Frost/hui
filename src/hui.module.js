@@ -8,4 +8,4 @@ export const {
     li, pre, code, strong, span, h1, h2, h3, h4,
     p, a, img, button, form, label, input, textarea, select,
     option, table, thead, tbody, tr, th, td, dialog
-} = /** @type {ReturnType<typeof createHui>} */ (globalThis.hui);
+} = /** @type {ReturnType<typeof createHui>} */ (/** @type {any} */ (globalThis).hui);

@@ -2,4 +2,4 @@
 import "./hui.js";
 import "./hui-data.js";
 
-export const { resource, action, refresh, clearCache, pagedResource, storedSignal, liveSignal, whenLoaded, onRequestError } = /** @type {ReturnType<typeof createHuiData>} */ (globalThis.hui);
+export const { resource, action, refresh, clearCache, pagedResource, storedSignal, liveSignal, whenLoaded, onRequestError } = /** @type {ReturnType<typeof createHuiData>} */ (/** @type {any} */ (globalThis).hui);

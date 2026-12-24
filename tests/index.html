@@ -18,13 +18,14 @@
             .test-paused { animation: test-move 40ms paused; }
             .test-fade { transition: opacity 60ms; opacity: 0; }
         </style>
-        <script src="../src/hui.js"></script>
-        <script src="../src/hui-data.js"></script>
-        <script src="../src/hui-router.js"></script>
-        <script src="../src/hui-forms.js"></script>
-        <script src="../src/hui-list.js"></script>
-        <script src="../src/hui-dialog.js"></script>
-        <script src="../src/hui-test.js"></script>
+        <script>
+            // With ?min, the same tests run on the compressed file
+            const isMin = new URLSearchParams(location.search).has("min");
+            const files = isMin
+                ? ["../dist/hui.min.js"]
+                : ["hui", "hui-data", "hui-router", "hui-forms", "hui-list", "hui-dialog"].map(name => `../src/${name}.js`);
+            for (const file of [...files, "../src/hui-test.js"]) document.write(`<script src="${file}"><\/script>`);
+        </script>
     </head>
 
     <body>

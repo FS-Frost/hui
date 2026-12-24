@@ -43,12 +43,13 @@ function createHuiDialog({ effect, onCleanup, untracked, dialog }) {
                     reject(reason);
                 }
             }));
-            if (isClosed) return stop();
+            const opened = /** @type {HTMLDialogElement | null} */ (element);
+            if (isClosed || !opened) return stop();
 
-            element.addEventListener("close", closeWithoutAnswer); // Escape
+            opened.addEventListener("close", closeWithoutAnswer); // Escape
             document.addEventListener("hui-navigate", closeWithoutAnswer); // Sent by hui-router.js
-            document.body.append(element);
-            element.showModal();
+            document.body.append(opened);
+            opened.showModal();
 
             try {
                 onCleanup(closeWithoutAnswer);
@@ -61,8 +62,9 @@ function createHuiDialog({ effect, onCleanup, untracked, dialog }) {
     return { openDialog };
 }
 
-if (!globalThis.hui) throw new Error("hui: load hui.js before hui-dialog.js");
-if (!globalThis.hui.openDialog) Object.assign(globalThis.hui, createHuiDialog(globalThis.hui));
-
-/** @type {ReturnType<typeof createHuiDialog>["openDialog"]} */
-globalThis.openDialog = globalThis.hui.openDialog;
+{
+    const page = /** @type {any} */ (globalThis);
+    if (!page.hui) throw new Error("hui: load hui.js before hui-dialog.js");
+    if (!page.hui.openDialog) Object.assign(page.hui, createHuiDialog(page.hui));
+    page.openDialog = page.hui.openDialog; // Not var, so that a script can declare that name for itself
+}

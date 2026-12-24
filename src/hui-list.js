@@ -109,8 +109,9 @@ function createHuiList({ signal, computed, effect, onCleanup, untracked, flushUp
     return { virtualList };
 }
 
-if (!globalThis.hui) throw new Error("hui: load hui.js before hui-list.js");
-if (!globalThis.hui.virtualList) Object.assign(globalThis.hui, createHuiList(globalThis.hui));
-
-/** @type {ReturnType<typeof createHuiList>["virtualList"]} */
-globalThis.virtualList = globalThis.hui.virtualList;
+{
+    const page = /** @type {any} */ (globalThis);
+    if (!page.hui) throw new Error("hui: load hui.js before hui-list.js");
+    if (!page.hui.virtualList) Object.assign(page.hui, createHuiList(page.hui));
+    page.virtualList = page.hui.virtualList; // Not var, so that a script can declare that name for itself
+}

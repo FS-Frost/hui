@@ -2,4 +2,4 @@
 import "./hui.js";
 import "./hui-test.js";
 
-export const { mountTest } = /** @type {ReturnType<typeof createHuiTest>} */ (globalThis.hui);
+export const { mountTest } = /** @type {ReturnType<typeof createHuiTest>} */ (/** @type {any} */ (globalThis).hui);

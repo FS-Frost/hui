@@ -305,6 +305,7 @@ function userTableApp() {
     );
 }
 
+// eslint-disable-next-line no-unused-vars -- index.html uses it
 function initUserTable(selector) {
     newApp(userTableApp, selector);
 }

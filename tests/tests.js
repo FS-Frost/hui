@@ -1,4 +1,4 @@
-// Tests of hui.js, hui-data.js, hui-router.js and hui-forms.js. Open tests/index.html in a browser: there is nothing to install.
+// Tests of the files of src/. Run "bun test", or open tests/index.html in a browser. With ?min, it uses the compressed file.
 
 const tests = [];
 const test = (name, run) => tests.push({ name, run });
@@ -24,7 +24,7 @@ function throws(run, text) {
     try {
         run();
     } catch (error) {
-        if (!error.message.includes(text)) throw new Error(`unexpected error: ${error.message}`);
+        if (!error.message.includes(text)) throw new Error(`unexpected error: ${error.message}`, { cause: error });
         return;
     }
     throw new Error(`expected an error with "${text}"`);
@@ -2702,6 +2702,16 @@ test("hui-dev: without it, the core does not report anything", () => {
     equal([hui.getInspector(), Object.keys(hui).includes("getInspector")], [null, false]);
 });
 
+// --- Types ---
+
+test("types: hui-globals.d.ts declares every global function", async () => {
+    const types = await (await fetch("../src/hui-globals.d.ts")).text();
+    const core = await (await fetch("../src/hui.js")).text();
+    const declared = core.slice(core.lastIndexOf("var {"));
+    const isDeclared = (name) => new RegExp(`declare var ${name}:`).test(types) || new RegExp(`\\b${name}\\b`).test(declared);
+    equal(Object.keys(hui).filter(name => !["resource", "action", "createRouter"].includes(name) && !isDeclared(name)), []);
+});
+
 // --- Documentation ---
 
 const SOURCE_FILES = ["hui.js", "hui-data.js", "hui-router.js", "hui-forms.js", "hui-list.js", "hui-dialog.js", "hui-test.js", "hui-dev.js"];
@@ -3178,7 +3188,7 @@ async function runTests() {
 
 runTests().then(results => {
     const failures = results.filter(result => result.failure);
-    window.testResults = { total: results.length, failures };
+    window.testResults = results; // For tests/browser.test.js
     document.title = failures.length === 0 ? "✓ hui tests" : `✗ ${failures.length} hui tests`;
 
     newApp(() => div(

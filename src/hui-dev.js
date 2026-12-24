@@ -51,8 +51,8 @@ function startHuiDev(hui) {
     const NARROW_SCREEN = window.matchMedia("(max-width: 640px)");
     const OPEN_KEY = "hui-dev";
     const SETTINGS_KEY = "hui-dev-panel";
-    const LIBRARY_FILE = /\/hui(-\w+)?(\.module)?\.js(\?|$)/;
-    const CORE_FILE = /\/hui(-dev)?(\.module)?\.js(\?|$)/;
+    const LIBRARY_FILE = /\/hui(-\w+)?(\.module)?(\.min)?\.js(\?|$)/;
+    const CORE_FILE = /\/hui(-dev|-core)?(\.module)?(\.min)?\.js(\?|$)/;
     const DATA_FILE = /\/hui-data\.js(\?|$)/;
 
     // Signals inside hui-data.js. The first ones are what the app created, so they take its name: "users", not "users.shownData"
@@ -102,8 +102,9 @@ function startHuiDev(hui) {
      * @returns {Frame[]}
      */
     function getFrames(node) {
-        if (!readFramesOf.has(node)) readFramesOf.set(node, readFrames(createdAt.get(node)?.stack));
-        return readFramesOf.get(node);
+        const frames = readFramesOf.get(node) ?? readFrames(createdAt.get(node)?.stack);
+        readFramesOf.set(node, frames);
+        return frames;
     }
 
     const isAppFrame = (/** @type {Frame} */ { url }) => !LIBRARY_FILE.test(url);
@@ -116,11 +117,10 @@ function startHuiDev(hui) {
      * @returns {Promise<string[]>}
      */
     function readLines(url) {
-        if (!sources.has(url)) {
-            const lines = fetch(url).then(response => response.text()).then(text => text.split("\n"), () => /** @type {string[]} */ ([]));
-            sources.set(url, lines);
-        }
-        return sources.get(url);
+        const lines = sources.get(url)
+            ?? fetch(url).then(response => response.text()).then(text => text.split("\n"), () => /** @type {string[]} */ ([]));
+        sources.set(url, lines);
+        return lines;
     }
 
     /**
@@ -155,8 +155,9 @@ function startHuiDev(hui) {
      * @returns {Promise<SignalName>}
      */
     function nameSignal(node) {
-        if (!signalNames.has(node)) signalNames.set(node, findSignalName(node));
-        return signalNames.get(node);
+        const name = signalNames.get(node) ?? findSignalName(node);
+        signalNames.set(node, name);
+        return name;
     }
 
     /**
@@ -193,7 +194,7 @@ function startHuiDev(hui) {
     function getComponents(scope) {
         /** @type {Map<string, Frame>} */
         const components = new Map();
-        for (let owner = scope; owner; owner = owner.owner) {
+        for (let owner = /** @type {Scope | null} */ (scope); owner; owner = owner.owner) {
             for (const frame of getAppFrames(owner)) {
                 if (frame.name && !components.has(frame.name)) components.set(frame.name, frame);
             }
@@ -216,7 +217,7 @@ function startHuiDev(hui) {
      * @returns {string}
      */
     function nameComponent(scope) {
-        for (let owner = scope; owner; owner = owner.owner) {
+        for (let owner = /** @type {Scope | null} */ (scope); owner; owner = owner.owner) {
             const named = getAppFrames(owner).find(({ name }) => name !== "");
             if (named) return named.name;
         }
@@ -366,8 +367,8 @@ function startHuiDev(hui) {
             if (list) listOfRow.set(node, list);
             const { target } = /** @type {ObserverNode} */ (node);
             if (!target) return;
-            if (!effectsOf.has(target)) effectsOf.set(target, new Set());
-            effectsOf.get(target).add(/** @type {ObserverNode} */ (node));
+            const effects = effectsOf.get(target) ?? new Set();
+            effectsOf.set(target, effects.add(/** @type {ObserverNode} */ (node)));
         },
 
         changed: (node, previous, value) => { getCurrent().changes.push({ node, previous, value }); },
@@ -503,7 +504,7 @@ function startHuiDev(hui) {
         /** @type {PanelSettings} */
         const defaults = { box: null, tab: "changes", filter: "", showsInternal: false, highlights: true };
         try {
-            return { ...defaults, ...JSON.parse(sessionStorage.getItem(SETTINGS_KEY)) };
+            return { ...defaults, ...JSON.parse(sessionStorage.getItem(SETTINGS_KEY) ?? "{}") };
         } catch {
             return defaults;
         }
@@ -670,7 +671,7 @@ function startHuiDev(hui) {
             item.append(line);
             const name = nameSignal(change.node);
             name.then(({ text, isInternal }) => {
-                line.querySelector(".name").textContent = `${text}:`;
+                /** @type {Element} */ (line.querySelector(".name")).textContent = `${text}:`;
                 if (isInternal) line.dataset.internal = "";
             });
             return name;
@@ -722,8 +723,9 @@ function startHuiDev(hui) {
         let namedCount = 0;
         for (const [target, node] of targets) {
             const name = namedCount++ < MAX_NAMED_PARTS ? nameComponent(node) : "others";
-            if (!groups.has(name)) groups.set(name, []);
-            groups.get(name).push(target);
+            const nodes = groups.get(name) ?? [];
+            nodes.push(target);
+            groups.set(name, nodes);
         }
         for (const [name, nodes] of groups) {
             const button = create("button", "part", nodes.length > 1 ? `${name} ×${nodes.length}` : name);
@@ -829,7 +831,7 @@ function startHuiDev(hui) {
             warnings.set(key, warning);
         }
         warning.count++;
-        warning.item.querySelector(".time").textContent = warning.count > 1 ? `${getClock()} · ×${warning.count}` : getClock();
+        /** @type {Element} */ (warning.item.querySelector(".time")).textContent = warning.count > 1 ? `${getClock()} · ×${warning.count}` : getClock();
         announce("warned");
         addEntry("warnings", warning.item);
     }
@@ -914,7 +916,7 @@ function startHuiDev(hui) {
     function findPart(element) {
         const own = [...getEffects(element), ...[...element.childNodes].flatMap(node => node instanceof Comment ? getEffects(node) : [])];
         if (own.length > 0) return { element, effects: own };
-        for (let node = element; node; node = node.parentElement) {
+        for (let node = /** @type {Element | null} */ (element); node; node = node.parentElement) {
             const effects = node === element ? [] : getEffects(node);
             if (effects.length === 0) effects.push(...getContentEffects(node));
             if (effects.length > 0) return { element: node, effects };
@@ -987,6 +989,7 @@ function startHuiDev(hui) {
     /** Explains the chosen part: its component, what it reads and how many times it was updated. It is called again after each update. */
     async function showInspection() {
         const count = ++inspectionCount;
+        if (!inspected) return;
         const { element } = inspected;
         const effects = inspected.effects.filter(effect => !effect.isDisposed);
         const text = element.textContent.trim().replace(/\s+/g, " ");
@@ -1024,7 +1027,7 @@ function startHuiDev(hui) {
             const own = getFrames(source).find(({ url }) => !CORE_FILE.test(url));
             const isOfLibrary = own && !isAppFrame(own); // What is inside a resource does not help
             const reader = listOfRow.get(source) ?? ("run" in source && !isOfLibrary ? source : null);
-            if (reader?.sources.size > 0 && depth < MAX_READ_DEPTH) line.append(await createReadList(reader, depth + 1));
+            if (reader && reader.sources.size > 0 && depth < MAX_READ_DEPTH) line.append(await createReadList(reader, depth + 1));
         }
         return list;
     }
@@ -1111,7 +1114,7 @@ function startHuiDev(hui) {
     highlightField.checked = settings.highlights;
     highlightField.addEventListener("change", () => saveSettings({ highlights: highlightField.checked }));
 
-    makeDraggable(panel.querySelector("header"), ({ left, top, ...size }, x, y) => ({ left: left + x, top: top + y, ...size }));
+    makeDraggable(/** @type {HTMLElement} */ (panel.querySelector("header")), ({ left, top, ...size }, x, y) => ({ left: left + x, top: top + y, ...size }));
     makeDraggable(get("resize"), ({ left, top, width, height }, x, y) => {
         // From the top left corner: the opposite one stays in its place
         const nextWidth = Math.max(width - x, MIN_SIZE.width);
@@ -1147,5 +1150,8 @@ function startHuiDev(hui) {
     else document.addEventListener("DOMContentLoaded", () => document.body.append(host));
 }
 
-if (!globalThis.hui) throw new Error("hui: load hui.js before hui-dev.js");
-if (!document.getElementById("hui-dev")) startHuiDev(globalThis.hui);
+{
+    const { hui } = /** @type {any} */ (globalThis);
+    if (!hui) throw new Error("hui: load hui.js before hui-dev.js");
+    if (!document.getElementById("hui-dev")) startHuiDev(hui);
+}

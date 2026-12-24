@@ -176,17 +176,29 @@ Two rules to remember:
 - Pass the signal or a function, not its value: `p("Count: ", count)` updates, but `p(`Count: ${count()}`)` is read only once.
 - Replace objects and arrays instead of changing them: `users.update(list => [...list, ana])` updates, but `users().push(ana)` goes unnoticed.
 
+## Compressed Files
+
+The files of `src/` work as they are. If you prefer a smaller download, these are generated each time that hui is published:
+
+| File | Contents |
+|---|---|
+| [`hui.min.js`](https://fs-frost.github.io/hui/dist/hui.min.js) | `hui.js` and the optional files, except `hui-test.js` and `hui-dev.js`. |
+| [`hui-core.min.js`](https://fs-frost.github.io/hui/dist/hui-core.min.js) | Only `hui.js`. |
+| [`hui.module.min.js`](https://fs-frost.github.io/hui/dist/hui.module.min.js) | The same as `hui.min.js`, to `import` everything from one file. |
+
+Download them next to your app, together with [`hui.min.d.ts`](https://fs-frost.github.io/hui/dist/hui.min.d.ts) or [`hui.module.min.d.ts`](https://fs-frost.github.io/hui/dist/hui.module.min.d.ts) if you want the types in the editor.
+
 ## Types in the Editor
 
-The types are JSDoc comments, so the editor suggests names and values without any setup. To see mistakes underlined in VS Code too, start the file with `// @ts-check`. If it uses the global functions instead of importing them, add `/// <reference path="./hui.js" />` below.
+The types are JSDoc comments, so the editor suggests names and values without any setup. To see mistakes underlined in VS Code too, start the file with `// @ts-check`. If it uses the global functions instead of importing them, add `/// <reference path="./hui.js" />` below, and `/// <reference path="./hui-globals.d.ts" />` for those of the optional files.
 
 ## Running Locally
 
 Clone the repository and serve the files with any local HTTP server:
 
 ```bash
-# Answers like GitHub Pages, so the inner addresses of the backoffice can be reloaded. Nothing to install:
-node dev-server.js
+# With Bun 1.5 or later. Answers like GitHub Pages, and reloads the open pages when you save a file:
+bun dev
 
 # Or any other, such as Python:
 python -m http.server 8000
@@ -202,7 +214,17 @@ Open `http://localhost:8000` to browse the interactive demos:
 
 Open `http://localhost:8000/tests/`. The tests run in the browser, with nothing to install.
 
-To run them from the terminal in a hidden Edge or Chrome, with Node.js 22 or later: `node tests/run.js`. GitHub runs them before publishing, and publishes nothing if one fails.
+Using hui needs no tools. To change hui itself, install [Bun](https://bun.com) 1.5 or later, which has them all, without dependencies:
+
+| Command | Description |
+|---|---|
+| `bun dev` | Starts the local server, and reloads the open pages when a file is saved. |
+| `bun test` | Runs the tests in a hidden Edge or Chrome, with the files of `src/` and with the compressed ones. |
+| `bun check` | Checks the types. |
+| `bun lint` | Looks for common mistakes. |
+| `bun run build` | Writes the compressed files in `dist/`. |
+
+GitHub runs the tests and both checks before publishing, and publishes nothing if one fails.
 
 To learn how the library works inside, see [How hui Works Inside](https://fs-frost.github.io/hui/docs.html#internals).
 
