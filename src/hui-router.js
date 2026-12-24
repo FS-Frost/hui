@@ -19,11 +19,29 @@
 /** @typedef {{ [route: string]: Route }} Routes */
 
 /**
+ * The params of a route: those of "/users/:id" are { id: string }.
+ * @template R
+ * @typedef {R extends `${infer Part}/${infer Rest}` ? RouteParams<Part> & RouteParams<Rest> : R extends `:${infer Name}` ? { [N in Name]: string } : {}} RouteParams
+ */
+
+/**
+ * A route with its params known, also the ones of the groups that contain it. Inner are the routes that it can contain.
+ * @template P, Inner
+ * @typedef {((params: P) => Child) | { layout?: (params: P, view: () => Child) => Child, routes: Inner }} TypedRoute
+ */
+
+/**
+ * The routes of an app. The params of the first two levels are known; from the third one, any name is accepted.
+ * @template R
+ * @typedef {{ [K in keyof R]: TypedRoute<RouteParams<K>, { [L in keyof R[K]]: TypedRoute<RouteParams<K> & RouteParams<L>, Routes> }> }} TypedRoutes
+ */
+
+/**
  * @typedef {Object} RouterOptions
- * @property {Routes} routes - A component for each route, such as "/users/:id". It receives the params.
  * @property {string} [base] - The folder of the app. By default, the folder of the page or its <base href>.
  * @property {(to: RouteLocation) => true | string} [canEnter] - Returns true, or the address to go to instead. It runs again when the signals it reads change.
  * @property {(params: { path: string }) => Child} [notFound] - Shown when no route matches.
+ * @property {boolean} [preload] - Downloads the screens of lazy() when the user points at or focuses a link to them, instead of when it is clicked. Not their data.
  * @property {(error: any, retry: () => void) => Child} [onError] - Shown when a screen fails. Without it, the screen is left empty.
  */
 
@@ -34,6 +52,7 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
      * @typedef {Object} LazyPart
      * @property {() => boolean} hasResult - Its component, or an error that nobody has seen yet.
      * @property {() => Promise<void>} start - Downloads it, only once.
+     * @property {() => void} preload - Downloads it before it is needed. If it fails, nobody sees it, and start() tries again.
      * @property {() => boolean} isDownloading
      */
 
@@ -80,9 +99,10 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
      * "/users": lazy(() => import("./pages/users.js"), "usersPage").
      * The router keeps the previous screen until the new one is ready.
      * @template Module
+     * @template {keyof Module & string} [Name="default" & keyof Module]
      * @param {() => Promise<Module>} load
-     * @param {keyof Module & string} [name] - The name that the file exports. By default, its default export.
-     * @returns {(...args: any[]) => Child}
+     * @param {Name} [name] - The name that the file exports. By default, its default export.
+     * @returns {(...args: Module[Name] extends (...args: infer Args) => any ? Args : any[]) => Child}
      */
     function lazy(load, name) {
         /** @typedef {(...args: any[]) => Child} Component - Of the app, so it receives whatever the app passes. */
@@ -90,6 +110,7 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
         /** @type {Promise<void> | null} */
         let request = null;
         let isErrorShown = false; // Then, the next use downloads it again
+        let isEarly = false; // Nobody needs it yet, so an error is not shown
 
         const hasResult = () => result.peek() !== null && !isErrorShown;
 
@@ -104,8 +125,16 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
                 }
                 result.set({ component });
             } catch (error) {
-                result.set({ error });
+                if (isEarly) request = null; // The next use tries again
+                else result.set({ error });
             }
+        }
+
+        /** Downloads the file before it is needed. */
+        function preload() {
+            if (request) return;
+            isEarly = true;
+            request = download();
         }
 
         /**
@@ -113,6 +142,7 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
          * @returns {Promise<void>}
          */
         function start() {
+            isEarly = false;
             if (isErrorShown) {
                 isErrorShown = false;
                 request = null;
@@ -139,7 +169,7 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
             };
         }
 
-        return Object.assign(component, { huiLazy: { hasResult, start, isDownloading: () => result() === null } });
+        return Object.assign(component, { huiLazy: { hasResult, start, preload, isDownloading: () => result() === null } });
     }
 
     /**
@@ -163,12 +193,13 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
 
     /**
      * Shows a component for each address. Links inside the app change the screen without loading the page again.
-     * @param {RouterOptions} options
+     * @template const R
+     * @param {RouterOptions & { routes: TypedRoutes<R> }} options - routes: a component for each route, such as "/users/:id". It receives the params.
      */
-    function createRouter({ routes, base, canEnter = () => true, notFound = () => p("Page not found"), onError }) {
+    function createRouter({ routes, base, canEnter = () => true, notFound = () => p("Page not found"), preload = false, onError }) {
         const baseUrl = new URL(base ?? ".", document.baseURI);
         const root = baseUrl.pathname.replace(/\/+$/, ""); // "" when the app is at the root of the site
-        const compiledRoutes = compileRoutes(routes);
+        const compiledRoutes = compileRoutes(/** @type {Routes} */ (routes));
 
         /** @type {Set<{ isDirty: () => boolean, ask: () => boolean | Promise<boolean> }>} */
         const leaveChecks = new Set();
@@ -611,6 +642,25 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
         }
 
         /**
+         * The address of the app that the link of an event opens. Null if there is no link, or the browser has to open it.
+         * @param {Event} event
+         * @returns {ParsedAddress | null}
+         */
+        function findTarget(event) {
+            const link = findLink(event);
+            if (!link) return null;
+            if (!["_self", "", null].includes(link.getAttribute("target")) || link.hasAttribute("download")) return null;
+
+            const url = new URL(link.getAttribute("href") ?? "", document.baseURI);
+            if (url.origin !== window.location.origin) return null;
+            if (url.pathname !== root && !url.pathname.startsWith(`${root}/`)) return null;
+
+            // The browser opens what is not a screen, such as a file in the folder of the app
+            const target = parse((url.pathname.slice(root.length) || "/") + url.search + url.hash);
+            return findRoute(target.path).route === null ? null : target;
+        }
+
+        /**
          * Opens the links of the app without loading the page again, and leaves the others to the browser.
          * @param {MouseEvent} event
          */
@@ -618,20 +668,24 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
             if (event.defaultPrevented || event.button !== 0) return;
             if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return; // New tab or download
 
-            const link = findLink(event);
-            if (!link) return;
-            if (!["_self", "", null].includes(link.getAttribute("target")) || link.hasAttribute("download")) return;
-
-            const url = new URL(link.getAttribute("href") ?? "", document.baseURI);
-            if (url.origin !== window.location.origin) return;
-            if (url.pathname !== root && !url.pathname.startsWith(`${root}/`)) return;
-
-            // The browser opens what is not a screen, such as a file in the folder of the app
-            const target = parse((url.pathname.slice(root.length) || "/") + url.search + url.hash);
-            if (findRoute(target.path).route === null) return;
-
+            const target = findTarget(event);
+            if (!target) return;
             event.preventDefault();
             navigate(target.url);
+        }
+
+        /**
+         * Downloads the screen of a link that the user is probably going to open.
+         * @param {Event} event
+         */
+        function handleInterest(event) {
+            const connection = /** @type {{ saveData?: boolean } | undefined} */ (/** @type {any} */ (navigator).connection);
+            const target = connection?.saveData ? null : findTarget(event);
+            if (!target) return;
+            const found = findRoute(target.path);
+            const parts = getLazyParts(found).filter(part => !part.hasResult());
+            if (parts.length === 0) return;
+            if (untracked(() => askPermission(target.url, found, readQuery(target.search))) === true) parts.forEach(part => part.preload());
         }
 
         /**
@@ -648,6 +702,8 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
             window.addEventListener("beforeunload", handleBeforeUnload);
             window.addEventListener("pagehide", saveVisit);
             document.addEventListener("click", handleClick);
+            const interests = preload ? ["pointerover", "focusin"] : [];
+            for (const name of interests) document.addEventListener(name, handleInterest);
 
             // The browser would restore the position before the screen is ready
             const { scrollRestoration } = history;
@@ -660,6 +716,7 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
                 window.removeEventListener("popstate", handlePopState);
                 window.removeEventListener("beforeunload", handleBeforeUnload);
                 document.removeEventListener("click", handleClick);
+                for (const name of interests) document.removeEventListener(name, handleInterest);
             });
         });
 

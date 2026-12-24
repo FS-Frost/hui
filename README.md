@@ -90,7 +90,7 @@ To use the web components of a library, see `tag()` in [Builders](#builders).
 
 | Function | Description |
 |---|---|
-| `createRouter({ routes, canEnter, notFound, onError, base })` | Shows a component for each address, such as `/users/:id`. A route can also be `{ layout, routes }`, to share a part between several screens. |
+| `createRouter({ routes, canEnter, notFound, onError, preload, base })` | Shows a component for each address, such as `/users/:id`. With `preload: true`, it downloads the screens of `lazy()` when the user points at their link. A route can also be `{ layout, routes }`, to share a part between several screens. |
 | `lazy(load, name)` | A component whose file is downloaded when it is first used: `lazy(() => import("./users.js"), "usersPage")`. |
 | `router.view()` | The place where the screens are shown. |
 | `router.href(to)`, `router.navigate(to)` | The address of a link, and going to it from the code. |

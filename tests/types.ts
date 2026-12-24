@@ -93,6 +93,33 @@ defineElement("user-row", { name: "" }, ({ nmae }) => p(nmae));
 // @ts-expect-error -- a number
 defineElement("user-row", { age: 0 }, ({ age }) => p(age.set("1")));
 
+// --- Routes ---
+
+const noteScreen = ({ note }: { note: string }) => p(note);
+createRouter({
+    routes: {
+        "/": () => p("Home"),
+        "/users/:id": ({ id }) => p(id),
+        "/notes/:note": noteScreen,
+        "/teams/:team": {
+            layout: ({ team }, view) => div(team, view),
+            routes: { "/": ({ team }) => p(team), "/notes/:note": ({ team, note }) => p(team, note), "/last/:note": lazy(async () => ({ noteScreen }), "noteScreen") }
+        }
+    },
+    preload: true
+}).href("/users/5");
+
+// @ts-expect-error -- a wrong name
+createRouter({ routes: { "/users/:id": ({ idd }) => p(idd) } });
+// @ts-expect-error -- it needs another param
+createRouter({ routes: { "/users/:id": noteScreen } });
+// @ts-expect-error -- also with lazy()
+createRouter({ routes: { "/users/:id": lazy(async () => ({ noteScreen }), "noteScreen") } });
+// @ts-expect-error -- also in a group
+createRouter({ routes: { "/users/:id": { routes: { "/files/:file": ({ id, fil }) => p(id, fil) } } } });
+// @ts-expect-error -- the file does not export it
+lazy(async () => ({ noteScreen }), "notesScreen");
+
 // --- Forms ---
 
 const member = createForm({

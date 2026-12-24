@@ -32,6 +32,7 @@ export const router = createRouter({
     },
     notFound: lazy(() => import("./pages/notFound.js"), "notFoundPage"),
     onError: errorPage,
+    preload: true,
 
     // This only decides which screen to show. A real API must check the permissions again
     canEnter(to) {

@@ -1755,6 +1755,7 @@ const router = createRouter({
     },
     notFound: ({ path }) => p("There is nothing at ", path),
     onError: (error, retry) => button("This screen failed. Try again").$onClick(retry),
+    preload: true, // Downloads a screen when the user points at its link, before the click
 
     // Returns true, or the address to go to instead. It runs again when the session changes
     canEnter: to => to.route === "/login" || session() ? true : \`/login?next=\${encodeURIComponent(to.url)}\`
@@ -1791,6 +1792,8 @@ newApp(() => div(
     layout: userLayout,
     routes: { "/": userDetails, "/notes": userNotes }
 }`)),
+        note(withCode("With `preload: true`, pointing at a link or focusing it downloads the file of its screen, but not its data. It does nothing if `canEnter()` does not allow the screen, or if the user asked the browser to save data.")),
+        note(withCode("The editor knows the params of each route: in `\"/users/:id\"`, writing `params.idd` is an error, also in the components of `lazy()` that declare their params. In groups inside other groups, only the first two levels are checked. The addresses of `router.href()` are plain text, so a wrong one shows `notFound`.")),
         note("Back and Forward return to the position where each screen was, even if its data arrives later."),
         note(withCode("When the screen changes, the keyboard focus moves to its `h1`, and screen readers announce the title of the page.")),
         note(withCode("`canEnter()` only decides what to show. Anyone can change the code that runs in their browser, so the API must check every permission again.")),

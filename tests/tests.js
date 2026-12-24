@@ -1694,6 +1694,35 @@ test("lazy: a failed download shows onError, and can be tried again", async () =
     });
 });
 
+test("lazy: with preload, pointing at a link downloads its screen, unless it is protected", async () => {
+    const file = createFile({ default: () => p("ready") });
+    const secret = createFile({ default: () => p("secret") });
+    const routes = { "/": () => p("home"), "/lazy": lazy(file.load), "/secret": lazy(secret.load) };
+    const canEnter = ({ path }) => path === "/secret" ? "/" : true;
+    const pointAt = (router, path, event = "pointerover") => {
+        const link = a({ href: router.href(path) }, span("x"));
+        sandbox.append(link);
+        link.firstChild.dispatchEvent(new Event(event, { bubbles: true }));
+    };
+    await withRouter("/", { routes, canEnter }, async (router) => {
+        pointAt(router, "/lazy");
+        equal(file.downloads, 0);
+    });
+    await withRouter("/", { routes, canEnter, preload: true }, async (router) => {
+        pointAt(router, "/secret");
+        pointAt(router, "/lazy");
+        pointAt(router, "/lazy", "focusin");
+        equal([secret.downloads, file.downloads, router.isLoading()], [0, 1, false]);
+        await file.fail("offline"); // Nobody was waiting for it
+        equal([sandbox.textContent.startsWith("home"), loggedErrors.length], [true, 0]);
+        pointAt(router, "/lazy");
+        equal(file.downloads, 2);
+        const isOpen = router.navigate("/lazy");
+        await file.finish();
+        equal([await isOpen, file.downloads, find("p").textContent], [true, 2, "ready"]);
+    });
+});
+
 test("lazy: a protected screen is not downloaded", async () => {
     const secret = createFile({ default: () => p("secret") });
     const login = createFile({ default: () => p("login") });
