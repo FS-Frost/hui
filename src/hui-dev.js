@@ -91,6 +91,7 @@ function startHuiDev(hui) {
         return [...components.values()].join(" in ") || "code without a name";
     }
 
+    /** A short text for a value. */
     function describeValue(value) {
         let text;
         try {
@@ -129,6 +130,7 @@ function startHuiDev(hui) {
         flushed: finishUpdate
     });
 
+    /** Closes the current update and adds it to the panel. */
     function finishUpdate() {
         if (!current) return;
         const update = current;
@@ -179,6 +181,7 @@ function startHuiDev(hui) {
     const [panel, openButton, highlightField, empty] = ["panel", "open", "highlight", "empty"].map(get);
     const list = shadow.querySelector("ol");
 
+    /** Opens or closes the panel, and remembers it for this tab. */
     function setOpen(isOpen) {
         panel.hidden = !isOpen;
         openButton.hidden = isOpen;
@@ -194,6 +197,7 @@ function startHuiDev(hui) {
     get("close").addEventListener("click", () => setOpen(false));
     get("clear").addEventListener("click", () => list.replaceChildren(empty));
 
+    /** Adds a line of text to an update, and returns it. */
     function addLine(item, className, text) {
         const line = document.createElement("p");
         line.className = className;

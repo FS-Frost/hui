@@ -24,6 +24,7 @@ function createHuiForms({ signal, computed, untracked }) {
         document.addEventListener(event, () => { isPointerDown = false; }, true);
     }
 
+    /** Runs something now or, if a click is in progress, once it ends. */
     function afterPointer(run) {
         if (!isPointerDown) return run();
         const controller = new AbortController();
@@ -60,6 +61,7 @@ function createHuiForms({ signal, computed, untracked }) {
         });
         const isDirty = computed(() => Object.keys(values()).some(name => !Object.is(values()[name], saved()[name])));
 
+        /** Explains a wrong field name, which would otherwise go unnoticed. */
         function checkName(name) {
             if (!Object.hasOwn(values.peek(), name)) {
                 throw new Error(`hui: the form has no field "${String(name)}". Add it to "initial"`);
@@ -78,10 +80,12 @@ function createHuiForms({ signal, computed, untracked }) {
             if (rejected.peek()[name]) rejected.update(current => ({ ...current, [name]: null }));
         }
 
+        /** Marks a field as visited: from now on, its error is shown. */
         function visit(name) {
             if (!visited.peek()[name]) visited.update(current => ({ ...current, [name]: true }));
         }
 
+        /** Marks all the fields as visited, when saving. */
         function visitAll() {
             visited.set(/** @type {any} */ (Object.fromEntries(Object.keys(values.peek()).map(name => [name, true]))));
         }
@@ -135,7 +139,7 @@ function createHuiForms({ signal, computed, untracked }) {
             };
         }
 
-        // Used by $field()
+        /** Used by $field(): connects the value, the changes and the error of an element with a field. */
         function connect(element, name) {
             checkName(name);
             elements.set(name, element);
@@ -149,6 +153,7 @@ function createHuiForms({ signal, computed, untracked }) {
             element.$attr("aria-invalid", () => error(name)() ? "true" : null);
         }
 
+        /** Focuses the first wrong field, in the order of the page. */
         function focusFirstError() {
             const wrong = [...elements]
                 .filter(([name, element]) => errors.peek()[name] && element.isConnected)

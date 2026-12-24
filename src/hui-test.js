@@ -54,22 +54,26 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
             update();
         }
 
+        /** Removes the component and its element. */
         function remove() {
             removeApp();
             root.remove();
         }
 
+        /** The elements with a selector and a text. */
         function findAll(selector, text = "") {
             update();
             return [...root.querySelectorAll(selector)].filter(element => readText(element).includes(text));
         }
 
+        /** The first element with a selector and a text. If there is none, it tells what the page shows. */
         function find(selector, text = "") {
             const [element] = findAll(selector, text);
             if (element) return element;
             throw new Error(`hui-test: there is no "${selector}"${text && ` with "${text}"`} in: ${readText(root)}`);
         }
 
+        /** The field with a label or an aria-label. */
         function field(name) {
             const byLabel = findAll("label", name).map(label => /** @type {HTMLLabelElement} */ (label).control);
             const byAttribute = findAll("[aria-label]").filter(element => element.getAttribute("aria-label").includes(name));
@@ -80,6 +84,7 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
 
         const getElement = (target) => typeof target === "string" ? find(target) : target;
 
+        /** Sends the same events as a real click, in the same order. */
         async function click(target) {
             const element = getElement(target);
             if (element.disabled) throw new Error(`hui-test: "${readText(element)}" is disabled, so it cannot be clicked`);
@@ -94,6 +99,7 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
             await settle();
         }
 
+        /** Replaces the value of a field, and tells the component. */
         async function type(target, value) {
             const element = getElement(target);
             if (element.disabled) throw new Error("hui-test: the field is disabled, so nothing can be written in it");
@@ -111,6 +117,7 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
             await settle();
         }
 
+        /** Presses a key where the focus is. */
         async function press(key) {
             const element = /** @type {any} */ (document.activeElement ?? document.body);
             const isAllowed = element.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
@@ -120,11 +127,13 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
             await settle();
         }
 
+        /** Takes the focus away, as when the user leaves the field. */
         async function leave() {
             moveFocus(null);
             await settle();
         }
 
+        /** Repeats a check until it returns something true. If time runs out, it fails with the last error. */
         async function waitFor(check, { timeout = DEFAULT_TIMEOUT } = {}) {
             const start = Date.now();
             for (;;) {

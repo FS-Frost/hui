@@ -15,6 +15,7 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 - **Signals**: Keep your state in `signal()` and only the parts of the page that read it change. Focus, scroll, and open dialogs are kept.
 - **Scripts or modules**: Load `hui.js` with a plain `<script>`, or import from `hui.module.js` in larger apps.
 - **Ready to grow**: Optional files add routes with clean addresses (`hui-router.js`), data loading (`hui-data.js`), forms (`hui-forms.js`), and long lists (`hui-list.js`), also on static hosts such as GitHub Pages.
+- **Tools included**: Test your components with `hui-test.js`, and see what changes in the page with the panel of `hui-dev.js`.
 - **Typed**: JSDoc types give autocompletion and error checking in the editor, without TypeScript files.
 - **Zero Dependencies**: Core framework has no external dependencies. Demos use Tailwind CSS (via Tailwind Play CDN) for styling.
 
@@ -44,10 +45,12 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 
 | Function | Description |
 |---|---|
-| `resource(getSource, load, options)` | Loads data, and loads it again when its source changes. An old answer never replaces a newer one. Read `user()`, `user.isLoading()`, `user.isRetrying()`, and `user.error()`; call `user.reload()`. Options: `keepPrevious`, `retries`, `shouldRetry`, and `cache`, which also lets several parts share one request. |
+| `resource(getSource, load, options)` | Loads data, and loads it again when its source changes. An old answer never replaces a newer one. Read `user()`, `user.isLoading()`, `user.isRetrying()`, and `user.error()`; call `user.reload()`. Options: `keepPrevious`, `retries`, `shouldRetry`, `delay`, and `cache`, which also lets several parts share one request. |
 | `refresh(...names)` | Forgets the data cached with those names and reloads what is on the page. |
 | `clearCache()` | Forgets all the cached data. Call it when the session ends. |
-| `action(save)` | Wraps a function that saves something, so that a double click saves once. It never tries again on its own. Call `save.run(...)`; read `save.isRunning()`, `save.error()`, and `save.result()`. |
+| `action(save)` | Wraps a function that saves something, so that a double click saves once. It never tries again on its own. Call `save.run(...)`; read `save.isRunning()`, `save.error()`, and `save.result()`. Options: `preview` shows the change before saving and undoes it if it fails; `parallel` allows several runs at once. |
+| `pagedResource(getSource, loadPage, options)` | Loads a long list in parts. Call `results.loadMore()`; read `results()` and `results.hasMore()`. |
+| `storedSignal(key, initialValue, options)` | A signal that is kept in the browser and follows the other tabs. |
 
 ### Forms (`hui-forms.js`)
 
@@ -60,7 +63,7 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 
 | Function | Description |
 |---|---|
-| `virtualList(items, getKey, view, { rowHeight, height })` | Like `each()`, for thousands of rows of the same height: only the ones near the visible part exist. |
+| `virtualList(items, getKey, view, { rowHeight, height })` | Like `each()`, for thousands of rows of the same height: only the ones near the visible part exist. `onEnd` loads more, and `resetOn` goes back to the top. |
 
 ### Routes (`hui-router.js`)
 
@@ -78,6 +81,13 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 | `router.setTitle(title)` | Sets the title of the page while the screen is shown. |
 
 The server must answer inner addresses with the app. See [how to publish it](https://fs-frost.github.io/hui/docs.html#hosting), also on GitHub Pages.
+
+### Tests and development
+
+| File | Description |
+|---|---|
+| `hui-test.js` | `mountTest(component)` shows a component so that a test can click, type, and wait for data. See [the guide](https://fs-frost.github.io/hui/docs.html#testing). |
+| `hui-dev.js` | A panel that tells which signals change, what they update, and which component fails. Try it in the [backoffice](https://fs-frost.github.io/hui/demos/backoffice/?dev). |
 
 ### Builders
 
@@ -173,6 +183,10 @@ Open `http://localhost:8000` to browse the interactive demos:
 ## Tests
 
 Open `http://localhost:8000/tests/`. The tests run in the browser, with nothing to install.
+
+To run them from the terminal in a hidden Edge or Chrome, with Node.js 22 or later: `node tests/run.js`. GitHub runs them before publishing, and publishes nothing if one fails.
+
+To learn how the library works inside, see [How hui Works Inside](https://fs-frost.github.io/hui/docs.html#internals).
 
 ## Testing with Microsoft Edge (CDP)
 

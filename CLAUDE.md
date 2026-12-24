@@ -11,13 +11,15 @@ Reactive HTML UI framework for simple web applications.
 ## Project Structure
 - `src/hui.js`: Core library: signals, dynamic content, element builders and `newApp`. Internals live inside `createHui()`.
 - `src/hui.module.js`: ES module that re-exports `hui.js`. Add every new public name to it, and expose it to scripts with `globalThis.name = ...`, not `var`, so that existing scripts can still declare that name.
-- `src/hui-data.js`: Optional. `resource()` and `action()`, to read and save data, with an optional cache (`refresh()`, `clearCache()`). Adds its names to `globalThis.hui`.
+- `src/hui-data.js`: Optional. `resource()`, `pagedResource()` and `action()`, to read and save data, with an optional cache (`refresh()`, `clearCache()`). `storedSignal()`: a signal kept in the browser. Adds its names to `globalThis.hui`.
 - `src/hui-router.js`: Optional. `createRouter()`: screens with clean URLs and nested routes. `lazy()`: components downloaded when needed. Adds its names to `globalThis.hui`.
 - `src/hui-forms.js`: Optional. `createForm()`, connected with `.$field(form, name)`: values, errors and saving.
 - `src/hui-list.js`: Optional. `virtualList()`, for lists of thousands of rows of the same height.
+- `src/hui-test.js`: Optional. `mountTest()`, to test components as a person would use them.
+- `src/hui-dev.js`: Only for development. A panel with what changes in the page. The core reports to it through `setInspector()`, and must cost nothing without it.
 - `src/hui-*.module.js`: ES modules of the optional files.
 - `src/hui-v1.js`: Previous version with `render()`. Not maintained.
-- `tests/`: Tests that run in the browser. Open `tests/index.html`, or read `window.testResults` through CDP.
+- `tests/`: Tests that run in the browser. Open `tests/index.html`, or run `node tests/run.js`. GitHub runs them before publishing (`.github/workflows/deploy.yml`). `tests/dev.html` is the page for the tests of `hui-dev.js`.
 - `404.html`: Must stay at the root. On GitHub Pages, sends inner URLs to their app. List each app folder that uses the router in `APPS`. It also redirects the old `/backoffice/` URLs.
 - `dev-server.js`: Optional local server that imitates GitHub Pages (`node dev-server.js`).
 - `demos/backoffice/`: Multi-screen demo in ES modules, with a simulated API (`api.js`).
@@ -40,6 +42,7 @@ Reactive HTML UI framework for simple web applications.
 ## Code Conventions
 - Use standard vanilla JavaScript (ES6+).
 - Maintain JSDoc annotations for element builder functions in `hui.js`.
+- Every function in `src/` has a `/** */` comment, and every public name appears in `docs/docsApp.js`: a test checks it. The documentation shows those comments.
 - Element builders follow the fluent interface pattern (`element.$method(...)` returning `element`).
 - Avoid adding third-party build tooling or heavy external dependencies unless explicitly requested.
 - Keep `hui.js` a small core that works with a plain `<script>`. App-level pieces (router, data loading) go in optional files.

@@ -30,11 +30,11 @@
  * Methods shared by every builder. E is the DOM element and M the methods of its own.
  * @template E, M
  * @typedef {Object} SharedMethods
- * @property {(classes: Reactive<string>) => Built<E, M>} $class
- * @property {(id: Reactive<string>) => Built<E, M>} $id
- * @property {(property: string, value: Reactive<string>) => Built<E, M>} $style
- * @property {(name: string, value: Reactive<string | number | boolean | null | undefined>) => Built<E, M>} $attr
- * @property {(event: string, handler: (event: any) => void) => Built<E, M>} $on
+ * @property {(classes: Reactive<string>) => Built<E, M>} $class - Adds classes. With a function, it replaces the ones it added before.
+ * @property {(id: Reactive<string>) => Built<E, M>} $id - Sets the id.
+ * @property {(property: string, value: Reactive<string>) => Built<E, M>} $style - Sets a style, such as "color" or a variable "--size".
+ * @property {(name: string, value: Reactive<string | number | boolean | null | undefined>) => Built<E, M>} $attr - Sets any attribute. null, undefined and false remove it; true leaves it empty.
+ * @property {(event: string, handler: (event: any) => void) => Built<E, M>} $on - Listens to any event.
  */
 
 /**
@@ -46,11 +46,15 @@
 /** @typedef {{ $append: (...children: Child[]) => Container }} ContainerMethods */
 /** @typedef {Built<HTMLElement, ContainerMethods>} Container */
 
-// The internals live inside this function, so that no app can overwrite them by accident
+/** Creates the library. The internals live inside this function, so that no app can overwrite them by accident. */
 function createHui() {
     // ---------------------------------------------------------------------------
     // Signals
     // ---------------------------------------------------------------------------
+
+    // How it works: reading a signal inside a computed or effect subscribes it (track), and changing the signal marks
+    // its readers as outdated (markOutdated). Right after the current code, flushUpdates() runs the outdated effects.
+    // See docs.html#internals
 
     // State of a computed or effect
     const CLEAN = 0; // Up to date
@@ -136,7 +140,7 @@ function createHui() {
         return explainText(read);
     }
 
-    // "Hi " + name is an easy mistake: it shows the current value, but that text never changes
+    /** Makes a signal warn when it is used as text. "Hi " + name is an easy mistake: it shows the current value, but that text never changes. */
     function explainText(read) {
         let hasWarned = false;
         read.toString = () => {
@@ -205,12 +209,28 @@ function createHui() {
         inspector?.flushed();
     }
 
+    /**
+     * Creates an owner: whatever is created inside it, such as effects and rows, is disposed with it.
+     * It belongs to the current owner, so the scopes form a tree like the one of the page.
+     */
     function createScope() {
         const scope = { children: new Set(), cleanups: [], owner: currentOwner, isDisposed: false };
         currentOwner?.children.add(scope);
         return scope;
     }
 
+    /**
+     * Creates the node of a computed() or an effect(): a scope that also remembers which signals it reads.
+     * Creating it does not run it: that is done by refresh().
+     * - run: the function of the app.
+     * - isEffect: an effect runs by itself after a change; a computed waits until someone reads it.
+     * - target: the node of the page that it keeps up to date, or null. Only hui-dev.js uses it.
+     * - id: the order of creation. The outer effects have lower numbers, and run first.
+     * - state: CLEAN, CHECK or DIRTY.
+     * - value, error: what the last run returned or threw.
+     * - sources: the signals that it read in its last run.
+     * - observers: who reads it, if it is a computed.
+     */
     function createObserver(run, isEffect, target = null) {
         const node = Object.assign(createScope(), {
             id: nextNodeId++,
@@ -228,6 +248,7 @@ function createHui() {
         return node;
     }
 
+    /** Runs a function with an observer, which will subscribe to the signals it reads, and an owner, for what it creates. Then, it restores the previous ones. */
     function runAs(observer, owner, run) {
         const previousObserver = currentObserver;
         const previousOwner = currentOwner;
@@ -241,6 +262,7 @@ function createHui() {
         }
     }
 
+    /** Subscribes the current observer to a signal or computed that it is reading. */
     function track(source) {
         if (!currentObserver) return;
         if (currentObserver.isEffect && currentObserver.isDisposed) return; // Stopped while running
@@ -248,6 +270,10 @@ function createHui() {
         currentObserver.sources.add(source);
     }
 
+    /**
+     * Tells a node that something it reads has changed (DIRTY), or may have (CHECK), and tells those that read it.
+     * Effects wait in a queue, which is emptied right after the current code.
+     */
     function markOutdated(node, state) {
         if (node.state >= state) return;
 
@@ -266,7 +292,10 @@ function createHui() {
         }
     }
 
-    // Brings a computed or effect up to date, running it only if something it reads has changed
+    /**
+     * Brings a computed or effect up to date. In the CHECK state, it first refreshes the computeds that it reads,
+     * and runs only if one of them really changed.
+     */
     function refresh(node) {
         if (node.isRunning) {
             if (node.isEffect) return;
@@ -286,6 +315,7 @@ function createHui() {
         if (mustRun) runObserver(node);
     }
 
+    /** Runs a computed or effect: disposes what its last run created, forgets its signals and reads them again. */
     function runObserver(node) {
         if (node.isEffect) inspector?.ran(node);
         clearScope(node);
@@ -311,7 +341,7 @@ function createHui() {
         }
     }
 
-    // Logs an error, and passes it to the closest guard()
+    /** Logs an error, and passes it to the closest guard(). */
     function reportError(scope, reason) {
         console.error(reason);
         inspector?.failed(scope, reason);
@@ -320,11 +350,13 @@ function createHui() {
         }
     }
 
+    /** Forgets the signals that a node reads. */
     function unsubscribe(node) {
         for (const source of node.sources) source.observers.delete(node);
         node.sources.clear();
     }
 
+    /** Disposes everything inside a scope, and runs its cleanups. The scope can be used again. */
     function clearScope(scope) {
         for (const child of scope.children) dispose(child, false);
         scope.children.clear();
@@ -338,6 +370,7 @@ function createHui() {
         }
     }
 
+    /** Closes a scope for good, with everything inside it. mustDetach is false when its owner is being emptied anyway. */
     function dispose(scope, mustDetach = true) {
         if (scope.isDisposed) return;
         scope.isDisposed = true;
@@ -368,6 +401,7 @@ function createHui() {
         let rows = new Map();
         let hasWarned = false;
 
+        /** Creates the element of an item, with a scope of its own. If the view fails, a comment takes its place. */
         function createRow(item) {
             const scope = createScope();
             const node = { value: item, observers: new Set() };
@@ -381,6 +415,7 @@ function createHui() {
             }
         }
 
+        /** Gives a new item to an existing row, which keeps its element. */
         function updateRow(row, item) {
             if (Object.is(row.node.value, item)) {
                 warnIfChanged(row, item);
@@ -401,6 +436,7 @@ function createHui() {
             return row;
         }
 
+        /** Warns if an item was modified in place, which hui cannot notice. */
         function warnIfChanged({ copy }, item) {
             if (hasWarned || !copy) return;
             const changedField = Object.keys(item).find(name => !Object.is(item[name], copy[name]));
@@ -454,13 +490,13 @@ function createHui() {
         });
     }
 
-    // Only plain objects: reading the fields of others could run code of the app
+    /** Copies the fields of an item, to notice if they change. Only of plain objects: reading the fields of others could run code of the app. */
     function copyFields(item) {
         const isPlain = typeof item === "object" && item !== null && Object.getPrototypeOf(item) === Object.prototype;
         return isPlain ? { ...item } : null;
     }
 
-    // The signal of a row. Writing item.name instead of item().name is an easy mistake, so it is explained
+    /** Creates the signal that a row receives. Writing item.name instead of item().name is an easy mistake, so it is explained. */
     function createRowSignal(node) {
         const read = () => {
             track(node);
@@ -521,7 +557,7 @@ function createHui() {
         });
     }
 
-    // Content between two markers that an effect keeps up to date
+    /** Creates two marks, which are empty comments, and an effect that keeps up to date what is between them. */
     function createRegion(update) {
         const start = document.createComment("");
         const end = document.createComment("");
@@ -531,6 +567,7 @@ function createHui() {
         return region;
     }
 
+    /** Creates a region that shows what a function returns. It replaces its nodes, except if it only has to change a text. */
     function createContent(getContent) {
         return createRegion((start, end) => {
             const nodes = [];
@@ -560,6 +597,7 @@ function createHui() {
         });
     }
 
+    /** Adds children to an element. Functions and signals become a region; null, undefined and booleans are skipped. */
     function appendChildren(parent, children) {
         for (const child of children.flat(Infinity)) {
             if (child === null || child === undefined || typeof child === "boolean") continue;
@@ -569,8 +607,10 @@ function createHui() {
         }
     }
 
-    // Remembers the focused element inside some nodes that are about to be replaced.
-    // The returned function focuses its equivalent in the new nodes: the one in the same position.
+    /**
+     * Remembers the focused element inside some nodes that are about to be replaced.
+     * The returned function focuses its equivalent in the new nodes: the one in the same position.
+     */
     function captureFocus(nodes) {
         const active = document.activeElement;
         const rootIndex = nodes.findIndex(node => node.contains(active));
@@ -604,16 +644,18 @@ function createHui() {
     // Element methods
     // ---------------------------------------------------------------------------
 
-    // Applies a value now or, if it is a function, every time its signals change
+    /** Applies a value to an element now or, if it is a function, every time its signals change. */
     function bind(element, value, apply) {
         if (typeof value === "function") createEffect(() => apply(value()), element);
         else apply(value);
     }
 
+    /** Creates an HTML element with the shared methods, such as $class(). */
     function createElement(tagName) {
         return addSharedMethods(document.createElement(tagName));
     }
 
+    /** Adds the methods that every builder has. */
     function addSharedMethods(element) {
         element.$class = (classes) => {
             let current = [];
@@ -652,10 +694,12 @@ function createHui() {
         return element;
     }
 
+    /** Creates an element that accepts children. */
     function createParent(tagName, children) {
         return addAppend(createElement(tagName), children);
     }
 
+    /** Adds $append(), and appends the first children. */
     function addAppend(element, children) {
         element.$append = (...children) => {
             appendChildren(element, children);
@@ -665,6 +709,7 @@ function createHui() {
         return element.$append(...children);
     }
 
+    /** Adds methods that set a property of the element: { $href: "href" }. */
     function addProperties(element, properties) {
         for (const [method, property] of Object.entries(properties)) {
             element[method] = (value) => {
@@ -677,7 +722,7 @@ function createHui() {
 
     const handlerLists = new WeakMap(); // For each element, the functions of each event
 
-    // Adding a handler keeps the previous ones, for example the one of a component that wraps the element
+    /** Adds a handler to an event. It keeps the previous ones, for example the one of a component that wraps the element. */
     function addHandler(element, property, handler, finish = () => {}) {
         const lists = handlerLists.get(element) ?? {};
         handlerLists.set(element, lists);
@@ -701,6 +746,7 @@ function createHui() {
         };
     }
 
+    /** Adds methods that listen to an event: { $onClick: "onclick" }. */
     function addHandlers(element, handlers, finish) {
         for (const [method, property] of Object.entries(handlers)) {
             element[method] = (handler) => {
@@ -711,14 +757,14 @@ function createHui() {
         return element;
     }
 
-    // Fields whose value is a signal always show it, even if a handler rejects or corrects what was typed
+    /** Adds the events of a field. After them, a field whose value is a signal shows it again, in case a handler rejected or corrected what was typed. */
     function addFieldHandlers(element, handlers) {
         return addHandlers(element, handlers, (event) => {
             if (!event.isComposing) syncField(element);
         });
     }
 
-    // Connects a field with a form of hui-forms.js
+    /** Adds $field(), which connects a field with a form of hui-forms.js. */
     function addField(element) {
         element.$field = (form, name) => {
             form.connect(element, name);
@@ -729,10 +775,12 @@ function createHui() {
 
     const fieldSources = new WeakMap(); // Functions that show again the current value of a field
 
+    /** Shows again the value of the signals of a field. */
     function syncField(element) {
         fieldSources.get(element)?.forEach(show => show());
     }
 
+    /** Like bind(), and remembers the value for syncField(). */
     function bindField(element, value, show) {
         bind(element, value, show);
         if (typeof value !== "function") return;
@@ -742,6 +790,7 @@ function createHui() {
         fieldSources.set(element, sources);
     }
 
+    /** Adds $value(). */
     function addValue(element) {
         element.$value = (value) => {
             bindField(element, value, content => showText(element, String(content ?? "")));
@@ -750,6 +799,7 @@ function createHui() {
         return element;
     }
 
+    /** Adds $checked(). */
     function addChecked(element) {
         element.$checked = (value) => {
             bindField(element, value, (isChecked) => { element.checked = Boolean(isChecked); });
@@ -758,6 +808,7 @@ function createHui() {
         return element;
     }
 
+    /** Changes the text of a field without moving the cursor or getting in the way of the user. */
     function showText(element, text) {
         if (element.value === text) return; // Setting the same text would move the cursor
 
@@ -968,9 +1019,9 @@ function createHui() {
 
     /**
      * @typedef {Object} AnchorMethods
-     * @property {(...children: Child[]) => Anchor} $append
-     * @property {(url: Reactive<string>) => Anchor} $href
-     * @property {(target: Reactive<string>) => Anchor} $target
+     * @property {(...children: Child[]) => Anchor} $append - Adds children at the end.
+     * @property {(url: Reactive<string>) => Anchor} $href - Sets the address of the link.
+     * @property {(target: Reactive<string>) => Anchor} $target - Sets where the link opens, such as "_blank".
      *
      * @typedef {Built<HTMLAnchorElement, AnchorMethods>} Anchor
      */
@@ -986,8 +1037,8 @@ function createHui() {
 
     /**
      * @typedef {Object} ImgMethods
-     * @property {(url: Reactive<string>) => Img} $src
-     * @property {(text: Reactive<string>) => Img} $alt
+     * @property {(url: Reactive<string>) => Img} $src - Sets the address of the image.
+     * @property {(text: Reactive<string>) => Img} $alt - Describes the image for those who cannot see it.
      *
      * @typedef {Built<HTMLImageElement, ImgMethods>} Img
      */
@@ -1002,8 +1053,8 @@ function createHui() {
 
     /**
      * @typedef {Object} ButtonMethods
-     * @property {(...children: Child[]) => Button} $append
-     * @property {(handler: (event: MouseEvent) => void) => Button} $onClick
+     * @property {(...children: Child[]) => Button} $append - Adds children at the end.
+     * @property {(handler: (event: MouseEvent) => void) => Button} $onClick - Runs when it is clicked. Repeating it adds another handler.
      *
      * @typedef {Built<HTMLButtonElement, ButtonMethods>} Button
      */
@@ -1019,8 +1070,8 @@ function createHui() {
 
     /**
      * @typedef {Object} FormMethods
-     * @property {(...children: Child[]) => Form} $append
-     * @property {(handler: (event: SubmitEvent) => void) => Form} $onSubmit
+     * @property {(...children: Child[]) => Form} $append - Adds children at the end.
+     * @property {(handler: (event: SubmitEvent) => void) => Form} $onSubmit - Runs when the form is sent, which does not reload the page.
      *
      * @typedef {Built<HTMLFormElement, FormMethods>} Form
      */
@@ -1043,8 +1094,8 @@ function createHui() {
 
     /**
      * @typedef {Object} LabelMethods
-     * @property {(...children: Child[]) => Label} $append
-     * @property {(fieldId: Reactive<string>) => Label} $for
+     * @property {(...children: Child[]) => Label} $append - Adds children at the end.
+     * @property {(fieldId: Reactive<string>) => Label} $for - Sets the id of the field it describes.
      *
      * @typedef {Built<HTMLLabelElement, LabelMethods>} Label
      */
@@ -1061,13 +1112,13 @@ function createHui() {
     /**
      * @typedef {Object} InputMethods
      * @property {(form: FormConnection, name: string) => Input} $field - Connects it with a form of createForm().
-     * @property {(value: Reactive<string | number>) => Input} $value
-     * @property {(text: Reactive<string>) => Input} $placeholder
-     * @property {(type: Reactive<string>) => Input} $type
-     * @property {(isChecked: Reactive<boolean>) => Input} $checked
-     * @property {(handler: (event: any) => void) => Input} $onInput
-     * @property {(handler: (event: any) => void) => Input} $onChange
-     * @property {(handler: (event: KeyboardEvent) => void) => Input} $onKeyDown
+     * @property {(value: Reactive<string | number>) => Input} $value - Sets the value. With a signal, the field always shows it.
+     * @property {(text: Reactive<string>) => Input} $placeholder - Sets the text shown while it is empty.
+     * @property {(type: Reactive<string>) => Input} $type - Sets the type, such as "email" or "checkbox".
+     * @property {(isChecked: Reactive<boolean>) => Input} $checked - Marks or unmarks a checkbox. With a signal, it always shows it.
+     * @property {(handler: (event: any) => void) => Input} $onInput - Runs with each change, while the user writes.
+     * @property {(handler: (event: any) => void) => Input} $onChange - Runs when the user finishes changing the value.
+     * @property {(handler: (event: KeyboardEvent) => void) => Input} $onKeyDown - Runs when a key is pressed.
      *
      * @typedef {Built<HTMLInputElement, InputMethods>} Input
      */
@@ -1085,11 +1136,11 @@ function createHui() {
     /**
      * @typedef {Object} TextareaMethods
      * @property {(form: FormConnection, name: string) => Textarea} $field - Connects it with a form of createForm().
-     * @property {(value: Reactive<string | number>) => Textarea} $value
-     * @property {(text: Reactive<string>) => Textarea} $placeholder
-     * @property {(handler: (event: any) => void) => Textarea} $onInput
-     * @property {(handler: (event: any) => void) => Textarea} $onChange
-     * @property {(handler: (event: KeyboardEvent) => void) => Textarea} $onKeyDown
+     * @property {(value: Reactive<string | number>) => Textarea} $value - Sets the value. With a signal, the field always shows it.
+     * @property {(text: Reactive<string>) => Textarea} $placeholder - Sets the text shown while it is empty.
+     * @property {(handler: (event: any) => void) => Textarea} $onInput - Runs with each change, while the user writes.
+     * @property {(handler: (event: any) => void) => Textarea} $onChange - Runs when the user finishes changing the value.
+     * @property {(handler: (event: KeyboardEvent) => void) => Textarea} $onKeyDown - Runs when a key is pressed.
      *
      * @typedef {Built<HTMLTextAreaElement, TextareaMethods>} Textarea
      */
@@ -1107,9 +1158,9 @@ function createHui() {
     /**
      * @typedef {Object} SelectMethods
      * @property {(form: FormConnection, name: string) => Select} $field - Connects it with a form of createForm().
-     * @property {(...children: Child[]) => Select} $append
-     * @property {(value: Reactive<string | number>) => Select} $value
-     * @property {(handler: (event: any) => void) => Select} $onChange
+     * @property {(...children: Child[]) => Select} $append - Adds children at the end.
+     * @property {(value: Reactive<string | number>) => Select} $value - Sets the value. With a signal, the field always shows it.
+     * @property {(handler: (event: any) => void) => Select} $onChange - Runs when the user finishes changing the value.
      *
      * @typedef {Built<HTMLSelectElement, SelectMethods>} Select
      */
@@ -1139,8 +1190,8 @@ function createHui() {
 
     /**
      * @typedef {Object} OptionMethods
-     * @property {(...children: Child[]) => Option} $append
-     * @property {(value: Reactive<string | number>) => Option} $value
+     * @property {(...children: Child[]) => Option} $append - Adds children at the end.
+     * @property {(value: Reactive<string | number>) => Option} $value - Sets the value. With a signal, the field always shows it.
      *
      * @typedef {Built<HTMLOptionElement, OptionMethods>} Option
      */
@@ -1201,8 +1252,8 @@ function createHui() {
 
     /**
      * @typedef {Object} TableCellMethods
-     * @property {(...children: Child[]) => TableCell} $append
-     * @property {(columns: Reactive<number>) => TableCell} $colSpan
+     * @property {(...children: Child[]) => TableCell} $append - Adds children at the end.
+     * @property {(columns: Reactive<number>) => TableCell} $colSpan - Sets how many columns the cell takes.
      *
      * @typedef {Built<HTMLTableCellElement, TableCellMethods>} TableCell
      */
@@ -1218,7 +1269,7 @@ function createHui() {
 
     /**
      * @typedef {Object} DialogMethods
-     * @property {(...children: Child[]) => Dialog} $append
+     * @property {(...children: Child[]) => Dialog} $append - Adds children at the end.
      *
      * @typedef {Built<HTMLDialogElement, DialogMethods>} Dialog
      */
@@ -1265,6 +1316,7 @@ function createHui() {
         }
         root.replaceChildren(content);
 
+        /** Removes the app, with its effects and cleanups. */
         function unmount() {
             if (scope.isDisposed) return;
             dispose(scope);

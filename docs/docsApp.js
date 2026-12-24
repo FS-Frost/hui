@@ -98,6 +98,21 @@ const contact = createForm({
     save: values => new Promise(resolve => setTimeout(() => resolve(`Hello, ${values.name}`), 600))
 });
 
+function loadPage(source, { cursor = 1 }) {
+    const items = Array.from({ length: 20 }, (_, index) => ({ id: cursor + index }));
+    return new Promise(resolve => setTimeout(() => resolve({ items, next: cursor < 81 ? cursor + 20 : null }), 500));
+}
+
+const results = pagedResource(() => "all", loadPage);
+
+const visits = storedSignal("hui_docs_visits", 0);
+
+const likes = resource(() => "likes", async () => 10);
+const like = action(
+    () => new Promise((resolve, reject) => setTimeout(() => reject(new Error("The server failed")), 1000)),
+    { preview: () => likes.preview(total => total + 1) }
+);
+
 const rows = Array.from({ length: 20000 }, (_, index) => ({ id: index + 1 }));
 
 const message = lazy(() => import("../src/hui.module.js"), "p");
@@ -127,6 +142,9 @@ const NAV_GROUPS = [
             { id: "modules", text: "Scripts & Modules" },
             { id: "routing", text: "Apps with Several Screens" },
             { id: "hosting", text: "Publishing Clean Addresses" },
+            { id: "testing", text: "Testing Your App" },
+            { id: "debugging", text: "Finding Mistakes" },
+            { id: "internals", text: "How hui Works Inside" },
             { id: "migration", text: "Migrating from v1" },
             { id: "built-with-hui", text: "Built with hui" }
         ]
@@ -140,10 +158,14 @@ const NAV_GROUPS = [
             { id: "api-each", text: "each(), when()", terms: "each when lists conditions" },
             { id: "api-guard", text: "guard()", terms: "guard errors fallback retry" },
             { id: "api-resource", text: "resource(), refresh()", terms: "resource hui-data load fetch isLoading isRetrying error reload cache retries refresh clearCache" },
-            { id: "api-action", text: "action()", terms: "action hui-data save run isRunning error result" },
+            { id: "api-action", text: "action()", terms: "action hui-data save run isRunning error result preview parallel optimistic" },
+            { id: "api-preview", text: "Changes shown at once", terms: "preview optimistic undo instant action" },
+            { id: "api-paged", text: "pagedResource()", terms: "pagedResource hui-data load more infinite scroll pages cursor hasMore" },
+            { id: "api-stored", text: "storedSignal()", terms: "storedSignal hui-data localStorage sessionStorage persist tabs" },
             { id: "api-forms", text: "createForm(), $field()", terms: "createForm $field hui-forms validate errors submit reset isDirty isSaving form" },
             { id: "api-list", text: "virtualList()", terms: "virtualList hui-list long lists rows scroll performance" },
             { id: "api-lazy", text: "lazy()", terms: "lazy hui-router import download on demand isLoading" },
+            { id: "api-test", text: "mountTest()", terms: "mountTest hui-test testing click type waitFor find field" },
             { id: "api-core", text: "newApp()", terms: "newApp core mount" },
             { id: "api-shared", text: "$class, $attr, $on...", terms: "$class $id $style $attr $on shared methods" },
             { id: "api-tag", text: "tag(name, ...children)", terms: "tag svg fieldset custom elements any" },
@@ -300,8 +322,10 @@ const API_ITEMS = [
             ["`getSource`", "A signal or function. Nothing is loaded while it returns `null`, `undefined`, or `false`."],
             ["`load(source, { signal })`", "Returns the data. Pass `signal` to `fetch()` to cancel old requests."],
             ["`{ keepPrevious: true }`", "Shows the previous data while the next one arrives, for example in a search."],
+            ["`{ delay: 300 }`", "Waits those milliseconds after the source changes, so that a search is not requested for each letter. The first load does not wait."],
             ["`{ retries: 2, shouldRetry }`", "Tries again after an error, waiting a little longer each time. `shouldRetry(error)` returns `false` for errors that would happen again. Meanwhile, `user.isRetrying()` is true."],
             ["`{ cache: \"user\" }`", "Remembers the data: when the same source is needed again, it is shown at once and updated behind. Several parts that ask for the same at the same time share one request. Use a different name for each kind of data, and no cache in forms, which must start with the current data."],
+            ["`user.preview(change)`", "Shows a change before the server confirms it. It is used in the `preview` option of `action()`."],
             ["`refresh(\"user\", ...)`", "Forgets the data cached with those names and reloads what is on the page. Call it after saving."],
             ["`clearCache()`", "Forgets everything. Call it when the session ends, or the next person could see data of the previous one."]
         ],
@@ -329,7 +353,9 @@ const API_ITEMS = [
             ["`saveUser.run(...values)`", "Runs the function. `await` it to get `true` if it worked, or `false`."],
             ["`saveUser.isRunning()`", "Tells if it is running."],
             ["`saveUser.error()`", "The error of the last run, or `null`."],
-            ["`saveUser.result()`", "What the last successful run returned."]
+            ["`saveUser.result()`", "What the last successful run returned."],
+            ["`{ preview: (...values) => ... }`", "Shows the change at once, with `preview()` of a resource. If saving fails, it is undone; if it works, it stays until newer data arrives. To change several resources, return an array."],
+            ["`{ parallel: true }`", "Lets it run again before the previous run ends, for example to delete several rows quickly."]
         ],
         example: {
             setup: ["const saveUser = action(() => new Promise(resolve => setTimeout(() => resolve(\"Saved\"), 1000)));"],
@@ -340,6 +366,84 @@ const API_ITEMS = [
                         .$attr("disabled", saveUser.isRunning)
                         .$onClick(() => saveUser.run()),
                     p(() => saveUser.error()?.message ?? saveUser.result()).$class("mt-2")
+                )
+        }
+    },
+    {
+        id: "api-paged",
+        title: "pagedResource(getSource, loadPage, options)",
+        tag: "hui-data.js",
+        tagClasses: CORE_TAG,
+        borderClasses: CORE_BORDER,
+        intro: "Loads a long list in parts. It works like `resource()` and accepts the same options. When the source changes, or the list is reloaded, it goes back to the first page.",
+        methodsTitle: "Methods",
+        methods: [
+            ["`loadPage(source, { cursor, signal })`", "Returns `{ items, next }`. `cursor` is `undefined` for the first page, and then the `next` of the previous one. In the last page, `next` is `null`."],
+            ["`results()`", "All the items loaded until now, or `undefined`."],
+            ["`results.loadMore()`", "Adds the next page. It is ignored if there is none, or while something is loading."],
+            ["`results.hasMore()`, `results.isLoadingMore()`", "Tell if there are more pages, and if one is on its way."],
+            ["`results.isLoading()`, `results.isRetrying()`, `results.error()`, `results.reload()`", "As in `resource()`. If a page fails, the previous ones stay: `loadMore()` tries again."],
+            ["Which cursor to use", "The ID of the last item is better than a page number: if somebody adds an item meanwhile, none is repeated or skipped."]
+        ],
+        example: {
+            setup: [loadPage, "const results = pagedResource(() => \"all\", loadPage);"],
+            view: () =>
+                div(
+                    virtualList(() => results() ?? [], item => item.id, item => p(() => `Result ${item().id}`), {
+                        rowHeight: 28,
+                        height: "140px",
+                        onEnd: results.loadMore // near the last row
+                    }).$attr("aria-label", "Results"),
+                    p(() => results.isLoadingMore() ? "Loading more..." : `${results()?.length ?? 0} loaded`).$class("mt-2")
+                )
+        }
+    },
+    {
+        id: "api-stored",
+        title: "storedSignal(key, initialValue, options)",
+        tag: "hui-data.js",
+        tagClasses: CORE_TAG,
+        borderClasses: CORE_BORDER,
+        intro: "A signal that is kept in the browser when the page is closed. The other tabs of the site follow its changes.",
+        methodsTitle: "Parameters",
+        methods: [
+            ["`key`", "Its name in the storage. Using it again returns the same signal."],
+            ["`initialValue`", "Used while there is nothing stored. Values must be valid as JSON: texts, numbers, booleans, arrays, and plain objects."],
+            ["`{ storage: sessionStorage }`", "Keeps it only until the tab is closed."],
+            ["What not to store", "Passwords or other secrets, because any script of the site can read them."]
+        ],
+        example: {
+            setup: ["const visits = storedSignal(\"hui_docs_visits\", 0);"],
+            view: () =>
+                div(
+                    button("Add a visit")
+                        .$class("px-3 py-1.5 rounded-lg bg-indigo-600 text-white")
+                        .$onClick(() => visits.update(n => n + 1)),
+                    p("Visits: ", visits, ". Reload the page to check that they are kept.").$class("mt-2")
+                )
+        }
+    },
+    {
+        id: "api-preview",
+        title: "Changes shown at once",
+        tag: "hui-data.js",
+        tagClasses: CORE_TAG,
+        borderClasses: CORE_BORDER,
+        intro: "With `preview`, the page does not wait for the server. In this example the server always fails after a second, so the like is undone.",
+        methodsTitle: "How to use it",
+        methods: [
+            ["Return a new value", "`preview(list => list.filter(...))`. Changing the array in place goes unnoticed."],
+            ["Afterwards, reload", "`if (await remove.run(id)) refresh(\"notes\")`, so that the data of the server replaces the preview."],
+            ["When not to use it", "For payments, or anything that the user must be sure about before going on."]
+        ],
+        example: {
+            setup: ["const likes = resource(() => \"likes\", async () => 10);\nconst like = action(\n    () => new Promise((resolve, reject) => setTimeout(() => reject(new Error(\"The server failed\")), 1000)),\n    { preview: () => likes.preview(total => total + 1) }\n);"],
+            view: () =>
+                div(
+                    button("♥ ", likes)
+                        .$class("px-3 py-1.5 rounded-lg bg-indigo-600 text-white")
+                        .$onClick(() => like.run()),
+                    p(() => like.error()?.message).$class("mt-2")
                 )
         }
     },
@@ -360,6 +464,7 @@ const API_ITEMS = [
             ["`contact.isSaving()`, `contact.result()`", "Tells if it is saving, and what the last save returned."],
             ["`contact.saveError()`", "The error of the last save, if it does not belong to a field."],
             ["`contact.values()`, `contact.set(name, value)`, `contact.reset(values)`", "Read and change the values from the code."],
+            ["`contact.value(name)`, `contact.onInput(name)`, `contact.onBlur(name)`", "What `$field()` connects, to use it with other controls: `customInput.$value(contact.value(\"mail\")).$onInput(contact.onInput(\"mail\"))`."],
             ["`throw Object.assign(new Error(\"Rejected\"), { fields: { mail: \"Already used\" } })`", "Inside `save`, shows the fields that the server rejected."]
         ],
         example: {
@@ -386,6 +491,8 @@ const API_ITEMS = [
         methods: [
             ["`rowHeight`", "The height of every row, in pixels. What does not fit is hidden."],
             ["`height`", "The height of the box, with its unit: `\"400px\"`, `\"60vh\"`."],
+            ["`onEnd`", "Runs when the last rows are near. With `pagedResource()`, `onEnd: results.loadMore` loads more while the user scrolls."],
+            ["`resetOn`", "Goes back to the first row when its value changes, for example the text of a search: `resetOn: search`."],
             ["Limits", "A row that moves far away is removed, along with what was written in it: keep that in a signal. The search of the browser (Ctrl+F) only finds the rows that exist, so offer your own."]
         ],
         example: {
@@ -416,6 +523,26 @@ const API_ITEMS = [
                     when(isOpen, () => div(message("Downloaded")).$class("mt-2"))
                 )
         }
+    },
+    {
+        id: "api-test",
+        title: "mountTest(component)",
+        tag: "hui-test.js",
+        tagClasses: CORE_TAG,
+        borderClasses: CORE_BORDER,
+        intro: "Shows a component and lets a test use it like a person. Load `hui-test.js` only in the page of your tests. See the guide \"Testing Your App\" for an example.",
+        methodsTitle: "Methods",
+        methods: [
+            ["`screen.find(selector, text)`, `screen.findAll(selector, text)`", "The first element, or all of them, with that selector and text. `find()` fails if there is none, and tells what the page shows."],
+            ["`screen.field(label)`", "The field with that label or `aria-label`."],
+            ["`screen.text()`", "All the text, with single spaces."],
+            ["`await screen.click(target)`", "Clicks an element or a selector. It fails if it is disabled."],
+            ["`await screen.type(target, value)`", "Replaces the value of a field. In a `select()`, chooses the option with that value or text."],
+            ["`await screen.press(key)`", "Presses a key where the focus is, such as `\"Escape\"`. `\"Enter\"` in a field sends its form."],
+            ["`await screen.leave()`", "Leaves the current field, so that its error appears."],
+            ["`await screen.waitFor(check, { timeout })`", "Waits until the function returns something true, up to 2 seconds."],
+            ["`screen.root`, `screen.remove()`", "The element that contains the component, and how to remove it at the end."]
+        ]
     },
     {
         id: "api-core",
@@ -1093,7 +1220,7 @@ function liveExample({ setup = [], view, result = view }) {
 function apiCard({ id, title, tag, tagClasses, borderClasses, intro, methods, methodsTitle = "Chained Methods", example }) {
     return div(
         div(
-            h3(title).$class("text-xl font-bold font-mono text-indigo-600 dark:text-indigo-400"),
+            h3(title).$class("min-w-0 break-words text-xl font-bold font-mono text-indigo-600 dark:text-indigo-400"),
             span(tag).$class(`px-2.5 py-0.5 text-xs font-semibold rounded-md whitespace-nowrap ${tagClasses ?? "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300"}`)
         ).$class("flex flex-wrap items-center justify-between gap-x-3 gap-y-2 mb-3"),
         p(withCode(intro)).$class("text-sm text-slate-600 dark:text-slate-300 mb-4"),
@@ -1103,7 +1230,7 @@ function apiCard({ id, title, tag, tagClasses, borderClasses, intro, methods, me
                 withCode(name, "font-bold"), " — ", withCode(description, INLINE_CODE)
             ))
         ).$class("text-xs font-mono text-slate-700 dark:text-slate-300 break-words space-y-1.5 mb-4 pl-3 border-l-2 border-indigo-200 dark:border-indigo-900/60"),
-        liveExample(example)
+        example && liveExample(example)
     ).$id(id).$class(`api-item scroll-mt-24 p-6 ${CARD} ${borderClasses ?? CARD_BORDER}`);
 }
 
@@ -1300,6 +1427,135 @@ app.use((request, response) => response.sendFile(INDEX_HTML)); // 3. everything 
     );
 }
 
+function testing() {
+    return docsSection("testing", sectionTitle("Large Apps", "Testing Your App"),
+        lead(withCode("`hui-test.js` uses your components like a person would: it writes, clicks, and waits for the data. The tests run in a normal page, with nothing to install:", INLINE_CODE)),
+        codeBlock(`<!-- tests.html -->
+<script type="module">
+    import { mountTest } from "./hui-test.module.js";
+    import { userForm } from "./pages/userForm.js";
+
+    const saved = [];
+    const screen = mountTest(() => userForm({ save: user => saved.push(user) }));
+
+    await screen.type(screen.field("Email"), "ana");
+    await screen.click(screen.find("button", "Save"));
+    console.assert(screen.text().includes("Invalid email"), "It must reject a wrong email");
+
+    await screen.type(screen.field("Email"), "ana@example.com");
+    await screen.click(screen.find("button", "Save"));
+    await screen.waitFor(() => saved.length === 1);
+    screen.remove();
+</script>`, "tests.html"),
+        div(
+            note(withCode("Find things by what people see, such as the text of a button or the label of a field. The test then keeps working when the classes or the structure change.")),
+            note(withCode("If a component fails, the next action of the test fails with the same error.")),
+            note(withCode("Pass to the component what it needs from outside, such as `save`, so that the test can use its own instead of the server.")),
+            note(withCode("To run them on their own, for example before publishing, open that page with a hidden browser. hui does it with `tests/run.js`, which you can copy: `node tests/run.js`."))
+        ).$class("mt-4")
+    );
+}
+
+function debugging() {
+    return docsSection("debugging", sectionTitle("Large Apps", "Finding Mistakes"),
+        lead(withCode("`hui-dev.js` adds a panel that lists what happens: which signal changed, its previous and new values, and how many parts of the page were updated. It draws a box around them for a moment.", INLINE_CODE)),
+        codeBlock(`<script src="./hui.js"></script>
+<script src="./hui-dev.js"></script> <!-- only while you develop -->
+<script src="./app.js"></script>`, "index.html"),
+        div(codeBlock(`// With modules, in the first line
+import "./hui-dev.module.js";
+import { newApp } from "./hui.module.js";`, "main.js")).$class("mt-4"),
+        div(
+            note(withCode("The names come from your code: `const search = signal(\"\")` appears as `search (users.js:22)`, and the state of a resource as `users.isLoading`.")),
+            note(withCode("When something fails, it tells the component and the ones that contain it, such as `userRow (users.js:9) in usersPage (users.js:41)`.")),
+            note("If too many parts are updated, a signal is probably read too far out: move the function that reads it closer to the text or class that needs it."),
+            note("Do not publish it: it slows the page down and shows your data."),
+            note("Try it in the ", a("backoffice with the panel").$href("demos/backoffice/?dev").$class("font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"), ".")
+        ).$class("mt-4"),
+        h3("Warnings in the console").$class("mt-6 text-lg font-bold text-slate-900 dark:text-white mb-2"),
+        note(withCode("Without the panel, hui already warns about the usual mistakes:")),
+        ul(
+            li(withCode("A signal used as text, as in `\"Hi \" + name`: that text would never change.")),
+            li(withCode("An object or array changed in place, with `push()` for example: signals only notice a new value.")),
+            li(withCode("`item.name` instead of `item().name` in the view of `each()`.")),
+            li(withCode("Repeated keys in `each()`, and an effect that sets a signal that it also reads."))
+        ).$class("list-disc list-inside space-y-1.5 text-sm text-slate-600 dark:text-slate-300")
+    );
+}
+
+const SOURCE_FILES = ["hui.js", "hui-data.js", "hui-router.js", "hui-forms.js", "hui-list.js", "hui-test.js", "hui-dev.js"];
+
+// The comment above each function of a file, without its @param and similar lines
+async function readFunctions(file) {
+    const response = await fetch(`src/${file}`);
+    if (!response.ok) throw new Error(`src/${file} is not available`);
+    const source = await response.text();
+
+    const functions = source.matchAll(/\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*(?:async )?function (\w+)\(/g);
+    return [...functions].map(([, comment, name]) => {
+        const lines = comment.split("\n").map(line => line.replace(/^\s*\*? ?/, "").trimEnd());
+        const end = lines.findIndex(line => line.startsWith("@"));
+        return { name, text: lines.slice(0, end === -1 ? undefined : end).join("\n").trim() };
+    }).filter(({ text }) => text !== "");
+}
+
+// Read from the source when it is opened, so it is never out of date
+function functionList(file) {
+    const isOpen = signal(false);
+    const functions = resource(() => isOpen() && file, readFunctions);
+
+    return tag("details",
+        tag("summary", file).$class("cursor-pointer font-mono text-sm font-bold text-slate-700 dark:text-slate-200"),
+        p(() => functions.error() ? `It could not be read: ${functions.error().message}` : functions.isLoading() && "Loading...")
+            .$class("mt-2 text-sm text-slate-500 dark:text-slate-400"),
+        ul(each(() => functions() ?? [], item => item.name, item => li(
+            code(() => `${item().name}()`).$class("font-bold"), " — ", span(() => item().text).$class("whitespace-pre-line")
+        ))).$class("mt-2 text-xs text-slate-700 dark:text-slate-300 break-words space-y-1.5 pl-3 border-l-2 border-indigo-200 dark:border-indigo-900/60")
+    ).$class(`p-4 ${CARD} ${CARD_BORDER}`).$on("toggle", event => isOpen.set(event.target.open));
+}
+
+function internals() {
+    const title = text => h3(text).$class("mt-6 text-lg font-bold text-slate-900 dark:text-white mb-2");
+    const list = (build, items) => build(items.map(item => li(withCode(item))))
+        .$class(`${build === ol ? "list-decimal" : "list-disc"} list-inside space-y-1.5 text-sm text-slate-600 dark:text-slate-300 mb-4`);
+
+    return docsSection("internals", sectionTitle("Architecture", "How hui Works Inside"),
+        lead(withCode("You do not need this to use hui, but it helps to read its code or to change it. Functions such as `createObserver()` are internal: they live inside `createHui()`, and apps cannot call them.", INLINE_CODE)),
+
+        title("Three pieces"),
+        list(ul, [
+            "Signal: `{ value, observers }`: a value, and who reads it.",
+            "Observer: what `createObserver()` creates for each `computed()` and `effect()`: a function, the signals that it read in its last run, and whether it is up to date.",
+            "Scope: what `createScope()` creates for each app, row, and effect: it owns whatever is created inside it. When a part of the page disappears, its scope is disposed, with the effects and `onCleanup()` functions inside it. An observer is also a scope."
+        ]),
+
+        title("From a change to the page"),
+        note(withCode("With `p(\"Count: \", count)`, this is what happens after `count.set(1)`:")),
+        list(ol, [
+            "When the paragraph was created, `createContent()` left two invisible marks in it, and an effect that shows `count` between them.",
+            "That effect ran through `runAs()`, which made it the current observer. When it read `count()`, `track()` subscribed it.",
+            "`count.set(1)` stores the value and calls `markOutdated()` for each observer. An effect goes to a queue; a computed only warns those that read it.",
+            "`flushUpdates()` empties the queue right after the current code, so several changes update the page once. The outer effects go first, because they may remove the inner ones.",
+            "`refresh()` checks each effect. If it depends on a computed, it recalculates it first: if the result is the same, the effect does not run.",
+            "`runObserver()` disposes what the previous run created, forgets its signals, and runs the function again. The text between the marks changes, and nothing else."
+        ]),
+
+        title("The states of an observer"),
+        list(ul, [
+            "`CLEAN`: up to date.",
+            "`CHECK`: a computed that it reads may have changed. It must be asked before running anything.",
+            "`DIRTY`: something that it reads has changed, so it must run."
+        ]),
+
+        title("The other files"),
+        note(withCode("They only use the public functions of `hui.js`, as your app could do. The exception is `hui-dev.js`, which receives what happens through `setInspector()`.")),
+
+        title("Every function"),
+        note("This list comes from the comments of the source code. Open a file to see its functions:"),
+        div(SOURCE_FILES.map(functionList)).$class("space-y-3")
+    );
+}
+
 function migration() {
     return docsSection("migration", sectionTitle("Upgrading", "Migrating from v1"),
         lead(withCode("v2 replaces `render()` with signals, so v1 apps need changes. To keep an app as it is, load `hui-v1.js` instead of `hui.js`.", INLINE_CODE)),
@@ -1387,6 +1643,9 @@ function docsApp() {
                     modules(),
                     routing(),
                     hosting(),
+                    testing(),
+                    debugging(),
+                    internals(),
                     migration(),
                     builtWithHui(),
                     apiReference(),
@@ -1507,7 +1766,7 @@ function highlightCode(raw) {
         { type: 'tag',  regex: /<!DOCTYPE\s+\w+>|<\/?[a-zA-Z][\w-]*(?:\s+[^>]*?)?\/?>/ },
         { type: 'kw',   regex: /\b(?:function|return|let|const|var|if|else|for|typeof|new|async|await|import|export|from)\b/ },
         { type: 'num',  regex: /\b\d+\b/ },
-        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup|tag|resource|action|createRouter|guard|refresh|clearCache|createForm|virtualList|lazy)\b|\$(?:class|append|style|attr|on|id|src|alt|onClick|onSubmit|onInput|onChange|onKeyDown|field|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
+        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup|tag|resource|action|createRouter|guard|refresh|clearCache|createForm|virtualList|lazy|pagedResource|storedSignal|mountTest)\b|\$(?:class|append|style|attr|on|id|src|alt|onClick|onSubmit|onInput|onChange|onKeyDown|field|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
     ];
 
     const masterRegex = new RegExp(tokens.map(t => "(" + t.regex.source + ")").join("|"), "g");

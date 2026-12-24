@@ -1870,6 +1870,46 @@ test("hui-dev: tells which component has an error, and names what is inside a re
     equal([/, in profile \(dev\.js:\d+\) in devPage \(dev\.js:\d+\)$/.test(last), view.document.getElementById("hui-dev").shadowRoot.getElementById("open").className], [true, "failed"]);
 });
 
+// --- Documentation ---
+
+const SOURCE_FILES = ["hui.js", "hui-data.js", "hui-router.js", "hui-forms.js", "hui-list.js", "hui-test.js", "hui-dev.js"];
+const readFile = async (path) => (await fetch(path)).text();
+
+test("documentation: every function and method of the source has an explanation", async () => {
+    const missing = [];
+    for (const file of SOURCE_FILES) {
+        const lines = (await readFile(`../src/${file}`)).split(/\r?\n/);
+        lines.forEach((line, index) => {
+            const name = line.match(/^\s*(?:async )?function (\w+)/)?.[1] ?? line.match(/^\s*\* @property \{.*\} (\$\w+)$/)?.[1];
+            const isExplained = name?.startsWith("$") ? false : lines[index - 1]?.trimEnd().endsWith("*/");
+            if (name && !isExplained) missing.push(`${file}:${index + 1} ${name}`);
+        });
+    }
+    equal(missing, []);
+});
+
+test("documentation: every public name appears in docs/docsApp.js", async () => {
+    const docs = await readFile("../docs/docsApp.js");
+    const router = createRouter({ routes: {}, base: "/hui-docs-test/" });
+    router.stop();
+    const contact = createTestForm();
+    const data = resource(() => null, () => null);
+    const pages = pagedResource(() => null, () => ({ items: [] }));
+    const elements = [div(), a(), img(), button(), form(), label(), input(), textarea(), select(), option(), td()];
+    const screen = mountTest(() => null);
+    screen.remove();
+
+    const names = [
+        ...Object.keys(hui).filter(name => name !== "render"),
+        ...elements.flatMap(element => Object.keys(element).filter(name => name.startsWith("$"))),
+        ...[router, contact, data, pages, action(() => {}), screen].flatMap(object => Object.keys(object)).filter(name => name !== "toString"),
+        ...Object.keys(signal(0))
+    ];
+    const internal = ["connect"]; // Only $field() uses it
+    const isDocumented = (name) => new RegExp(`(^|[^\\w$])${name.replace("$", "\\$")}($|[^\\w])`).test(docs);
+    equal([...new Set(names)].filter(name => !internal.includes(name) && !isDocumented(name)), []);
+});
+
 // --- Performance ---
 
 test("performance: changing 1 of 1,000 rows takes less than 16 ms", () => {
