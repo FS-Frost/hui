@@ -6,7 +6,7 @@ export function errorPage(error, retry) {
     return [
         pageTitle("Something went wrong"),
         card(
-            p("This screen could not be shown.").$class(`${mutedClass} mb-4`),
+            p({ class: `${mutedClass} mb-4` }, "This screen could not be shown."),
             primaryButton("Try again").$onClick(retry)
         )
     ];

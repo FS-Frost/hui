@@ -11,7 +11,7 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 ## Features
 
 - **No build steps**: Pure vanilla JavaScript running directly in any modern browser.
-- **Fluent DOM Builder API**: Compose UIs declaratively using chained methods (`.$class()`, `.$append()`, `.$onClick()`, etc.).
+- **Fluent DOM Builder API**: Compose UIs declaratively with classes and attributes first, then the children, and chained methods for the rest (`.$onClick()`, `.$value()`, etc.).
 - **Signals**: Keep your state in `signal()` and only the parts of the page that read it change. Focus, scroll, and open dialogs are kept.
 - **Scripts or modules**: Load `hui.js` with a plain `<script>`, or import from `hui.module.js` in larger apps.
 - **Ready to grow**: Optional files add routes with clean addresses (`hui-router.js`), data loading (`hui-data.js`), forms (`hui-forms.js`), long lists (`hui-list.js`), and dialogs (`hui-dialog.js`), also on static hosts such as GitHub Pages.
@@ -100,6 +100,17 @@ The server must answer inner addresses with the app. See [how to publish it](htt
 
 ### Builders
 
+Classes and attributes go first, in an optional object, and then the children:
+
+```js
+section({ class: "p-4", "aria-label": "Reports" },
+    p({ class: () => isLate() ? "text-red-600" : "" }, "Monthly report"),
+    button({ disabled: isSaving }, "Save").$onClick(save)
+)
+```
+
+The object accepts any attribute with its HTML name. Events, values, styles, and animations are methods, and writing them there throws an error that explains it.
+
 All builders have `.$class(names)`, `.$id(id)`, `.$style(property, value)`, `.$attr(name, value)`, `.$on(event, handler)`, and `.$animate({ enter, leave })`, which animates the element with classes of your CSS when it appears and leaves. All except `input()`, `textarea()`, and `img()` also have `.$append(...children)`.
 
 Values can be fixed, a signal, or a function that reads signals. Children can also be elements or arrays; `null`, `undefined`, and booleans are skipped.
@@ -120,7 +131,7 @@ Values can be fixed, a signal, or a function that reads signals. Children can al
 | `table`, `thead`, `tbody`, `tr`, `th` | |
 | `td` | `.$colSpan(columns)` |
 | `dialog` | |
-| `tag(name, ...children)` | Creates any other element, including SVG: `tag("fieldset")` |
+| `tag(name, ...children)` | Creates any other element, including SVG: `tag("fieldset", { disabled: true }, ...children)` |
 
 ## Quick Start
 

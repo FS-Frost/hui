@@ -7,11 +7,13 @@ import { canEdit } from "../session.js";
 
 function userRow(user) {
     return li(
-        a(
-            span(() => user().name).$class("font-medium"),
-            span(() => user().role).$class(mutedClass)
-        ).$href(() => router.href(`/users/${user().id}`))
-            .$class("flex justify-between gap-4 px-4 py-3 transition hover:bg-slate-50 dark:hover:bg-slate-800")
+        a({
+            href: () => router.href(`/users/${user().id}`),
+            class: "flex justify-between gap-4 px-4 py-3 transition hover:bg-slate-50 dark:hover:bg-slate-800"
+        },
+            span({ class: "font-medium" }, () => user().name),
+            span({ class: mutedClass }, () => user().role)
+        )
     );
 }
 
@@ -30,17 +32,17 @@ export function usersPage() {
 
     return [
         pageTitle("Users", when(canEdit, () => primaryLink("New user", router.href("/users/new")))),
-        input()
-            .$type("search")
-            .$placeholder("Search by name or email")
-            .$attr("aria-label", "Search users")
-            .$class(`${fieldClass} mb-4`)
+        input({
+            type: "search",
+            placeholder: "Search by name or email",
+            "aria-label": "Search users",
+            class: `${fieldClass} mb-4`
+        })
             .$value(search)
             .$onInput(e => router.setQuery({ q: e.target.value })),
-        loaded(users, () => div(
-            ul(each(users, user => user.id, userRow))
-                .$class("bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-200 dark:divide-slate-800 overflow-hidden"),
-            p(() => users().length === 0 && "No users found.").$class(`${mutedClass} mt-3`)
-        ).$class(() => users.isLoading() ? "opacity-60" : ""))
+        loaded(users, () => div({ class: () => users.isLoading() ? "opacity-60" : "" },
+            ul({ class: "bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-200 dark:divide-slate-800 overflow-hidden" }, each(users, user => user.id, userRow)),
+            p({ class: `${mutedClass} mt-3` }, () => users().length === 0 && "No users found.")
+        ))
     ];
 }

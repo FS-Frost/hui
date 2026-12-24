@@ -180,17 +180,18 @@
         <!-- Logic Controller -->
         <script>
             function linkCard(title, description, linkText, url) {
-                return div(
-                    h2(title).$class("text-2xl font-bold text-slate-800 dark:text-slate-100"),
-                    p(description).$class("my-4 text-sm text-slate-500 dark:text-slate-400"),
-                    a(linkText)
-                        .$href(url)
-                        .$class("inline-block px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-sm rounded-lg shadow-sm transition")
-                ).$class("p-6 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 transition-colors duration-200");
+                return div({ class: "p-6 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 transition-colors duration-200" },
+                    h2({ class: "text-2xl font-bold text-slate-800 dark:text-slate-100" }, title),
+                    p({ class: "my-4 text-sm text-slate-500 dark:text-slate-400" }, description),
+                    a({
+                        href: url,
+                        class: "inline-block px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-sm rounded-lg shadow-sm transition"
+                    }, linkText)
+                );
             }
 
             function fileName(name) {
-                return code(name).$class("font-mono text-indigo-600 dark:text-indigo-400");
+                return code({ class: "font-mono text-indigo-600 dark:text-indigo-400" }, name);
             }
 
             function docsCard() {

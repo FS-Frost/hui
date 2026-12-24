@@ -45,6 +45,8 @@ Reactive HTML UI framework for simple web applications.
 - Maintain JSDoc annotations for element builder functions in `hui.js`.
 - Every function in `src/` has a `/** */` comment, and every public name appears in `docs/docsApp.js`: a test checks it. The documentation shows those comments.
 - Element builders follow the fluent interface pattern (`element.$method(...)` returning `element`).
+- Classes and attributes go first, in an optional object: `div({ class: "p-4", "aria-label": "Menu" }, ...children)`. `$class()` and `$attr()` are for v2 code and for adding something to an element already created.
+- That object only accepts classes and attributes. Events, values, fields, styles and animations are `$` methods, and putting events or field values in the object throws an error that names the method to use.
 - To remove nodes from a region of the page, use `removeNodes()`, not `remove()`: it waits for `$animate()`. Nodes in `leavingNodes` are still in the page, but are not content.
 - Avoid adding third-party build tooling or heavy external dependencies unless explicitly requested.
 - Keep `hui.js` a small core that works with a plain `<script>`. App-level pieces (router, data loading) go in optional files.

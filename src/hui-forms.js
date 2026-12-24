@@ -319,7 +319,7 @@ function createHuiForms({ signal, computed, effect, untracked, each }) {
          */
         function connectRadio(element, { path, read }) {
             if (!element.hasAttribute("value")) {
-                throw new Error(`hui: give a value to the radio of "${path}" before connecting it: input().$type("radio").$value("a").$field(form, "${path}")`);
+                throw new Error(`hui: give a value to the radio of "${path}" before connecting it: input({ type: "radio" }).$value("a").$field(form, "${path}")`);
             }
             element.name ||= `hui-form-${formId}-${path}`;
             element.$checked(() => String(read()) === element.value);

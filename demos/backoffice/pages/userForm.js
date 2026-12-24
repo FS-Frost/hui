@@ -32,15 +32,15 @@ function userForm(initial, cancelUrl) {
 
     return card(
         errorMessage(user.saveError),
-        form(
+        form({ class: "space-y-4", novalidate: true },
             formField(user, "name", "Name", input()),
-            formField(user, "mail", "Email", input().$type("email")),
+            formField(user, "mail", "Email", input({ type: "email" })),
             formField(user, "role", "Role", select(ROLES.map(role => option(role).$value(role)))),
-            div(
+            div({ class: "flex gap-2 pt-2" },
                 primaryButton(() => user.isSaving() ? "Saving…" : "Save").$attr("disabled", user.isSaving),
                 secondaryLink("Cancel", cancelUrl)
-            ).$class("flex gap-2 pt-2")
-        ).$class("space-y-4").$attr("novalidate", true).$onSubmit(submit) // The form shows its own messages
+            )
+        ).$onSubmit(submit) // The form shows its own messages
     );
 }
 

@@ -7,7 +7,7 @@ export function homePage() {
     return [
         pageTitle(() => `Hello, ${session().name}`),
         card(
-            p("Open a user, reload the page or share its address: you come back to the same screen.").$class(`${mutedClass} mb-4`),
+            p({ class: `${mutedClass} mb-4` }, "Open a user, reload the page or share its address: you come back to the same screen."),
             primaryLink("See the users", router.href("/users"))
         )
     ];

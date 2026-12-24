@@ -10,13 +10,13 @@ function describeLines({ lines }) {
 }
 
 function orderRow(order) {
-    return li(
-        div(
-            p(() => order().client).$class("font-medium"),
-            p(() => describeLines(order())).$class(mutedClass)
-        ).$class("min-w-0"),
-        span(() => formatPrice(order().total)).$class("font-medium")
-    ).$class("flex items-center justify-between gap-4 px-4 py-3");
+    return li({ class: "flex items-center justify-between gap-4 px-4 py-3" },
+        div({ class: "min-w-0" },
+            p({ class: "font-medium" }, () => order().client),
+            p({ class: mutedClass }, () => describeLines(order()))
+        ),
+        span({ class: "font-medium" }, () => formatPrice(order().total))
+    );
 }
 
 export function ordersPage() {
@@ -29,7 +29,6 @@ export function ordersPage() {
 
     return [
         pageTitle("Orders", when(canEdit, () => primaryLink("New order", router.href("/orders/new")))),
-        loaded(orders, () => ul(each(orders, order => order.id, orderRow))
-            .$class("bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-200 dark:divide-slate-800"))
+        loaded(orders, () => ul({ class: "bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-200 dark:divide-slate-800" }, each(orders, order => order.id, orderRow)))
     ];
 }

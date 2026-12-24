@@ -16,53 +16,55 @@ const priceFormat = new Intl.NumberFormat("en-US", { style: "currency", currency
 export const formatPrice = (price) => priceFormat.format(price);
 
 export function primaryButton(text) {
-    return button(text).$class(primaryClass);
+    return button({ class: primaryClass }, text);
 }
 
 export function secondaryButton(text) {
-    return button(text).$class(secondaryClass);
+    return button({ class: secondaryClass }, text);
 }
 
 export function primaryLink(text, url) {
-    return a(text).$href(url).$class(primaryClass);
+    return a({ href: url, class: primaryClass }, text);
 }
 
 export function secondaryLink(text, url) {
-    return a(text).$href(url).$class(secondaryClass);
+    return a({ href: url, class: secondaryClass }, text);
 }
 
 // The heading of a screen, which is also the title of the page
 export function pageTitle(text, ...actions) {
     router.setTitle(() => `${typeof text === "function" ? text() : text} · hui backoffice`);
 
-    return div(
-        h1(text).$class("text-2xl font-bold"),
-        div(...actions).$class("flex gap-2")
-    ).$class("flex flex-wrap items-center justify-between gap-3 mb-6");
+    return div({ class: "flex flex-wrap items-center justify-between gap-3 mb-6" },
+        h1({ class: "text-2xl font-bold" }, text),
+        div({ class: "flex gap-2" }, ...actions)
+    );
 }
 
 export function card(...children) {
-    return div(...children).$class("p-6 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800");
+    return div({ class: "p-6 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800" }, ...children);
 }
 
 export function errorMessage(getError, ...actions) {
-    return when(getError, () => div(
-        p(() => getError()?.message).$attr("role", "alert"),
+    return when(getError, () => div({ class: "flex flex-wrap items-center justify-between gap-3 mb-4 px-4 py-3 text-sm rounded-lg text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50" },
+        p({ role: "alert" }, () => getError()?.message),
         ...actions
-    ).$class("flex flex-wrap items-center justify-between gap-3 mb-4 px-4 py-3 text-sm rounded-lg text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50"));
+    ));
 }
 
 // Asks before something that cannot be undone. Returns true if the user accepts
 export function confirmDialog(title, text, acceptText) {
-    return openDialog(close => dialog(
-        h2(title).$id("dialog-title").$class("mb-2 text-lg font-bold"),
-        p(text).$class(`${mutedClass} mb-6`),
-        div(
+    return openDialog(close => dialog({
+        "aria-labelledby": "dialog-title",
+        class: "m-auto w-[calc(100%-2rem)] max-w-sm p-6 rounded-xl bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 backdrop:bg-slate-900/50"
+    },
+        h2({ id: "dialog-title", class: "mb-2 text-lg font-bold" }, title),
+        p({ class: `${mutedClass} mb-6` }, text),
+        div({ class: "flex justify-end gap-2" },
             secondaryButton("Cancel").$onClick(() => close(false)),
-            button(acceptText).$class(`${buttonClass} bg-rose-600 hover:bg-rose-700 text-white`).$onClick(() => close(true))
-        ).$class("flex justify-end gap-2")
-    ).$attr("aria-labelledby", "dialog-title")
-        .$class("m-auto w-[calc(100%-2rem)] max-w-sm p-6 rounded-xl bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 backdrop:bg-slate-900/50"));
+            button({ class: `${buttonClass} bg-rose-600 hover:bg-rose-700 text-white` }, acceptText).$onClick(() => close(true))
+        )
+    ));
 }
 
 // Asks before leaving a screen whose form has unsaved changes
@@ -76,12 +78,12 @@ export function formField(form, name, text, control) {
     const error = form.error(name);
 
     return div(
-        label(
-            span(text).$class("block mb-1 text-sm font-medium"),
+        label({ class: "block" },
+            span({ class: "block mb-1 text-sm font-medium" }, text),
             control.$field(form, name).$attr("aria-describedby", () => error() ? errorId : null).$class(fieldClass)
-        ).$class("block"),
-        p(() => form.isChecking(name) && "Checking…").$attr("role", "status").$class(mutedClass),
-        when(error, () => p(error).$id(errorId).$class("mt-1 text-sm text-rose-700 dark:text-rose-300"))
+        ),
+        p({ role: "status", class: mutedClass }, () => form.isChecking(name) && "Checking…"),
+        when(error, () => p({ id: errorId, class: "mt-1 text-sm text-rose-700 dark:text-rose-300" }, error))
     );
 }
 
@@ -95,21 +97,23 @@ function afterDelay(view) {
 }
 
 function loadingMessage() {
-    return afterDelay(() => p("Loading…").$class(mutedClass));
+    return afterDelay(() => p({ class: mutedClass }, "Loading…"));
 }
 
 // While the file of a screen is downloading
 export function loadingBar() {
-    return afterDelay(() => div()
-        .$attr("role", "progressbar")
-        .$attr("aria-label", "Loading the screen")
-        .$class("fixed top-0 inset-x-0 h-1 bg-indigo-600 animate-pulse"));
+    return afterDelay(() => div({
+        role: "progressbar",
+        "aria-label": "Loading the screen",
+        class: "fixed top-0 inset-x-0 h-1 bg-indigo-600 animate-pulse"
+    }));
 }
 
 function retryMessage() {
-    return p("The server did not answer. Trying again…")
-        .$attr("role", "status")
-        .$class("fixed bottom-4 inset-x-4 mx-auto max-w-sm px-4 py-3 text-sm text-center rounded-lg shadow-lg bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900");
+    return p({
+        role: "status",
+        class: "fixed bottom-4 inset-x-4 mx-auto max-w-sm px-4 py-3 text-sm text-center rounded-lg shadow-lg bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900"
+    }, "The server did not answer. Trying again…");
 }
 
 // Shows a resource: its error with a button to try again, "Loading…", or its data

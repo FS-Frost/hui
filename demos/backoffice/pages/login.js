@@ -4,14 +4,14 @@ import { logIn } from "../session.js";
 
 // After logging in, canEnter() in router.js goes to the address that was requested
 export function loginPage() {
-    return div(
+    return div({ class: "max-w-md mx-auto" },
         pageTitle("Log in"),
         card(
-            p("This is a demo without passwords. Choose who you are:").$class(`${mutedClass} mb-4`),
-            div(
+            p({ class: `${mutedClass} mb-4` }, "This is a demo without passwords. Choose who you are:"),
+            div({ class: "flex flex-wrap gap-2" },
                 primaryButton("Admin").$onClick(() => logIn({ name: "Admin", role: "admin" })),
                 secondaryButton("Guest (read only)").$onClick(() => logIn({ name: "Guest", role: "guest" }))
-            ).$class("flex flex-wrap gap-2")
+            )
         )
-    ).$class("max-w-md mx-auto");
+    );
 }

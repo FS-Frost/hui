@@ -50,20 +50,20 @@ function closeModal(id) {
 function formField({ formData, name, id, text, type = "text", placeholder = "" }) {
     const error = formData.error(name);
 
-    return div(
-        label(text)
-            .$for(id)
-            .$class("block text-xs font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wide"),
-        input()
-            .$id(id)
-            .$type(type)
-            .$placeholder(placeholder)
-            .$field(formData, name) // Its value, and when to show its error
-            .$attr("aria-describedby", () => error() ? `${id}-error` : null)
-            .$class("w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border rounded-lg text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-800 transition")
-            .$class(() => error() ? "border-rose-500" : "border-slate-300 dark:border-slate-700"),
-        when(error, () => p(error).$id(`${id}-error`).$class("text-xs text-rose-600 dark:text-rose-400"))
-    ).$class("space-y-1.5");
+    return div({ class: "space-y-1.5" },
+        label({
+            for: id,
+            class: "block text-xs font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wide"
+        }, text),
+        input({
+            id,
+            type,
+            placeholder,
+            "aria-describedby": () => error() ? `${id}-error` : null,
+            class: () => `w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border rounded-lg text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-800 transition ${error() ? "border-rose-500" : "border-slate-300 dark:border-slate-700"}`
+        }).$field(formData, name), // Its value, and when to show its error
+        when(error, () => p({ id: `${id}-error`, class: "text-xs text-rose-600 dark:text-rose-400" }, error))
+    );
 }
 
 // Name, role, age and email fields, shared by the add and edit modals
@@ -71,80 +71,83 @@ function memberFields(idPrefix, formData) {
     return [
         formField({ formData, name: "name", id: `${idPrefix}-name`, text: "Full Name", placeholder: "e.g. Elena Rostova" }),
         formField({ formData, name: "role", id: `${idPrefix}-role`, text: "Role / Team", placeholder: "e.g. Engineering" }),
-        div(
+        div({ class: "grid grid-cols-1 sm:grid-cols-2 gap-4" },
             formField({ formData, name: "age", id: `${idPrefix}-age`, text: "Age", type: "number", placeholder: "28" }),
             formField({ formData, name: "mail", id: `${idPrefix}-mail`, text: "Email Address", type: "email", placeholder: "elena@example.com" })
-        ).$class("grid grid-cols-1 sm:grid-cols-2 gap-4")
+        )
     ];
 }
 
 // The confirm button, or Enter in a field, runs onConfirm
 function modal({ id, title, description, content, confirmButton, onConfirm, onClose, width = "max-w-lg" }) {
-    return dialog(
-        form(
-            div(
+    return dialog({
+        id,
+        class: `rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 backdrop:bg-slate-900/50 backdrop:backdrop-blur-sm ${width} w-full bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 p-0`
+    },
+        form({ class: "p-6", novalidate: true },
+            div({ class: "flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800 mb-5" },
                 div(
-                    h1(title).$class("text-lg font-bold text-slate-900 dark:text-white"),
-                    p(description).$class("text-xs text-slate-500 dark:text-slate-400")
+                    h1({ class: "text-lg font-bold text-slate-900 dark:text-white" }, title),
+                    p({ class: "text-xs text-slate-500 dark:text-slate-400" }, description)
                 ),
-                button("✕")
-                    .$attr("type", "button")
-                    .$attr("aria-label", "Close")
-                    .$class("text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-base font-bold p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer")
+                button({
+                    type: "button",
+                    "aria-label": "Close",
+                    class: "text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-base font-bold p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                }, "✕")
                     .$onClick(onClose)
-            ).$class("flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800 mb-5"),
+            ),
 
-            div(content).$class("space-y-4 mb-6"),
+            div({ class: "space-y-4 mb-6" }, content),
 
-            div(
-                button("Cancel")
-                    .$attr("type", "button")
-                    .$class("px-4 py-2 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer")
+            div({ class: "flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800" },
+                button({
+                    type: "button",
+                    class: "px-4 py-2 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer"
+                }, "Cancel")
                     .$onClick(onClose),
                 confirmButton
-            ).$class("flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800")
-        ).$class("p-6").$attr("novalidate", true).$onSubmit(onConfirm) // Each field shows its own error
-    )
-        .$id(id)
-        .$class(`rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 backdrop:bg-slate-900/50 backdrop:backdrop-blur-sm ${width} w-full bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 p-0`);
+            )
+        ).$onSubmit(onConfirm) // Each field shows its own error
+    );
 }
 
 function primaryButton(text) {
-    return button(text)
-        .$class("px-5 py-2 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-medium text-sm rounded-lg shadow-sm transition cursor-pointer");
+    return button({ class: "px-5 py-2 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-medium text-sm rounded-lg shadow-sm transition cursor-pointer" }, text);
 }
 
 function statusOption(status, selectedClasses) {
     const currentStatus = editForm.value("status");
 
-    return button(status)
-        .$attr("type", "button")
-        .$class(() => `flex-1 py-1.5 text-xs font-semibold rounded-lg transition cursor-pointer border ${
+    return button({
+        type: "button",
+        class: () => `flex-1 py-1.5 text-xs font-semibold rounded-lg transition cursor-pointer border ${
             currentStatus() === status
                 ? selectedClasses
                 : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700"
-        }`)
+        }`
+    }, status)
         .$onClick(() => editForm.set("status", status));
 }
 
 function statusBadge(status) {
-    return span(status).$class(`px-2.5 py-0.5 text-xs font-semibold rounded-full ${
+    return span({ class: `px-2.5 py-0.5 text-xs font-semibold rounded-full ${
         status === "Active"
             ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/80"
             : "bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/80"
-    }`);
+    }` }, status);
 }
 
 function headerCell(text, classes = "") {
-    return th(text).$class(`px-4 py-3 bg-slate-50 dark:bg-slate-800 font-semibold text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800 ${classes}`);
+    return th({ class: `px-4 py-3 bg-slate-50 dark:bg-slate-800 font-semibold text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800 ${classes}` }, text);
 }
 
 function bodyCell(content, classes = "") {
-    return td(content).$class(`px-4 py-3 border-b border-slate-100 dark:border-slate-800/80 ${classes}`);
+    return td({ class: `px-4 py-3 border-b border-slate-100 dark:border-slate-800/80 ${classes}` }, content);
 }
 
 function memberRow(user, onEdit, onDelete) {
-    return tr(
+    return tr({ class: "hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition" },
         bodyCell(() => user().id, "text-center font-mono text-xs text-slate-400 dark:text-slate-500"),
         bodyCell(() => user().name, "font-semibold text-slate-900 dark:text-slate-100"),
         bodyCell(() => user().role, "text-slate-600 dark:text-slate-300"),
@@ -152,14 +155,12 @@ function memberRow(user, onEdit, onDelete) {
         bodyCell(() => user().age, "text-slate-600 dark:text-slate-300"),
         bodyCell(() => user().mail, "text-slate-500 dark:text-slate-400 font-mono text-xs"),
         bodyCell([
-            button("Edit")
-                .$class("px-2.5 py-1 text-xs font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 rounded-md transition cursor-pointer mr-1.5")
+            button({ class: "px-2.5 py-1 text-xs font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 rounded-md transition cursor-pointer mr-1.5" }, "Edit")
                 .$onClick(onEdit),
-            button("Delete")
-                .$class("px-2.5 py-1 text-xs font-medium text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 rounded-md transition cursor-pointer")
+            button({ class: "px-2.5 py-1 text-xs font-medium text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 rounded-md transition cursor-pointer" }, "Delete")
                 .$onClick(onDelete)
         ], "text-center whitespace-nowrap")
-    ).$class("hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition");
+    );
 }
 
 function userTableApp() {
@@ -199,113 +200,109 @@ function userTableApp() {
         closeModal("delete-confirm-modal");
     }
 
-    return div()
-        .$class("p-6 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 transition-colors duration-200")
-        .$append(
-            // Top Bar
+    return div({ class: "p-6 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 transition-colors duration-200" },
+        // Top Bar
+        div({ class: "flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6" },
             div(
-                div(
-                    h1("User Directory").$class("text-2xl font-bold text-slate-800 dark:text-slate-100 mb-1"),
-                    p("Interactive management table with search, role badges, edit modals, and delete confirmations.").$class("text-slate-500 dark:text-slate-400 text-sm")
-                ),
-                div(
-                    button("+ Add Member")
-                        .$class("px-4 py-2 font-medium text-sm rounded-lg transition shadow-sm cursor-pointer bg-indigo-600 text-white hover:bg-indigo-700 active:scale-95")
-                        .$onClick(() => openModal("add-member-modal"))
-                )
-            ).$class("flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6"),
-
-            // Search Filter Bar
+                h1({ class: "text-2xl font-bold text-slate-800 dark:text-slate-100 mb-1" }, "User Directory"),
+                p({ class: "text-slate-500 dark:text-slate-400 text-sm" }, "Interactive management table with search, role badges, edit modals, and delete confirmations.")
+            ),
             div(
-                div(
-                    input()
-                        .$id("member-search")
-                        .$class("w-full sm:w-80 px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-800 transition")
-                        .$placeholder("Search by name, role or email...")
-                        .$value(searchQuery)
-                        .$onInput((e) => searchQuery.set(e.target.value))
-                ),
-                div(
-                    span(() => `Showing ${filteredUsers().length} of ${users().length} members`).$class("text-xs font-medium text-slate-500 dark:text-slate-400")
-                )
-            ).$class("flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5"),
+                button({ class: "px-4 py-2 font-medium text-sm rounded-lg transition shadow-sm cursor-pointer bg-indigo-600 text-white hover:bg-indigo-700 active:scale-95" }, "+ Add Member")
+                    .$onClick(() => openModal("add-member-modal"))
+            )
+        ),
 
-            // Native HTML5 modals
-            modal({
-                id: "add-member-modal",
-                title: "New Team Member",
-                description: "Fill in the member's profile to add them to the team directory.",
-                content: memberFields("add", addForm),
-                confirmButton: primaryButton("Save Member"),
-                onConfirm: addMember,
-                onClose: closeAddModal
-            }),
-
-            modal({
-                id: "edit-member-modal",
-                title: "Edit Team Member",
-                description: "Update the member's profile details and directory status.",
-                content: [
-                    ...memberFields("edit", editForm),
-                    div(
-                        p("Member Status").$class("block text-xs font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wide"),
-                        div(
-                            statusOption("Active", "bg-emerald-600 text-white border-emerald-600 shadow-sm"),
-                            statusOption("Pending", "bg-amber-600 text-white border-amber-600 shadow-sm")
-                        ).$class("flex gap-2")
-                    ).$class("space-y-1.5")
-                ],
-                confirmButton: primaryButton("Save Changes"),
-                onConfirm: saveEdit,
-                onClose: () => closeModal("edit-member-modal")
-            }),
-
-            modal({
-                id: "delete-confirm-modal",
-                width: "max-w-md",
-                title: "⚠️ Delete Member",
-                description: () => `Are you sure you want to remove ${deleteTarget()?.name ?? "this member"} from the directory?`,
-                content: [
-                    p("This action is permanent and cannot be undone.").$class("text-xs text-rose-600 dark:text-rose-400 font-medium bg-rose-50 dark:bg-rose-950/40 p-2.5 rounded-lg border border-rose-100 dark:border-rose-900/60")
-                ],
-                confirmButton: button("Yes, Delete Member")
-                    .$class("px-4 py-2 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-medium text-sm rounded-lg shadow-sm transition cursor-pointer"),
-                onConfirm: confirmDelete,
-                onClose: () => closeModal("delete-confirm-modal")
-            }),
-
-            // Data Table
+        // Search Filter Bar
+        div({ class: "flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5" },
             div(
-                table()
-                    .$class("w-full text-left border-collapse text-sm text-slate-600 dark:text-slate-300")
-                    .$append(
-                        thead(
-                            tr(
-                                headerCell("ID", "text-center w-16"),
-                                headerCell("Member"),
-                                headerCell("Role"),
-                                headerCell("Status", "text-center w-28"),
-                                headerCell("Age", "w-20"),
-                                headerCell("Email"),
-                                headerCell("Actions", "text-center w-36")
-                            )
-                        ),
-                        tbody(
-                            when(
-                                () => filteredUsers().length === 0,
-                                () => tr(
-                                    td("No members match the search query.")
-                                        .$colSpan(7)
-                                        .$class("px-4 py-8 text-center text-slate-400 dark:text-slate-500 italic")
-                                )
-                            ),
-                            each(filteredUsers, user => user.id, user =>
-                                memberRow(user, () => openEditModal(user()), () => openDeleteConfirm(user()))
-                            )
-                        )
+                input({
+                    id: "member-search",
+                    class: "w-full sm:w-80 px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-800 transition",
+                    placeholder: "Search by name, role or email..."
+                })
+                    .$value(searchQuery)
+                    .$onInput((e) => searchQuery.set(e.target.value))
+            ),
+            div(
+                span({ class: "text-xs font-medium text-slate-500 dark:text-slate-400" }, () => `Showing ${filteredUsers().length} of ${users().length} members`)
+            )
+        ),
+
+        // Native HTML5 modals
+        modal({
+            id: "add-member-modal",
+            title: "New Team Member",
+            description: "Fill in the member's profile to add them to the team directory.",
+            content: memberFields("add", addForm),
+            confirmButton: primaryButton("Save Member"),
+            onConfirm: addMember,
+            onClose: closeAddModal
+        }),
+
+        modal({
+            id: "edit-member-modal",
+            title: "Edit Team Member",
+            description: "Update the member's profile details and directory status.",
+            content: [
+                ...memberFields("edit", editForm),
+                div({ class: "space-y-1.5" },
+                    p({ class: "block text-xs font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wide" }, "Member Status"),
+                    div({ class: "flex gap-2" },
+                        statusOption("Active", "bg-emerald-600 text-white border-emerald-600 shadow-sm"),
+                        statusOption("Pending", "bg-amber-600 text-white border-amber-600 shadow-sm")
                     )
-            ).$class("overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800")
-        );
+                )
+            ],
+            confirmButton: primaryButton("Save Changes"),
+            onConfirm: saveEdit,
+            onClose: () => closeModal("edit-member-modal")
+        }),
+
+        modal({
+            id: "delete-confirm-modal",
+            width: "max-w-md",
+            title: "⚠️ Delete Member",
+            description: () => `Are you sure you want to remove ${deleteTarget()?.name ?? "this member"} from the directory?`,
+            content: [
+                p({ class: "text-xs text-rose-600 dark:text-rose-400 font-medium bg-rose-50 dark:bg-rose-950/40 p-2.5 rounded-lg border border-rose-100 dark:border-rose-900/60" }, "This action is permanent and cannot be undone.")
+            ],
+            confirmButton: button({ class: "px-4 py-2 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-medium text-sm rounded-lg shadow-sm transition cursor-pointer" }, "Yes, Delete Member"),
+            onConfirm: confirmDelete,
+            onClose: () => closeModal("delete-confirm-modal")
+        }),
+
+        // Data Table
+        div({ class: "overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800" },
+            table({ class: "w-full text-left border-collapse text-sm text-slate-600 dark:text-slate-300" },
+                thead(
+                    tr(
+                        headerCell("ID", "text-center w-16"),
+                        headerCell("Member"),
+                        headerCell("Role"),
+                        headerCell("Status", "text-center w-28"),
+                        headerCell("Age", "w-20"),
+                        headerCell("Email"),
+                        headerCell("Actions", "text-center w-36")
+                    )
+                ),
+                tbody(
+                    when(
+                        () => filteredUsers().length === 0,
+                        () => tr(
+                            td({
+                                colspan: 7,
+                                class: "px-4 py-8 text-center text-slate-400 dark:text-slate-500 italic"
+                            }, "No members match the search query.")
+                        )
+                    ),
+                    each(filteredUsers, user => user.id, user =>
+                        memberRow(user, () => openEditModal(user()), () => openDeleteConfirm(user()))
+                    )
+                )
+            )
+        )
+    );
 }
 
 function initUserTable(selector) {

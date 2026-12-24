@@ -17,13 +17,15 @@ function userResource(id) {
 function tab(text, path) {
     const isActive = () => router.isActive(path, { exact: true });
 
-    return a(text)
-        .$href(router.href(path))
-        .$attr("aria-current", () => isActive() ? "page" : null)
-        .$class("px-1 pb-2 text-sm font-medium border-b-2 transition")
-        .$class(() => isActive()
-            ? "border-indigo-600 text-indigo-600 dark:text-indigo-400"
-            : "border-transparent text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400");
+    const color = () => isActive()
+        ? "border-indigo-600 text-indigo-600 dark:text-indigo-400"
+        : "border-transparent text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400";
+
+    return a({
+        href: router.href(path),
+        "aria-current": () => isActive() ? "page" : null,
+        class: () => `px-1 pb-2 text-sm font-medium border-b-2 transition ${color()}`
+    }, text);
 }
 
 // What the tabs of a user share. It is not created again when the tab changes
@@ -36,9 +38,10 @@ export function userLayout({ id }, view) {
             secondaryLink("All users", router.href("/users")),
             when(() => user() && canEdit(), () => primaryLink("Edit", router.href(`/users/${id}/edit`)))
         ),
-        nav(tab("Details", `/users/${id}`), tab("Notes", `/users/${id}/notes`))
-            .$attr("aria-label", "Sections of the user")
-            .$class("flex gap-6 mb-6 border-b border-slate-200 dark:border-slate-800"),
+        nav({
+            "aria-label": "Sections of the user",
+            class: "flex gap-6 mb-6 border-b border-slate-200 dark:border-slate-800"
+        }, tab("Details", `/users/${id}`), tab("Notes", `/users/${id}/notes`)),
         div(view)
     ];
 }
@@ -47,7 +50,7 @@ export function userDetails({ id }) {
     const user = userResource(id);
 
     return loaded(user, () => card(
-        p(() => user().mail).$class("mb-1"),
-        p(() => user().role).$class(mutedClass)
+        p({ class: "mb-1" }, () => user().mail),
+        p({ class: mutedClass }, () => user().role)
     ));
 }

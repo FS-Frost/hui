@@ -19,21 +19,22 @@ function noteForm(userId) {
         refresh("notes");
     }
 
-    return form(
+    return form({ class: "mt-6 space-y-3" },
         errorMessage(note.saveError),
         formField(note, "text", "New note", textarea()),
         primaryButton(() => note.isSaving() ? "Saving…" : "Add note").$attr("disabled", note.isSaving)
-    ).$class("mt-6 space-y-3").$onSubmit(submit);
+    ).$onSubmit(submit);
 }
 
 function noteItem(note, onDelete) {
-    return li(
+    return li({ class: "flex justify-between gap-4 py-2 text-sm" },
         span(() => note().text),
-        when(canEdit, () => button("Delete")
-            .$attr("aria-label", () => `Delete the note: ${note().text}`)
-            .$class("shrink-0 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer")
+        when(canEdit, () => button({
+            "aria-label": () => `Delete the note: ${note().text}`,
+            class: "shrink-0 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
+        }, "Delete")
             .$onClick(onDelete))
-    ).$class("flex justify-between gap-4 py-2 text-sm").$animate({ enter: "appear", leave: "disappear" }); // See index.html
+    ).$animate({ enter: "appear", leave: "disappear" }); // See index.html
 }
 
 export function userNotes({ id }) {
@@ -57,8 +58,8 @@ export function userNotes({ id }) {
     return card(
         errorMessage(remove.error),
         loaded(notes, () => div(
-            ul(each(notes, note => note.id, note => noteItem(note, () => removeNote(note())))).$class("divide-y divide-slate-200 dark:divide-slate-800"),
-            p(() => notes().length === 0 && "There are no notes.").$class(mutedClass)
+            ul({ class: "divide-y divide-slate-200 dark:divide-slate-800" }, each(notes, note => note.id, note => noteItem(note, () => removeNote(note())))),
+            p({ class: mutedClass }, () => notes().length === 0 && "There are no notes.")
         )),
         when(canEdit, () => noteForm(id))
     );

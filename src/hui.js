@@ -17,6 +17,55 @@
  */
 
 /**
+ * The value of an attribute. null, undefined and false remove it; true leaves it empty.
+ * @typedef {Reactive<string | number | boolean | null | undefined>} AttributeValue
+ */
+
+/**
+ * The classes and attributes of an element, as the first argument of its builder: div({ class: "p-4", title: "Menu" }, ...children).
+ * It accepts any attribute. Events, values and styles have methods, such as $onClick(), $value() and $style().
+ * @typedef {{
+ *     class?: Reactive<string | false | null | undefined>,
+ *     id?: AttributeValue,
+ *     title?: AttributeValue,
+ *     role?: AttributeValue,
+ *     hidden?: AttributeValue,
+ *     tabindex?: AttributeValue,
+ *     lang?: AttributeValue,
+ *     "aria-label"?: AttributeValue,
+ *     "aria-labelledby"?: AttributeValue,
+ *     "aria-describedby"?: AttributeValue,
+ *     "aria-hidden"?: AttributeValue,
+ *     "aria-live"?: AttributeValue,
+ *     className?: never,
+ *     htmlFor?: never,
+ *     style?: never,
+ *     [event: `on${string}`]: never,
+ *     [method: `$${string}`]: never,
+ *     [name: string]: AttributeValue
+ * }} Attributes
+ */
+
+/** @typedef {{ disabled?: AttributeValue, name?: AttributeValue, required?: AttributeValue, value?: never, checked?: never }} FieldAttributes */
+
+/** @typedef {{ href?: AttributeValue, target?: AttributeValue, rel?: AttributeValue, download?: AttributeValue }} AnchorAttributes */
+/** @typedef {{ src?: AttributeValue, alt?: AttributeValue, width?: AttributeValue, height?: AttributeValue, loading?: AttributeValue }} ImgAttributes */
+/** @typedef {{ type?: AttributeValue, disabled?: AttributeValue, name?: AttributeValue, value?: AttributeValue }} ButtonAttributes */
+/** @typedef {{ novalidate?: AttributeValue, autocomplete?: AttributeValue, action?: AttributeValue, method?: AttributeValue }} FormAttributes */
+/** @typedef {{ for?: AttributeValue }} LabelAttributes */
+/** @typedef {FieldAttributes & { type?: AttributeValue, placeholder?: AttributeValue, min?: AttributeValue, max?: AttributeValue, step?: AttributeValue, minlength?: AttributeValue, maxlength?: AttributeValue, pattern?: AttributeValue, accept?: AttributeValue, multiple?: AttributeValue, readonly?: AttributeValue, autocomplete?: AttributeValue, autofocus?: AttributeValue, list?: AttributeValue }} InputAttributes */
+/** @typedef {FieldAttributes & { placeholder?: AttributeValue, rows?: AttributeValue, cols?: AttributeValue, minlength?: AttributeValue, maxlength?: AttributeValue, readonly?: AttributeValue, autofocus?: AttributeValue }} TextareaAttributes */
+/** @typedef {FieldAttributes & { multiple?: AttributeValue, size?: AttributeValue }} SelectAttributes */
+/** @typedef {{ value?: AttributeValue, disabled?: AttributeValue }} OptionAttributes */
+/** @typedef {{ colspan?: AttributeValue, rowspan?: AttributeValue, scope?: AttributeValue }} CellAttributes */
+
+/**
+ * What a builder receives: its classes and attributes, which are optional, and its children. A are the attributes of its own.
+ * @template [A={}]
+ * @typedef {[attributes?: (Attributes & A) | Child, ...children: Child[]]} Content
+ */
+
+/**
  * @template T
  * @typedef {(() => T) & { peek: () => T }} ReadonlySignal
  */
@@ -829,7 +878,7 @@ function createHui() {
      * @returns {string[]}
      */
     function splitClasses(classes) {
-        return String(classes ?? "").split(/\s+/).filter(name => name !== "");
+        return String(classes || "").split(/\s+/).filter(name => name !== "");
     }
 
     /** @type {Map<Element, () => void>} */
@@ -1009,15 +1058,96 @@ function createHui() {
         return element;
     }
 
+    /** @type {Record<string, string>} */
+    const ATTRIBUTE_NAMES = { className: "class", htmlFor: "for" }; // The ones that JavaScript calls differently
+    /** @type {Record<string, string[]>} */
+    const EVENT_METHODS = {
+        button: ["$onClick"],
+        form: ["$onSubmit"],
+        input: ["$onInput", "$onChange", "$onKeyDown"],
+        textarea: ["$onInput", "$onChange", "$onKeyDown"],
+        select: ["$onChange"]
+    };
+
+    /**
+     * Finds what to write instead of a name that is not a class or an attribute.
+     * @param {string} tagName - In lower case.
+     * @param {string} name
+     * @returns {string | null} Null if the name is correct.
+     */
+    function findCorrection(tagName, name) {
+        if (Object.hasOwn(ATTRIBUTE_NAMES, name)) return `"${ATTRIBUTE_NAMES[name]}"`;
+        if (name === "style") return ".$style(property, value)";
+        if (name.startsWith("$")) return `.${name}() after the element`;
+
+        // A function here is a value that changes, so hui would run the handler right away
+        if (/^on[a-z]/i.test(name)) {
+            const method = EVENT_METHODS[tagName]?.find(method => method.toLowerCase() === `$${name.toLowerCase()}`);
+            return method ? `.${method}(handler)` : `.$on("${name.slice(2).toLowerCase()}", handler)`;
+        }
+
+        // As attributes, they are only the initial value: they would stop changing once the user writes
+        const isFieldValue = name === "value" && ["input", "textarea", "select"].includes(tagName);
+        if (isFieldValue || (name === "checked" && tagName === "input")) return `${tagName}().$${name}(value)`;
+        return null;
+    }
+
+    /**
+     * Applies the classes and attributes that a builder received, if its first argument is an object with them.
+     * @param {UnfinishedElement} element
+     * @param {Content<any>} content - What the builder received.
+     * @returns {Child[]} The rest: its children.
+     */
+    function takeAttributes(element, content) {
+        const [attributes, ...children] = content;
+        const prototype = typeof attributes === "object" && attributes !== null ? Object.getPrototypeOf(attributes) : undefined;
+        if (prototype !== Object.prototype && prototype !== null) return content;
+
+        const tagName = element.localName;
+        for (const [name, value] of Object.entries(attributes)) {
+            const correction = findCorrection(tagName, name);
+            if (correction) throw new Error(`hui: "${name}" cannot go in the attributes of <${tagName}>. Use ${correction} instead`);
+
+            if (name !== "class") element.$attr(name, value);
+            else if (value) element.$class(value);
+        }
+        return children;
+    }
+
     /**
      * Creates an element that accepts children.
      * @template {UnfinishedElement} B
      * @param {keyof HTMLElementTagNameMap} tagName
-     * @param {Child[]} children
+     * @param {Content<any>} content
      * @returns {B}
      */
-    function createParent(tagName, children) {
-        return addAppend(createElement(tagName), children);
+    function createParent(tagName, content) {
+        return addContent(createElement(tagName), content);
+    }
+
+    /**
+     * Adds the classes, the attributes and the children that a builder received.
+     * @template {UnfinishedElement} B
+     * @param {B} element
+     * @param {Content<any>} content
+     * @returns {B} The same element.
+     */
+    function addContent(element, content) {
+        return addAppend(element, takeAttributes(element, content));
+    }
+
+    /**
+     * Creates an element without children, such as an input.
+     * @template {UnfinishedElement} B
+     * @param {keyof HTMLElementTagNameMap} tagName
+     * @param {Attributes} [attributes]
+     * @returns {B}
+     */
+    function createEmpty(tagName, attributes) {
+        /** @type {B} */
+        const element = createElement(tagName);
+        takeAttributes(element, [attributes]);
+        return element;
     }
 
     /**
@@ -1220,185 +1350,185 @@ function createHui() {
     /**
      * Creates any element, including SVG and custom elements, for the ones without a builder.
      * @param {string} name - For example "fieldset", "svg" or "my-element".
-     * @param {...Child} children
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
-    function tag(name, ...children) {
+    function tag(name, ...content) {
         const element = document.createElement(name);
         const isHtml = !(element instanceof HTMLUnknownElement);
         const built = /** @type {Container} */ (isHtml ? element : document.createElementNS(SVG_NAMESPACE, name));
-        return addAppend(addSharedMethods(built), children);
+        return addContent(addSharedMethods(built), content);
     }
 
     /**
      * Creates a generic container.
-     * @param {...Child} children
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
-    function div(...children) {
-        return createParent("div", children);
+    function div(...content) {
+        return createParent("div", content);
     }
 
     /**
      * Creates a header container.
-     * @param {...Child} children
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
-    function header(...children) {
-        return createParent("header", children);
+    function header(...content) {
+        return createParent("header", content);
     }
 
     /**
      * Creates a navigation container.
-     * @param {...Child} children
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
-    function nav(...children) {
-        return createParent("nav", children);
+    function nav(...content) {
+        return createParent("nav", content);
     }
 
     /**
      * Creates the main content container.
-     * @param {...Child} children
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
-    function main(...children) {
-        return createParent("main", children);
+    function main(...content) {
+        return createParent("main", content);
     }
 
     /**
      * Creates a section container.
-     * @param {...Child} children
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
-    function section(...children) {
-        return createParent("section", children);
+    function section(...content) {
+        return createParent("section", content);
     }
 
     /**
      * Creates a sidebar container.
-     * @param {...Child} children
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
-    function aside(...children) {
-        return createParent("aside", children);
+    function aside(...content) {
+        return createParent("aside", content);
     }
 
     /**
      * Creates a footer container.
-     * @param {...Child} children
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
-    function footer(...children) {
-        return createParent("footer", children);
+    function footer(...content) {
+        return createParent("footer", content);
     }
 
     /**
      * Creates an unordered list.
-     * @param {...Child} children
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
-    function ul(...children) {
-        return createParent("ul", children);
+    function ul(...content) {
+        return createParent("ul", content);
     }
 
     /**
      * Creates an ordered list.
-     * @param {...Child} children
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
-    function ol(...children) {
-        return createParent("ol", children);
+    function ol(...content) {
+        return createParent("ol", content);
     }
 
     /**
      * Creates a list item.
-     * @param {...Child} children
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
-    function li(...children) {
-        return createParent("li", children);
+    function li(...content) {
+        return createParent("li", content);
     }
 
     /**
      * Creates a preformatted text block.
-     * @param {...Child} children
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
-    function pre(...children) {
-        return createParent("pre", children);
+    function pre(...content) {
+        return createParent("pre", content);
     }
 
     /**
      * Creates a code fragment.
-     * @param {...Child} children
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
-    function code(...children) {
-        return createParent("code", children);
+    function code(...content) {
+        return createParent("code", content);
     }
 
     /**
      * Creates a strong text fragment.
-     * @param {...Child} children
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
-    function strong(...children) {
-        return createParent("strong", children);
+    function strong(...content) {
+        return createParent("strong", content);
     }
 
     /**
      * Creates an inline container.
-     * @param {...Child} children
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
-    function span(...children) {
-        return createParent("span", children);
+    function span(...content) {
+        return createParent("span", content);
     }
 
     /**
      * Creates a level 1 heading.
-     * @param {...Child} children
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
-    function h1(...children) {
-        return createParent("h1", children);
+    function h1(...content) {
+        return createParent("h1", content);
     }
 
     /**
      * Creates a level 2 heading.
-     * @param {...Child} children
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
-    function h2(...children) {
-        return createParent("h2", children);
+    function h2(...content) {
+        return createParent("h2", content);
     }
 
     /**
      * Creates a level 3 heading.
-     * @param {...Child} children
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
-    function h3(...children) {
-        return createParent("h3", children);
+    function h3(...content) {
+        return createParent("h3", content);
     }
 
     /**
      * Creates a level 4 heading.
-     * @param {...Child} children
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
-    function h4(...children) {
-        return createParent("h4", children);
+    function h4(...content) {
+        return createParent("h4", content);
     }
 
     /**
      * Creates a paragraph.
-     * @param {...Child} children
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
-    function p(...children) {
-        return createParent("p", children);
+    function p(...content) {
+        return createParent("p", content);
     }
 
     /**
@@ -1412,11 +1542,11 @@ function createHui() {
 
     /**
      * Creates a link.
-     * @param {...Child} children
+     * @param {Content<AnchorAttributes>} content - Its classes and attributes, which are optional, and its children.
      * @returns {Anchor}
      */
-    function a(...children) {
-        return addProperties(createParent("a", children), { $href: "href", $target: "target" });
+    function a(...content) {
+        return addProperties(createParent("a", content), { $href: "href", $target: "target" });
     }
 
     /**
@@ -1429,10 +1559,11 @@ function createHui() {
 
     /**
      * Creates an image.
+     * @param {Attributes & ImgAttributes} [attributes] - Its classes and attributes.
      * @returns {Img}
      */
-    function img() {
-        return addProperties(createElement("img"), { $src: "src", $alt: "alt" });
+    function img(attributes) {
+        return addProperties(createEmpty("img", attributes), { $src: "src", $alt: "alt" });
     }
 
     /**
@@ -1445,11 +1576,11 @@ function createHui() {
 
     /**
      * Creates a button.
-     * @param {...Child} children
+     * @param {Content<ButtonAttributes>} content - Its classes and attributes, which are optional, and its children.
      * @returns {Button}
      */
-    function button(...children) {
-        return addHandlers(createParent("button", children), { $onClick: "onclick" });
+    function button(...content) {
+        return addHandlers(createParent("button", content), { $onClick: "onclick" });
     }
 
     /**
@@ -1462,12 +1593,12 @@ function createHui() {
 
     /**
      * Creates a form. Its submit handler replaces the page load that browsers do by default.
-     * @param {...Child} children
+     * @param {Content<FormAttributes>} content - Its classes and attributes, which are optional, and its children.
      * @returns {Form}
      */
-    function form(...children) {
+    function form(...content) {
         /** @type {Form} */
-        const element = createParent("form", children);
+        const element = createParent("form", content);
 
         element.$onSubmit = (handler) => {
             addHandler(element, "onsubmit", handler, event => event.preventDefault());
@@ -1487,11 +1618,11 @@ function createHui() {
 
     /**
      * Creates a form label.
-     * @param {...Child} children
+     * @param {Content<LabelAttributes>} content - Its classes and attributes, which are optional, and its children.
      * @returns {Label}
      */
-    function label(...children) {
-        return addProperties(createParent("label", children), { $for: "htmlFor" });
+    function label(...content) {
+        return addProperties(createParent("label", content), { $for: "htmlFor" });
     }
 
     /**
@@ -1510,11 +1641,12 @@ function createHui() {
 
     /**
      * Creates an input field.
+     * @param {Attributes & InputAttributes} [attributes] - Its classes and attributes.
      * @returns {Input}
      */
-    function input() {
+    function input(attributes) {
         /** @type {Input} */
-        const element = addValue(createElement("input"));
+        const element = addValue(createEmpty("input", attributes));
         addProperties(addChecked(element), { $placeholder: "placeholder", $type: "type" });
         return addFieldHandlers(addField(element), { $onInput: "oninput", $onChange: "onchange", $onKeyDown: "onkeydown" });
     }
@@ -1533,11 +1665,12 @@ function createHui() {
 
     /**
      * Creates a multi-line text field.
+     * @param {Attributes & TextareaAttributes} [attributes] - Its classes and attributes.
      * @returns {Textarea}
      */
-    function textarea() {
+    function textarea(attributes) {
         /** @type {Textarea} */
-        const element = addValue(createElement("textarea"));
+        const element = addValue(createEmpty("textarea", attributes));
         addProperties(element, { $placeholder: "placeholder" });
         return addFieldHandlers(addField(element), { $onInput: "oninput", $onChange: "onchange", $onKeyDown: "onkeydown" });
     }
@@ -1554,12 +1687,12 @@ function createHui() {
 
     /**
      * Creates a drop-down list. Its children are option() elements.
-     * @param {...Child} children
+     * @param {Content<SelectAttributes>} content - Its classes and attributes, which are optional, and its children.
      * @returns {Select}
      */
-    function select(...children) {
+    function select(...content) {
         /** @type {Select} */
-        const element = addValue(createParent("select", children));
+        const element = addValue(createParent("select", content));
         const setValue = element.$value;
 
         element.$value = (value) => {
@@ -1586,56 +1719,56 @@ function createHui() {
 
     /**
      * Creates an option of a select().
-     * @param {...Child} children
+     * @param {Content<OptionAttributes>} content - Its classes and attributes, which are optional, and its children.
      * @returns {Option}
      */
-    function option(...children) {
-        return addProperties(createParent("option", children), { $value: "value" });
+    function option(...content) {
+        return addProperties(createParent("option", content), { $value: "value" });
     }
 
     /**
      * Creates a table.
-     * @param {...Child} children
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
-    function table(...children) {
-        return createParent("table", children);
+    function table(...content) {
+        return createParent("table", content);
     }
 
     /**
      * Creates a table header group.
-     * @param {...Child} children
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
-    function thead(...children) {
-        return createParent("thead", children);
+    function thead(...content) {
+        return createParent("thead", content);
     }
 
     /**
      * Creates a table body group.
-     * @param {...Child} children
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
-    function tbody(...children) {
-        return createParent("tbody", children);
+    function tbody(...content) {
+        return createParent("tbody", content);
     }
 
     /**
      * Creates a table row.
-     * @param {...Child} children
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
-    function tr(...children) {
-        return createParent("tr", children);
+    function tr(...content) {
+        return createParent("tr", content);
     }
 
     /**
      * Creates a table header cell.
-     * @param {...Child} children
+     * @param {Content<CellAttributes>} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
-    function th(...children) {
-        return createParent("th", children);
+    function th(...content) {
+        return createParent("th", content);
     }
 
     /**
@@ -1648,11 +1781,11 @@ function createHui() {
 
     /**
      * Creates a table cell.
-     * @param {...Child} children
+     * @param {Content<CellAttributes>} content - Its classes and attributes, which are optional, and its children.
      * @returns {TableCell}
      */
-    function td(...children) {
-        return addProperties(createParent("td", children), { $colSpan: "colSpan" });
+    function td(...content) {
+        return addProperties(createParent("td", content), { $colSpan: "colSpan" });
     }
 
     /**
@@ -1664,11 +1797,11 @@ function createHui() {
 
     /**
      * Creates a native dialog. Open it with showModal() and close it with close().
-     * @param {...Child} children
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Dialog}
      */
-    function dialog(...children) {
-        return createParent("dialog", children);
+    function dialog(...content) {
+        return createParent("dialog", content);
     }
 
     // ---------------------------------------------------------------------------

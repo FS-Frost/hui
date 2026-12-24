@@ -2609,6 +2609,90 @@ test("performance: changing 1 of 1,000 rows takes less than 16 ms", () => {
     return `median of ${times[7].toFixed(1)} ms`;
 });
 
+// --- Classes and attributes as the first argument ---
+
+test("attributes: a builder receives its classes and attributes before the children", () => {
+    mount(() => div({ class: "card  big", id: "box", "aria-label": "Box", "data-n": 0, hidden: true, title: null, lang: undefined, inert: false },
+        "a", [strong("b")], null, 1
+    ));
+    equal(sandbox.innerHTML, '<div class="card big" id="box" aria-label="Box" data-n="0" hidden="">a<strong>b</strong>1</div>');
+});
+
+test("attributes: they are optional, and an element without children accepts them too", () => {
+    mount(() => [div({}, "a"), div({ class: null }), div(), div(null, "b"), p("c"),
+        input({ type: "email", placeholder: "Email" }), textarea({ rows: 2 }), img({ src: "data:,", alt: "" }), input()]);
+    equal(sandbox.innerHTML, "<div>a</div><div></div><div></div><div>b</div><p>c</p>"
+        + '<input type="email" placeholder="Email"><textarea rows="2"></textarea><img src="data:," alt=""><input>');
+});
+
+test("attributes: signals and functions keep them up to date", () => {
+    const isOpen = signal(false);
+    const name = signal("a");
+    mount(() => button({ class: () => isOpen() && "open wide", "aria-label": name, disabled: () => !isOpen() }, name));
+    const element = find("button");
+    equal([element.className, element.getAttribute("aria-label"), element.disabled], ["", "a", true]);
+    isOpen.set(true);
+    name.set("b");
+    flushUpdates();
+    equal([element.className, element.getAttribute("aria-label"), element.disabled, element.textContent], ["open wide", "b", false, "b"]);
+    isOpen.set(false);
+    flushUpdates();
+    equal(element.className, "");
+});
+
+test("attributes: the methods still work, and $class() adds to the classes", () => {
+    const color = signal("red");
+    mount(() => p({ class: () => `text ${color()}`, title: "a" }, "x").$class("mt-4").$attr("title", "b"));
+    color.set("blue");
+    flushUpdates();
+    equal([[...find("p").classList].sort(), find("p").title], [["blue", "mt-4", "text"], "b"]);
+});
+
+test("attributes: tag() receives them after the name", () => {
+    mount(() => [
+        tag("svg", { viewBox: "0 0 10 10", class: "icon" }, tag("circle", { r: 5 })),
+        tag("fieldset", { disabled: true }, tag("legend", "Contact")),
+        tag("my-element")
+    ]);
+    equal(sandbox.innerHTML, '<svg viewBox="0 0 10 10" class="icon"><circle r="5"></circle></svg>'
+        + "<fieldset disabled=\"\"><legend>Contact</legend></fieldset><my-element></my-element>");
+    equal(find("circle") instanceof SVGCircleElement, true);
+});
+
+test("attributes: they are set before the children and the value", () => {
+    const report = createForm({ initial: { size: "b", tags: "x" }, save: () => {} });
+    mount(() => form(
+        input({ type: "radio" }).$value("a").$field(report, "size"),
+        input({ type: "radio" }).$value("b").$field(report, "size"),
+        select({ id: "tags" }, option({ value: "y" }, "Y"), option({ value: "x" }, "X")).$field(report, "tags")
+    ));
+    equal([[...sandbox.querySelectorAll("[type=radio]")].map(radio => radio.checked), find("#tags").value], [[false, true], "x"]);
+});
+
+test("attributes: what is not a class or an attribute is explained, and a handler does not run", () => {
+    let runs = 0;
+    const handler = () => { runs++; };
+    throws(() => button({ onclick: handler }, "x"), '"onclick" cannot go in the attributes of <button>. Use .$onClick(handler) instead');
+    throws(() => form({ onSubmit: handler }), "Use .$onSubmit(handler) instead");
+    throws(() => input({ onkeydown: handler }), "Use .$onKeyDown(handler) instead");
+    throws(() => div({ onclick: handler }), 'Use .$on("click", handler) instead');
+    throws(() => tag("svg", { onclick: handler }), 'Use .$on("click", handler) instead');
+    throws(() => input({ value: "a" }), "Use input().$value(value) instead");
+    throws(() => select({ value: "a" }), "Use select().$value(value) instead");
+    throws(() => input({ checked: true }), "Use input().$checked(value) instead");
+    throws(() => div({ className: "a" }), 'Use "class" instead');
+    throws(() => label({ htmlFor: "a" }), 'Use "for" instead');
+    throws(() => div({ style: "color: red" }), "Use .$style(property, value) instead");
+    throws(() => div({ $id: "a" }), "Use .$id() after the element instead");
+    equal([runs, button({ value: "a" }).value, option({ value: "a" }).value], [0, "a", "a"]);
+});
+
+test("attributes: only the first argument can have them", () => {
+    mount(() => [div("a", { id: "x" }), div([{ id: "x" }]), div(new Date(0)).$class("date")]);
+    equal([find("#x"), sandbox.children[0].textContent, sandbox.children[1].textContent], [null, "a[object Object]", "[object Object]"]);
+    equal(find(".date").textContent, String(new Date(0)));
+});
+
 // --- Runner ---
 
 async function runTests() {

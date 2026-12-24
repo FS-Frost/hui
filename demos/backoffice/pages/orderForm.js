@@ -24,45 +24,40 @@ function getTotal({ lines }) {
 }
 
 function fieldError(error) {
-    return p(error).$class("mt-1 text-sm text-rose-700 dark:text-rose-300");
+    return p({ class: "mt-1 text-sm text-rose-700 dark:text-rose-300" }, error);
 }
 
 // The labels say the number of the line, which changes if a previous one is removed
 function orderLine(line) {
     const number = () => `line ${line.index() + 1}`;
 
-    return div(
-        div(
-            select(option("Choose a product").$value(""), PRODUCTS.map(({ name, price }) => option(`${name} (${formatPrice(price)})`).$value(name)))
-                .$field(line, "product")
-                .$attr("aria-label", () => `Product of ${number()}`)
-                .$class(fieldClass),
+    return div({ class: "flex items-start gap-2" },
+        div({ class: "flex-1 min-w-0" },
+            select({ "aria-label": () => `Product of ${number()}`, class: fieldClass }, option("Choose a product").$value(""), PRODUCTS.map(({ name, price }) => option(`${name} (${formatPrice(price)})`).$value(name)))
+                .$field(line, "product"),
             fieldError(line.error("product"))
-        ).$class("flex-1 min-w-0"),
-        div(
-            input()
-                .$type("number")
-                .$field(line, "amount")
-                .$attr("min", 1)
-                .$attr("aria-label", () => `Amount of ${number()}`)
-                .$class(fieldClass),
+        ),
+        div({ class: "w-16 sm:w-24 shrink-0" },
+            input({ type: "number", min: 1, "aria-label": () => `Amount of ${number()}`, class: fieldClass })
+                .$field(line, "amount"),
             fieldError(line.error("amount"))
-        ).$class("w-16 sm:w-24 shrink-0"),
-        button("✕")
-            .$attr("type", "button")
-            .$attr("aria-label", () => `Remove ${number()}`)
-            .$class("px-2 py-2 text-slate-500 hover:text-rose-600 cursor-pointer")
+        ),
+        button({
+            type: "button",
+            "aria-label": () => `Remove ${number()}`,
+            class: "px-2 py-2 text-slate-500 hover:text-rose-600 cursor-pointer"
+        }, "✕")
             .$onClick(line.remove)
-    ).$class("flex items-start gap-2");
+    );
 }
 
 function deliveryField(order) {
     return tag("fieldset",
-        tag("legend", "Delivery").$class("mb-1 text-sm font-medium"),
-        DELIVERIES.map(([value, text]) => label(
-            input().$type("radio").$value(value).$field(order, "delivery"),
+        tag("legend", { class: "mb-1 text-sm font-medium" }, "Delivery"),
+        DELIVERIES.map(([value, text]) => label({ class: "flex items-center gap-2 py-1 text-sm" },
+            input({ type: "radio" }).$value(value).$field(order, "delivery"),
             span(text)
-        ).$class("flex items-center gap-2 py-1 text-sm"))
+        ))
     );
 }
 
@@ -86,23 +81,23 @@ export function orderFormPage() {
         pageTitle("New order"),
         card(
             errorMessage(order.saveError),
-            form(
+            form({ class: "space-y-4", novalidate: true },
                 formField(order, "client", "Client", input()),
                 deliveryField(order),
                 when(() => order.values().delivery === "home", () => formField(order, "address", "Address", input())),
-                div(
-                    p("Products").$class("text-sm font-medium"),
+                div({ class: "space-y-3" },
+                    p({ class: "text-sm font-medium" }, "Products"),
                     lines.each(orderLine),
                     fieldError(order.error("lines")),
                     secondaryButton("Add a product").$attr("type", "button").$onClick(() => lines.add(NEW_LINE))
-                ).$class("space-y-3"),
-                formField(order, "document", "Purchase order (optional)", input().$type("file")),
-                p("Total: ", () => formatPrice(getTotal(order.values()))).$class("text-lg font-bold"),
-                div(
+                ),
+                formField(order, "document", "Purchase order (optional)", input({ type: "file" })),
+                p({ class: "text-lg font-bold" }, "Total: ", () => formatPrice(getTotal(order.values()))),
+                div({ class: "flex gap-2 pt-2" },
                     primaryButton(() => order.isSaving() ? "Saving…" : "Save").$attr("disabled", order.isSaving),
                     secondaryLink("Cancel", router.href("/orders"))
-                ).$class("flex gap-2 pt-2")
-            ).$class("space-y-4").$attr("novalidate", true).$onSubmit(submit)
+                )
+            ).$onSubmit(submit)
         )
     ];
 }
