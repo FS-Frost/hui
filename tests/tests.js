@@ -2420,6 +2420,31 @@ test("virtualList: resetOn goes back to the first row", async () => {
     equal([find("[role=list]").scrollTop, findGaps()], [0, []]);
 });
 
+test("virtualList: does not ask for more rows before it is measured", async () => {
+    let calls = 0;
+    mount(() => virtualList(createItems(20), item => item.id, showItem, { rowHeight: 28, height: "140px", onEnd: () => calls++ }));
+    flushUpdates();
+    equal(calls, 0);
+    await settle(60);
+    equal(calls, 0);
+    scrollList(420);
+    await settle(30);
+    equal(calls > 0, true);
+});
+
+test("virtualList: asks for more rows until they fill it, but not while it is hidden", async () => {
+    const items = signal(createItems(2));
+    const isShown = signal(false);
+    const addItems = () => items.update(list => createItems(list.length + 2));
+    mount(() => div(virtualList(items, item => item.id, showItem, { rowHeight: 28, height: "140px", onEnd: addItems }))
+        .$style("display", () => isShown() ? "block" : "none"));
+    await settle(60);
+    equal(items().length, 2);
+    isShown.set(true);
+    await settle(100);
+    equal([items().length >= 5, items().length <= 20], [true, true]);
+});
+
 test("virtualList: explains what is missing", () => {
     const create = (options) => () => virtualList([], item => item, showItem, options);
     throws(create({ height: "400px" }), "rowHeight");

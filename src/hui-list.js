@@ -28,6 +28,7 @@ function createHuiList({ signal, computed, effect, onCleanup, untracked, flushUp
         const count = computed(() => getItems().length);
         const scrollTop = signal(0);
         const viewHeight = signal(window.innerHeight); // Until it is in the page and can be measured
+        const isMeasured = signal(false);
 
         // One more screen on each side, so that scrolling fast does not show gaps
         const rowsPerView = computed(() => Math.ceil(viewHeight() / rowHeight) + 1);
@@ -74,6 +75,7 @@ function createHuiList({ signal, computed, effect, onCleanup, untracked, flushUp
             const observer = new ResizeObserver(() => {
                 if (list.clientHeight === 0) return; // Hidden
                 viewHeight.set(list.clientHeight);
+                isMeasured.set(true);
                 handleScroll(); // Hiding it can also reset its position
             });
             observer.observe(list);
@@ -97,7 +99,8 @@ function createHuiList({ signal, computed, effect, onCleanup, untracked, flushUp
 
         effect(() => {
             getItems(); // Runs again with other items, even if there are as many
-            if (onEnd && count() > 0 && last() === count()) untracked(onEnd);
+            // Before it is measured it seems as high as the window, and would ask for rows that nobody needs
+            if (onEnd && isMeasured() && count() > 0 && last() === count()) untracked(onEnd);
         });
 
         return list;
