@@ -16,6 +16,7 @@ declare var guard: ReturnType<typeof createHui>["guard"];
 
 declare var refresh: ReturnType<typeof createHuiData>["refresh"];
 declare var clearCache: ReturnType<typeof createHuiData>["clearCache"];
+declare var setRequestDefaults: ReturnType<typeof createHuiData>["setRequestDefaults"];
 declare var pagedResource: ReturnType<typeof createHuiData>["pagedResource"];
 declare var storedSignal: ReturnType<typeof createHuiData>["storedSignal"];
 declare var liveSignal: ReturnType<typeof createHuiData>["liveSignal"];

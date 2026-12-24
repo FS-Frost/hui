@@ -37,8 +37,8 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 | Function | Description |
 |---|---|
 | `newApp(component, selector)` | Mounts a component, which runs once (default selector: `#app`). Returns a function that removes it. |
-| `each(items, getKey, view)` | Shows a list, keeping the element and state of each row. The view receives a signal: read it as `item().name`. |
-| `when(condition, view, otherwise)` | Shows a view while a condition is met. |
+| `each(items, "id", view)` | Shows a list, keeping the element and state of each row. In the view, each field keeps the page up to date: `each(users, "id", user => li(user.name))`. `user()` is the whole item, and `user.name()` its value now. |
+| `when(condition, view, otherwise)` | Shows a view while a condition is met. If it is a value that may be missing, the view receives it: `when(user, user => p(user.name))`. |
 | `guard(view, fallback)` | Shows `fallback(error, retry)` if the view fails, now or later. The rest of the page keeps working. |
 
 ### Data (`hui-data.js`)
@@ -46,11 +46,12 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 | Function | Description |
 |---|---|
 | `resource(getSource, load, options)` | Loads data, and loads it again when its source changes. An old answer never replaces a newer one. Read `user()`, `user.isLoading()`, `user.isRetrying()`, and `user.error()`; call `user.reload()`. Options: `keepPrevious`, `retries`, `shouldRetry`, `delay`, `timeout`, `keepFresh` and `refreshEvery`, which load it again on their own, and `cache`, which also lets several parts share one request. |
-| `whenLoaded(resource, view, { loading, error, empty })` | Shows the view once the data is loaded, and meanwhile what you choose for each state. `error` receives `(error, retry)`. With an array, it waits for several. |
+| `whenLoaded(resource, view, { loading, error, empty })` | Shows the view once the data is loaded, which works like the item of `each()`, and meanwhile what you choose for each state. `error` receives `(error, retry)`. With an array, it waits for several. |
 | `onRequestError(handler)` | Runs a function each time that a request of the app fails, for example to ask the user to log in again. |
+| `setRequestDefaults({ retries, shouldRetry, timeout })` | Chooses those options for every `resource()` and `pagedResource()` without its own. What is saved is not affected. |
 | `refresh(...names)` | Forgets the data cached with those names and reloads what is on the page. |
 | `clearCache()` | Forgets all the cached data. Call it when the session ends. |
-| `action(save)` | Wraps a function that saves something, so that a double click saves once. It never tries again on its own. Call `save.run(...)`; read `save.isRunning()`, `save.error()`, and `save.result()`. Options: `preview` shows the change before saving and undoes it if it fails; `parallel` allows several runs at once; `timeout` limits how long it takes; and `cancelable` lets `save.cancel()` stop it, although the server may have saved it anyway. |
+| `action(save)` | Wraps a function that saves something, so that a double click saves once. It never tries again on its own. Call `save.run(...)`; read `save.isRunning()`, `save.error()`, and `save.result()`. Options: `refresh` loads again the cached data with those names; `preview` shows the change before saving and undoes it if it fails; `parallel` allows several runs at once; `timeout` limits how long it takes; and `cancelable` lets `save.cancel()` stop it, although the server may have saved it anyway. |
 | `pagedResource(getSource, loadPage, options)` | Loads a long list in parts. Call `results.loadMore()`; read `results()` and `results.hasMore()`. |
 | `storedSignal(key, initialValue, options)` | A signal that is kept in the browser and follows the other tabs. |
 | `liveSignal(initialValue, connect)` | A signal with what the server sends on its own, through `WebSocket`, `EventSource`, or any other connection. |
@@ -59,7 +60,8 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 
 | Function | Description |
 |---|---|
-| `createForm({ initial, validate, save, timeout })` | Keeps the values and errors of a form. Errors appear when the user leaves a field, or when saving. Read `contact.values()`, `contact.error(name)`, `contact.isDirty()`, `contact.isSaving()`, `contact.saveError()`, and `contact.result()`; call `contact.submit()`, `contact.set(name, value)`, and `contact.reset()`. |
+| `createForm({ initial, validate, save, refresh, onSaved, timeout })` | Keeps the values and errors of a form. After saving, it loads again the cached data named in `refresh`, and runs `onSaved(result)`. Errors appear when the user leaves a field, or when saving. Read `contact.values()`, `contact.error(name)`, `contact.isDirty()`, `contact.isSaving()`, `contact.saveError()`, and `contact.result()`; call `contact.submit()`, `contact.set(name, value)`, and `contact.reset()`. |
+| `form(...).$form(contact)` | Saves when the form is sent. |
 | `input().$field(contact, name)` | Connects a field with an `input`, `textarea`, or `select`, also radios and files. |
 | `contact.list(name)` | A list of rows, such as the lines of an order: `lines.each(line => input().$field(line, "product"))`, `lines.add(row)`, and `line.remove()`. |
 | `{ check: { mail } }` | An option of `createForm()` that asks the server if a field is valid when the user leaves it. Read `contact.isChecking(name)`. |
@@ -68,7 +70,7 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 
 | Function | Description |
 |---|---|
-| `virtualList(items, getKey, view, { rowHeight, height })` | Like `each()`, for thousands of rows of the same height: only the ones near the visible part exist. `onEnd` loads more, and `resetOn` goes back to the top. |
+| `virtualList(items, "id", view, { rowHeight, height })` | Like `each()`, for thousands of rows of the same height: only the ones near the visible part exist. `onEnd` loads more, and `resetOn` goes back to the top. |
 
 ### Dialogs (`hui-dialog.js`)
 
@@ -106,14 +108,14 @@ Classes and attributes go first, in an optional object, and then the children:
 
 ```js
 section({ class: "p-4", "aria-label": "Reports" },
-    p({ class: () => isLate() ? "text-red-600" : "" }, "Monthly report"),
+    p({ class: ["font-bold", () => isLate() && "text-red-600"] }, "Monthly report"),
     button({ disabled: isSaving }, "Save").$onClick(save)
 )
 ```
 
 The object accepts any attribute with its HTML name. Events, values, styles, and animations are methods, and writing them there throws an error that explains it.
 
-All builders have `.$class(names)`, `.$id(id)`, `.$style(property, value)`, `.$attr(name, value)`, `.$on(event, handler)`, and `.$animate({ enter, leave })`, which animates the element with classes of your CSS when it appears and leaves. All except `input()`, `textarea()`, and `img()` also have `.$append(...children)`.
+All builders have `.$onClick(handler)`, `.$onInput(handler)`, `.$onChange(handler)`, `.$onKeyDown(handler)`, `.$on(event, handler)`, `.$class(names)`, `.$style(property, value)`, `.$attr(name, value)`, and `.$animate({ enter, leave })`, which animates the element with classes of your CSS when it appears and leaves. All except `input()`, `textarea()`, and `img()` also have `.$append(...children)`.
 
 Values can be fixed, a signal, or a function that reads signals. Children can also be elements or arrays; `null`, `undefined`, and booleans are skipped.
 
@@ -122,16 +124,11 @@ Values can be fixed, a signal, or a function that reads signals. Children can al
 | `div`, `header`, `nav`, `main`, `section`, `aside`, `footer` | |
 | `h1`, `h2`, `h3`, `h4`, `p`, `span`, `strong`, `code`, `pre` | |
 | `ul`, `ol`, `li` | |
-| `a` | `.$href(url)`, `.$target(target)` |
-| `img` | `.$src(url)`, `.$alt(text)` |
-| `button` | `.$onClick(handler)` |
-| `form` | `.$onSubmit(handler)` (does not reload the page) |
-| `label` | `.$for(fieldId)` |
-| `input` | `.$value(val)`, `.$placeholder(txt)`, `.$type(type)`, `.$checked(bool)`, `.$onInput(fn)`, `.$onChange(fn)`, `.$onKeyDown(fn)` |
-| `textarea` | `.$value(val)`, `.$placeholder(txt)`, `.$onInput(fn)`, `.$onChange(fn)`, `.$onKeyDown(fn)` |
-| `select`, `option` | `.$value(val)`; `select` also has `.$onChange(fn)` |
-| `table`, `thead`, `tbody`, `tr`, `th` | |
-| `td` | `.$colSpan(columns)` |
+| `a`, `img`, `button`, `label` | |
+| `form` | `.$onSubmit(handler)` (does not reload the page), `.$form(contact)` |
+| `input`, `textarea`, `select` | `.$bind(signal)` connects it in both directions; `.$value(val)` only shows a value. `input` also has `.$checked(bool)` |
+| `option` | `.$value(val)` |
+| `table`, `thead`, `tbody`, `tr`, `th`, `td` | |
 | `dialog` | |
 | `tag(name, ...children)` | Creates any other element, including SVG: `tag("fieldset", { disabled: true }, ...children)` |
 

@@ -21,12 +21,23 @@
  * @property {V} initial - The first value of each field.
  * @property {(values: V) => FieldErrors<V>} [validate] - Returns the message of each wrong field. It also runs when the signals it reads change.
  * @property {{ [K in keyof V]?: (value: V[K], options: { signal: AbortSignal }) => FieldMessage | Promise<FieldMessage> }} [check] - Asks the server if a field is valid, when the user leaves it or saves. It is not asked again for the same value, nor for the one that was already saved. If it fails, saving is not blocked: the server must check again when saving.
+ * @property {string[]} [refresh] - The names of the cached data that saving changes. After saving, it is loaded again, like refresh() of hui-data.js.
+ * @property {(result: T) => void} [onSaved] - Runs after saving, with what save() returned, for example to close the form or go to another screen.
  * @property {(values: V) => T | Promise<T>} save - To reject some fields, throw an error with their messages: Object.assign(new Error("Rejected"), { fields: { mail: "Already used" } }).
  * @property {number} [timeout] - Milliseconds that saving can take. After them, saveError() has an error whose name is "TimeoutError", although the server may have saved it anyway. By default, there is no limit.
  */
 
-/** @param {ReturnType<typeof createHui> & { getInspector: () => Inspector | null }} hui */
-function createHuiForms({ signal, computed, effect, untracked, each, getInspector }) {
+/**
+ * @param {ReturnType<typeof createHui> & {
+ *     getInspector: () => Inspector | null,
+ *     connectField: (element: UnfinishedElement, connection: FieldConnection) => void,
+ *     readField: (element: UnfinishedElement, first: unknown) => unknown,
+ *     refresh?: (...names: string[]) => void
+ * }} hui - With refresh() only if the page also loads hui-data.js.
+ */
+function createHuiForms(hui) {
+    const { signal, computed, untracked, each, getInspector, readField } = hui;
+
     // The click on a button first takes the focus away from the field. If its error appeared at that moment,
     // it could move the button before the click ends, and the click would be lost
     let isPointerDown = false;
@@ -109,7 +120,9 @@ function createHuiForms({ signal, computed, effect, untracked, each, getInspecto
      * @template T
      * @param {FormOptions<V, T>} options
      */
-    function createForm({ initial, validate = () => /** @type {FieldErrors<V>} */ ({}), check = {}, save, timeout = 0 }) {
+    function createForm({ initial, validate = () => /** @type {FieldErrors<V>} */ ({}), check = {}, save, refresh: names = [], onSaved, timeout = 0 }) {
+        if (names.length > 0 && !hui.refresh) throw new Error('hui: load hui-data.js to use "refresh" in createForm()');
+
         /**
          * What the server said about a value. While it is asked, isPending is true.
          * @typedef {{ value: unknown, message: string | null, isPending: boolean, hasFailed: boolean, promise: Promise<void> | null }} CheckResult
@@ -291,14 +304,7 @@ function createHuiForms({ signal, computed, effect, untracked, each, getInspecto
          * @returns {(event: Event) => void}
          */
         function createInputHandler({ first, write }) {
-            return (event) => {
-                const target = /** @type {HTMLInputElement} */ (event.target);
-                const files = [...target.files ?? []];
-                if (target.type === "file") write(Array.isArray(first) ? files : files[0] ?? null);
-                else if (typeof first === "boolean") write(target.checked);
-                else if (typeof first === "number") write(target.value === "" ? null : Number(target.value));
-                else write(target.value);
-            };
+            return event => write(readField(/** @type {HTMLInputElement} */ (event.target), first));
         }
 
         /**
@@ -323,43 +329,10 @@ function createHuiForms({ signal, computed, effect, untracked, each, getInspecto
          * @param {Field} field
          */
         function connectField(element, field) {
-            const { path, first, read } = field;
-            elements.set(path, element);
-
-            if (element.type === "radio") connectRadio(element, field);
-            else if (element.type === "file") clearFileWithValue(element, read);
-            else if (typeof first === "boolean") element.$checked(read);
-            else element.$value(read);
-
-            const isChosen = element instanceof HTMLSelectElement || element.type === "radio" || element.type === "file";
-            element[isChosen ? "$onChange" : "$onInput"](createInputHandler(field));
+            elements.set(field.path, element);
+            hui.connectField(element, { ...field, group: `hui-form-${formId}-${field.path}` });
             element.$on("blur", createBlurHandler(field));
             element.$attr("aria-invalid", () => createErrorReader(field)() ? "true" : null);
-        }
-
-        /**
-         * Marks a radio while its field has its value. Those of a field form a group, to move between them with the arrows.
-         * @param {UnfinishedElement} element
-         * @param {Field} field
-         */
-        function connectRadio(element, { path, read }) {
-            if (!element.hasAttribute("value")) {
-                throw new Error(`hui: give a value to the radio of "${path}" before connecting it: input({ type: "radio" }).$value("a").$field(form, "${path}")`);
-            }
-            element.name ||= `hui-form-${formId}-${path}`;
-            element.$checked(() => String(read()) === element.value);
-        }
-
-        /**
-         * Empties a file field when its value is empty, for example after reset(). Browsers do not allow choosing a file from the code.
-         * @param {UnfinishedElement} element
-         * @param {() => any} read
-         */
-        function clearFileWithValue(element, read) {
-            effect(() => {
-                const value = read();
-                if (!value || value.length === 0) element.value = "";
-            });
         }
 
         /** Focuses the first wrong field, in the order of the page. */
@@ -586,6 +559,17 @@ function createHuiForms({ signal, computed, effect, untracked, each, getInspecto
          * @returns {Promise<boolean>} True if it was saved.
          */
         async function submit() {
+            if (!await trySaving()) return false;
+            hui.refresh?.(...names);
+            onSaved?.(/** @type {T} */ (result.peek()));
+            return true;
+        }
+
+        /**
+         * Saves, and keeps the error instead of throwing it.
+         * @returns {Promise<boolean>} True if it was saved.
+         */
+        async function trySaving() {
             if (isSaving.peek()) return false;
             visitAll();
             rejected.set({});

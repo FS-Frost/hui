@@ -670,7 +670,7 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
             view: () => createLevelView(0),
 
             /**
-             * The address of a link: a("Ana").$href(router.href("/users/5")).
+             * The address of a link: a({ href: router.href("/users/5") }, "Ana").
              * @param {string} to
              */
             href: (to) => root + parse(to).url,

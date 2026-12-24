@@ -240,9 +240,9 @@ test("$class: keeps fixed classes and swaps the reactive ones", () => {
     equal(seen, ["a b on", "a b off x"]);
 });
 
-test("$attr, $style and $id: fixed and reactive", () => {
+test("$attr and $style: fixed and reactive", () => {
     const isBusy = signal(true);
-    mount(() => button("x").$id("save").$attr("disabled", isBusy).$attr("aria-label", "Save")
+    mount(() => button("x").$attr("id", "save").$attr("disabled", isBusy).$attr("aria-label", "Save")
         .$style("width", () => isBusy() ? "10px" : "20px").$style("--gap", "1px"));
     const element = find("#save");
     equal([element.disabled, element.style.width, element.style.getPropertyValue("--gap")], [true, "10px", "1px"]);
@@ -289,7 +289,7 @@ test("select: keeps its value when the options arrive later", async () => {
 test("textarea and checkbox: follow their signals", () => {
     const notes = signal("x");
     const isOn = signal(false);
-    mount(() => div(textarea().$value(notes), input().$type("checkbox").$checked(isOn)));
+    mount(() => div(textarea().$value(notes), input({ type: "checkbox" }).$checked(isOn)));
     notes.set("y");
     isOn.set(true);
     flushUpdates();
@@ -301,7 +301,7 @@ test("input: a rejected value does not stay in the field", () => {
     const isOn = signal(false);
     mount(() => div(
         input().$value(age).$onInput(e => { if (/^\d*$/.test(e.target.value)) age.set(e.target.value); }),
-        input().$type("checkbox").$checked(isOn).$onChange(() => {})
+        input({ type: "checkbox" }).$checked(isOn).$onChange(() => {})
     ));
     const [field, checkbox] = sandbox.querySelectorAll("input");
     const write = (value) => {
@@ -321,7 +321,7 @@ test("input: a rejected value does not stay in the field", () => {
 
 test("input: a number can be written step by step", () => {
     const price = signal(1);
-    mount(() => input().$type("number").$attr("step", "any").$value(price).$onInput(e => price.set(Number(e.target.value))));
+    mount(() => input({ type: "number" }).$attr("step", "any").$value(price).$onInput(e => price.set(Number(e.target.value))));
     const field = find("input");
     field.focus();
     field.value = "1.0";
@@ -338,7 +338,7 @@ test("tag: creates any HTML, SVG or custom element", () => {
     mount(() => div(
         tag("fieldset", tag("legend", "Contact"), input()).$class("box"),
         tag("svg", tag("linearGradient"), tag("circle").$attr("r", radius)).$attr("viewBox", "0 0 10 10").$class("icon"),
-        tag("my-element", "x").$id("custom")
+        tag("my-element", "x").$attr("id", "custom")
     ));
     radius.set(3);
     flushUpdates();
@@ -434,10 +434,134 @@ test("each: a row keeps its own state when its item changes", () => {
     equal([find("strong").textContent, sandbox.querySelectorAll("input")[1].value], ["A", "draft"]);
 });
 
-test("each: explains that the item must be read", () => {
-    mount(() => ul(each([{ id: 1, name: "a" }], item => item.id, item => li(item.name))));
-    equal(loggedErrors[0][0].message.includes("item().name"), true);
+test("each: item.name follows its field, and the key can be the name of a field", () => {
+    const users = signal([{ id: 1, name: "Ana", isActive: false }, { id: 2, name: "Bea" }]);
+    let views = 0;
+    mount(() => ul(each(users, "id", (user) => {
+        views++;
+        return li({ title: user.name, class: () => user.isActive() ? "active" : "" }, user.name, " ", user.nick);
+    })));
+    const [first] = sandbox.querySelectorAll("li");
+    users.update(list => list.map(user => user.id === 1 ? { ...user, name: "Eva", isActive: true, nick: "E" } : user));
+    flushUpdates();
+    equal([first.textContent, first.title, first.className, views], ["Eva E", "Eva", "active", 2]);
+    equal(find("li") === first, true);
 });
+
+test("each: the fields of an item can have the names that functions use, and it still works as a function", () => {
+    let item;
+    mount(() => each([{ id: 1, name: "Ana", length: 3, call: "yes", peek: "field" }], "id", (current) => { item = current; return p("x"); }));
+    equal([item.name(), item.length(), item.call(), item.peek().peek, item().id, item.name.peek()], ["Ana", 3, "yes", "field", 1, "Ana"]);
+    mount(() => each([{ id: 1 }], "id", (current) => { item = current; return p("x"); }));
+    equal([item.name(), item.call(null).id, item.then], [undefined, 1, undefined]);
+    mount(() => each(["ab"], text => text, (current) => { item = current; return p(current); }));
+    equal([find("p").textContent, item()], ["ab", "ab"]);
+});
+
+test("each: a field used as text warns that it will not change", () => {
+    mount(() => each([{ id: 1, name: "Ana" }], "id", user => p(`Hi ${user.name}`)));
+    equal([find("p").textContent, loggedWarnings.length, loggedWarnings[0][0].includes("used as text")], ["Hi Ana", 1, true]);
+});
+
+test("when: gives the value to its view, which runs once while it is met", () => {
+    const user = signal(null);
+    let views = 0;
+    mount(() => when(user, (current) => { views++; return p(current.name); }, () => p("nobody")));
+    equal(find("p").textContent, "nobody");
+    user.set({ name: "Ana" });
+    flushUpdates();
+    const element = find("p");
+    user.set({ name: "Bea" });
+    flushUpdates();
+    equal([element.textContent, find("p") === element, views], ["Bea", true, 1]);
+});
+
+test("when: its view never sees a value that does not meet the condition", () => {
+    const user = signal({ name: "Ana" });
+    const seen = [];
+    mount(() => when(user, (current) => {
+        effect(() => { seen.push(current().name); });
+        onCleanup(() => seen.push(`end ${current().name}`));
+        return p(current.name);
+    }));
+    user.set(null);
+    flushUpdates();
+    equal([seen, loggedErrors.length, sandbox.textContent], [["Ana", "end Ana"], 0, ""]);
+});
+
+test("$bind: connects texts, checkboxes, numbers, lists and radios with a signal, keeping its type", () => {
+    const [text, isOn, price, age, role, size] = [signal("a"), signal(false), signal(5), signal(null), signal(2), signal("s")];
+    const radio = value => input({ type: "radio" }).$value(value).$bind(size);
+    mount(() => div(
+        input({ id: "text" }).$bind(text), input({ id: "on", type: "checkbox" }).$bind(isOn),
+        input({ id: "price", type: "number" }).$bind(price), input({ id: "age", type: "number" }).$bind(age),
+        select(option("One").$value(1), option("Two").$value(2)).$bind(role), textarea().$bind(text), radio("s"), radio("m")
+    ));
+    const [small, medium] = sandbox.querySelectorAll("[type=radio]");
+    equal([find("#text").value, find("textarea").value, find("#price").value, find("#age").value, find("select").value, small.checked], ["a", "a", "5", "", "2", true]);
+
+    write("#text", "b");
+    write("#price", "7");
+    write("#age", "30");
+    find("#on").click();
+    medium.click();
+    find("select").value = "1";
+    find("select").dispatchEvent(new Event("change"));
+    flushUpdates();
+    equal([text(), isOn(), price(), age(), role(), size()], ["b", true, 7, 30, 1, "m"]);
+    equal([find("textarea").value, small.checked, small.name !== "" && small.name === medium.name], ["b", false, true]);
+
+    write("#price", "");
+    text.set("c");
+    isOn.set(false);
+    flushUpdates();
+    equal([price(), find("#text").value, find("#on").checked], [null, "c", false]);
+});
+
+test("$bind: explains what it needs", () => {
+    throws(() => input().$bind(computed(() => 1)), "needs a signal that can be changed");
+    throws(() => input({ type: "radio" }).$bind(signal("a")), "give a value to the radio");
+});
+
+test("$bind: another handler can correct the value", () => {
+    const code = signal("");
+    mount(() => input().$bind(code).$onInput(() => code.update(text => text.toUpperCase().slice(0, 3))));
+    write("input", "abcd");
+    equal([code(), find("input").value], ["ABC", "ABC"]);
+});
+
+test("$onClick: does not undo the change of a checkbox", () => {
+    const isOn = signal(false);
+    mount(() => input({ type: "checkbox" }).$bind(isOn).$onClick(() => {}));
+    find("input").click();
+    flushUpdates();
+    equal([isOn(), find("input").checked], [true, true]);
+});
+
+test("events: every element has the common ones, and the attributes no longer have methods", () => {
+    const events = [];
+    const listen = element => element.$onClick(() => events.push("click")).$onInput(() => events.push("input")).$onChange(() => events.push("change")).$onKeyDown(() => events.push("keydown"));
+    mount(() => [listen(div(input())), listen(tag("svg"))]);
+    for (const name of ["click", "input", "change", "keydown"]) find("input").dispatchEvent(new Event(name, { bubbles: true }));
+    find("svg").dispatchEvent(new Event("click"));
+    equal(events, ["click", "input", "change", "keydown", "click"]);
+
+    const removed = ["$id", "$type", "$placeholder", "$href", "$target", "$src", "$alt", "$for", "$colSpan"];
+    equal([a(), img(), label(), input(), textarea(), td()].flatMap(element => removed.filter(name => name in element)), []);
+});
+
+test("class: a list joins its parts, and only updates the ones that change", () => {
+    const isActive = signal(true);
+    mount(() => div({ class: ["px-3 py-1", isActive() && "rounded", ["a", null, false], () => isActive() ? ["on", "bold"] : "px-3 off"] }));
+    equal(find("div").className, "px-3 py-1 rounded a on bold");
+    isActive.set(false);
+    flushUpdates();
+    equal([...find("div").classList].sort(), ["a", "off", "px-3", "py-1", "rounded"]);
+    isActive.set(true);
+    flushUpdates();
+    equal([find("div").classList.contains("px-3"), find("div").classList.contains("off")], [true, false]);
+});
+
 
 test("each: a row that failed is shown when its item is fixed", () => {
     const list = signal([{ id: 1, tags: null }, { id: 2, tags: ["y"] }]);
@@ -482,9 +606,9 @@ test("focus, scroll, text and open dialogs survive an update", () => {
     const count = signal(0);
     mount(() => div(
         p(count),
-        div(div().$style("height", "900px")).$id("scroller").$style("height", "50px").$style("overflow", "auto"),
+        div(div().$style("height", "900px")).$attr("id", "scroller").$style("height", "50px").$style("overflow", "auto"),
         textarea(),
-        dialog(button("ok"), p(count)).$id("modal")
+        dialog(button("ok"), p(count)).$attr("id", "modal")
     ));
     find("#scroller").scrollTop = 200;
     find("textarea").value = "draft";
@@ -500,7 +624,7 @@ test("focus, scroll, text and open dialogs survive an update", () => {
 
 test("focus: kept when its row changes or moves", () => {
     const list = signal([{ id: 1, isOn: false }, { id: 2, isOn: false }]);
-    mount(() => ul(each(list, item => item.id, item => li(input().$type("checkbox").$checked(() => item().isOn), button("Delete")))));
+    mount(() => ul(each(list, item => item.id, item => li(input({ type: "checkbox" }).$checked(() => item().isOn), button("Delete")))));
     sandbox.querySelectorAll("input")[1].focus();
     list.update(items => items.map(item => item.id === 2 ? { ...item, isOn: true } : item));
     flushUpdates();
@@ -719,7 +843,7 @@ test("router: opens the links of the app, and leaves the others to the browser",
     await withRouter("/", { routes: screens }, async (router) => {
         const links = [router.href("/users/5"), `${APP_ROOT}/files/report.pdf`, "https://example.com/users/5"];
         const isHandled = links.map(url => {
-            const link = a("x").$href(url);
+            const link = a({ href: url }, "x");
             sandbox.append(link);
             const event = new MouseEvent("click", { bubbles: true, cancelable: true });
             window.addEventListener("click", e => { link.wasHandled = e.defaultPrevented; e.preventDefault(); }, { once: true });
@@ -811,7 +935,7 @@ test("router: opens the address that 404.html passes", async () => {
 test("router: an address never leaves the app", async () => {
     await withRouter("/", { routes: screens }, async (router) => {
         for (const to of ["//example.com", "/\\example.com", "/../../secret", "/users//5/"]) {
-            const link = a().$href(router.href(to));
+            const link = a({ href: router.href(to) });
             equal([to, link.origin === window.location.origin, link.pathname.startsWith(`${APP_ROOT}/`)], [to, true, true]);
         }
         throws(() => router.href("https://example.com"), "must start with");
@@ -938,6 +1062,43 @@ test("cache: shows the known data at once and updates it", async () => {
     id.set("a");
     flushUpdates();
     equal(second.data(), "a2");
+});
+
+test("action: refresh loads again what it changes, only if it was saved", async () => {
+    let [loads, mustFail] = [0, true];
+    const save = action(async () => { if (mustFail) throw new Error("no"); }, { refresh: ["action-notes"] });
+    mount(() => p(resource(() => 1, () => ++loads, { cache: "action-notes" })));
+    await settle(10);
+    await save.run();
+    await settle(10);
+    equal(loads, 1);
+    mustFail = false;
+    await save.run();
+    await settle(10);
+    equal([loads, find("p").textContent], [2, "2"]);
+});
+
+test("setRequestDefaults: changes the reads without their own options, also the ones already created, and never what is saved", async () => {
+    const counts = { shared: 0, own: 0, paged: 0, save: 0 };
+    const fail = name => async () => { counts[name]++; throw new Error("no"); };
+    const id = signal(null);
+    mount(() => {
+        resource(id, fail("shared"));
+        resource(id, fail("own"), { retries: 0 });
+        pagedResource(id, fail("paged"));
+        return p("x");
+    });
+    const save = action(fail("save"));
+    setRequestDefaults({ retries: 1, shouldRetry: error => error.message === "no" });
+    try {
+        id.set(1);
+        await save.run();
+        await settle(900);
+    } finally {
+        setRequestDefaults({});
+    }
+    equal(counts, { shared: 2, own: 1, paged: 2, save: 1 });
+    throws(() => setRequestDefaults({ keepFresh: true }), 'does not accept "keepFresh"');
 });
 
 test("cache: refresh() reloads what is shown, and clearCache() forgets everything", async () => {
@@ -1550,11 +1711,11 @@ function createTestForm(options = {}) {
 
 function mountForm(member) {
     mount(() => form(
-        input().$field(member, "name").$id("name"),
-        input().$field(member, "mail").$id("mail"),
-        p(member.error("mail")).$id("mail-error"),
-        input().$type("number").$field(member, "age").$id("age"),
-        input().$type("checkbox").$field(member, "isActive").$id("active"),
+        input().$field(member, "name").$attr("id", "name"),
+        input().$field(member, "mail").$attr("id", "mail"),
+        p(member.error("mail")).$attr("id", "mail-error"),
+        input({ type: "number" }).$field(member, "age").$attr("id", "age"),
+        input({ type: "checkbox" }).$field(member, "isActive").$attr("id", "active"),
         select(option("A").$value("a"), option("B").$value("b")).$field(member, "role"),
         button("Save")
     ).$onSubmit(member.submit));
@@ -1689,7 +1850,7 @@ function orderView(order, log = []) {
             log.push(line.values().product);
             return div(
                 input().$field(line, "product"),
-                input().$type("number").$field(line, "amount"),
+                input({ type: "number" }).$field(line, "amount"),
                 span(() => line.index() + 1, line.error("product"), line.error("amount")),
                 button("Remove").$onClick(line.remove)
             ).$class("line");
@@ -1776,9 +1937,40 @@ test("form list: explains wrong names", () => {
     equal(loggedErrors[0][0].message.includes('have no field "price"'), true);
 });
 
+test("form: $form() saves when it is sent, and onSaved runs after refreshing the data", async () => {
+    let loads = 0;
+    const events = [];
+    const member = createTestForm({
+        save: async values => { events.push("save"); return { id: 7, name: values.name }; },
+        refresh: ["form-members"],
+        onSaved: saved => events.push(saved.id, member.isSaving(), member.isDirty(), member.result().name)
+    });
+    mount(() => {
+        const members = resource(() => 1, () => ++loads, { cache: "form-members" });
+        return form(input({ id: "name" }).$field(member, "name"), input({ id: "mail" }).$field(member, "mail"), p(members), button("Save")).$form(member);
+    });
+    await settle(10);
+    equal([find("form").noValidate, loads], [true, 1]);
+    find("button").click();
+    await settle(10);
+    equal([events, member.error("name")()], [[], "Write a name"]);
+    write("#name", "Ana");
+    write("#mail", "ana@example.com");
+    find("button").click();
+    await settle(20);
+    equal([events, loads], [["save", 7, false, false, "Ana"], 2]);
+    throws(() => form().$form({}), "needs a form of createForm()");
+});
+
+test("form: onSaved does not run if saving fails", async () => {
+    let runs = 0;
+    const member = createTestForm({ initial: { name: "Ana", mail: "a@b.c" }, save: async () => { throw new Error("no"); }, onSaved: () => { runs++; } });
+    equal([await member.submit(), runs, member.saveError().message], [false, 0, "no"]);
+});
+
 test("form: radios choose one value, and form a group", () => {
     const contact = createForm({ initial: { size: "m", level: 1 }, save: () => {} });
-    const radio = (name, value) => input().$type("radio").$value(value).$field(contact, name);
+    const radio = (name, value) => input({ type: "radio" }).$value(value).$field(contact, name);
     mount(() => div(radio("size", "s"), radio("size", "m"), radio("level", 1), radio("level", 2)));
     const [small, medium, one, two] = sandbox.querySelectorAll("input");
     equal([small.checked, medium.checked, one.checked, small.name === medium.name, small.name === one.name], [false, true, true, true, false]);
@@ -1789,12 +1981,12 @@ test("form: radios choose one value, and form a group", () => {
     contact.reset();
     flushUpdates();
     equal([medium.checked, one.checked], [true, true]);
-    throws(() => input().$type("radio").$field(contact, "size"), "give a value to the radio");
+    throws(() => input({ type: "radio" }).$field(contact, "size"), "give a value to the radio");
 });
 
 test("form: a file field keeps the file, and reset() empties it", () => {
     const report = createForm({ initial: { photo: null, files: [] }, save: () => {} });
-    mount(() => div(input().$type("file").$field(report, "photo"), input().$type("file").$attr("multiple", true).$field(report, "files")));
+    mount(() => div(input({ type: "file" }).$field(report, "photo"), input({ type: "file" }).$attr("multiple", true).$field(report, "files")));
     const [photo, files] = sandbox.querySelectorAll("input");
     const choose = (element, ...names) => {
         const transfer = new DataTransfer();
@@ -2441,6 +2633,14 @@ test("virtualList: asks for more rows until they fill it, but not while it is hi
     equal([items().length >= 5, items().length <= 20], [true, true]);
 });
 
+test("virtualList: accepts the name of the key, and its view reads the fields", () => {
+    const items = signal([{ id: 1, name: "Ana" }, { id: 2, name: "Bea" }]);
+    mount(() => virtualList(items, "id", item => p(item.name), { rowHeight: 20, height: "100px" }));
+    items.update(([first, second]) => [first, { ...second, name: "Eva" }]);
+    flushUpdates();
+    equal([...sandbox.querySelectorAll("p")].map(element => element.textContent), ["Ana", "Eva"]);
+});
+
 test("virtualList: explains what is missing", () => {
     const create = (options) => () => virtualList([], item => item, showItem, options);
     throws(create({ height: "400px" }), "rowHeight");
@@ -2840,6 +3040,17 @@ test("whenLoaded: shows loading, then the data, and the view runs once", async (
     equal([sandbox.textContent, views, find("p") === element], ["Bruno", 1, true]);
 });
 
+test("whenLoaded: the view reads the fields of the data", async () => {
+    const id = signal(1);
+    mount(() => whenLoaded(resource(id, async id => ({ id, name: `User ${id}`, tags: ["a"] }), { keepPrevious: true }), user => p(user.name, " ", user.tags)));
+    await settle(10);
+    equal(find("p").textContent, "User 1 a");
+    id.set(2);
+    flushUpdates();
+    await settle(10);
+    equal(find("p").textContent, "User 2 a");
+});
+
 test("whenLoaded: shows the error, and retry() tries again", async () => {
     const { load, requests } = manualRequests();
     mount(() => whenLoaded(resource(() => 1, load), data => p(data), states));
@@ -3144,15 +3355,15 @@ test("attributes: what is not a class or an attribute is explained, and a handle
     throws(() => button({ onclick: handler }, "x"), '"onclick" cannot go in the attributes of <button>. Use .$onClick(handler) instead');
     throws(() => form({ onSubmit: handler }), "Use .$onSubmit(handler) instead");
     throws(() => input({ onkeydown: handler }), "Use .$onKeyDown(handler) instead");
-    throws(() => div({ onclick: handler }), 'Use .$on("click", handler) instead');
-    throws(() => tag("svg", { onclick: handler }), 'Use .$on("click", handler) instead');
+    throws(() => div({ onclick: handler }), 'Use .$onClick(handler) instead');
+    throws(() => tag("svg", { onscroll: handler }), 'Use .$on("scroll", handler) instead');
     throws(() => input({ value: "a" }), "Use input().$value(value) instead");
     throws(() => select({ value: "a" }), "Use select().$value(value) instead");
     throws(() => input({ checked: true }), "Use input().$checked(value) instead");
     throws(() => div({ className: "a" }), 'Use "class" instead');
     throws(() => label({ htmlFor: "a" }), 'Use "for" instead');
     throws(() => div({ style: "color: red" }), "Use .$style(property, value) instead");
-    throws(() => div({ $id: "a" }), "Use .$id() after the element instead");
+    throws(() => div({ $id: "a" }), 'Use "id", or .$id() after the element, instead');
     equal([runs, button({ value: "a" }).value, option({ value: "a" }).value], [0, "a", "a"]);
 });
 
