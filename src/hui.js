@@ -42,6 +42,7 @@
  * @typedef {E & M & SharedMethods<E, M>} Built
  */
 
+/** @typedef {{ connect: (element: any, name: any) => void }} FormConnection */
 /** @typedef {{ $append: (...children: Child[]) => Container }} ContainerMethods */
 /** @typedef {Built<HTMLElement, ContainerMethods>} Container */
 
@@ -698,6 +699,15 @@ function createHui() {
         });
     }
 
+    // Connects a field with a form of hui-forms.js
+    function addField(element) {
+        element.$field = (form, name) => {
+            form.connect(element, name);
+            return element;
+        };
+        return element;
+    }
+
     const fieldSources = new WeakMap(); // Functions that show again the current value of a field
 
     function syncField(element) {
@@ -1031,6 +1041,7 @@ function createHui() {
 
     /**
      * @typedef {Object} InputMethods
+     * @property {(form: FormConnection, name: string) => Input} $field - Connects it with a form of createForm().
      * @property {(value: Reactive<string | number>) => Input} $value
      * @property {(text: Reactive<string>) => Input} $placeholder
      * @property {(type: Reactive<string>) => Input} $type
@@ -1049,11 +1060,12 @@ function createHui() {
     function input() {
         const element = addValue(createElement("input"));
         addProperties(addChecked(element), { $placeholder: "placeholder", $type: "type" });
-        return addFieldHandlers(element, { $onInput: "oninput", $onChange: "onchange", $onKeyDown: "onkeydown" });
+        return addFieldHandlers(addField(element), { $onInput: "oninput", $onChange: "onchange", $onKeyDown: "onkeydown" });
     }
 
     /**
      * @typedef {Object} TextareaMethods
+     * @property {(form: FormConnection, name: string) => Textarea} $field - Connects it with a form of createForm().
      * @property {(value: Reactive<string | number>) => Textarea} $value
      * @property {(text: Reactive<string>) => Textarea} $placeholder
      * @property {(handler: (event: any) => void) => Textarea} $onInput
@@ -1070,11 +1082,12 @@ function createHui() {
     function textarea() {
         const element = addValue(createElement("textarea"));
         addProperties(element, { $placeholder: "placeholder" });
-        return addFieldHandlers(element, { $onInput: "oninput", $onChange: "onchange", $onKeyDown: "onkeydown" });
+        return addFieldHandlers(addField(element), { $onInput: "oninput", $onChange: "onchange", $onKeyDown: "onkeydown" });
     }
 
     /**
      * @typedef {Object} SelectMethods
+     * @property {(form: FormConnection, name: string) => Select} $field - Connects it with a form of createForm().
      * @property {(...children: Child[]) => Select} $append
      * @property {(value: Reactive<string | number>) => Select} $value
      * @property {(handler: (event: any) => void) => Select} $onChange
@@ -1102,7 +1115,7 @@ function createHui() {
             return element;
         };
 
-        return addFieldHandlers(element, { $onChange: "onchange" });
+        return addFieldHandlers(addField(element), { $onChange: "onchange" });
     }
 
     /**

@@ -1,4 +1,4 @@
-// Tests of hui.js, hui-data.js and hui-router.js. Open tests/index.html in a browser: there is nothing to install.
+// Tests of hui.js, hui-data.js, hui-router.js and hui-forms.js. Open tests/index.html in a browser: there is nothing to install.
 
 const tests = [];
 const test = (name, run) => tests.push({ name, run });
@@ -556,7 +556,7 @@ test("render: explains how to migrate", () => {
 });
 
 test("module: shares its signals with the script", async () => {
-    const files = ["../src/hui.module.js", "../src/hui-data.module.js", "../src/hui-router.module.js"];
+    const files = ["../src/hui.module.js", "../src/hui-data.module.js", "../src/hui-router.module.js", "../src/hui-forms.module.js"];
     const modules = Object.assign({}, ...await Promise.all(files.map(file => import(file))));
     const missing = Object.keys(hui).filter(name => modules[name] !== hui[name]);
     equal(missing, ["render"]);
@@ -1087,6 +1087,125 @@ test("router: navigateFromHere() does nothing once its screen is closed", async 
         equal([await goTo("/users/1"), sandbox.textContent], [true, "user 1"]);
         equal([await goToFromOld("/users"), sandbox.textContent], [false, "user 1"]);
     });
+});
+
+// --- hui-forms ---
+
+function createTestForm(options = {}) {
+    return createForm({
+        initial: { name: "", mail: "", age: 20, isActive: true, role: "b" },
+        validate: ({ name, mail }) => ({ name: !name && "Write a name", mail: !mail.includes("@") && "Invalid email" }),
+        save: async values => values,
+        ...options
+    });
+}
+
+function mountForm(member) {
+    mount(() => form(
+        input().$field(member, "name").$id("name"),
+        input().$field(member, "mail").$id("mail"),
+        p(member.error("mail")).$id("mail-error"),
+        input().$type("number").$field(member, "age").$id("age"),
+        input().$type("checkbox").$field(member, "isActive").$id("active"),
+        select(option("A").$value("a"), option("B").$value("b")).$field(member, "role"),
+        button("Save")
+    ).$onSubmit(member.submit));
+}
+
+function write(selector, value) {
+    find(selector).value = value;
+    find(selector).dispatchEvent(new Event("input"));
+    flushUpdates();
+}
+
+function leave(selector) {
+    find(selector).dispatchEvent(new Event("blur"));
+    flushUpdates();
+}
+
+test("form: shows an error when the user leaves the field, and removes it when it is corrected", () => {
+    const member = createTestForm();
+    mountForm(member);
+    write("#mail", "ana");
+    equal([find("#mail-error").textContent, find("#mail").getAttribute("aria-invalid")], ["", null]);
+    leave("#mail");
+    equal([find("#mail-error").textContent, find("#mail").getAttribute("aria-invalid"), member.error("name")()], ["Invalid email", "true", null]);
+    write("#mail", "ana@example.com");
+    equal([find("#mail-error").textContent, find("#mail").getAttribute("aria-invalid")], ["", null]);
+});
+
+test("form: connects texts, numbers, checkboxes and lists keeping their types", () => {
+    const member = createTestForm();
+    mountForm(member);
+    equal([find("#age").value, find("#active").checked, find("select").value], ["20", true, "b"]);
+    write("#name", "Ana");
+    write("#age", "31");
+    find("#active").click();
+    find("select").value = "a";
+    find("select").dispatchEvent(new Event("change"));
+    equal(member.values(), { name: "Ana", mail: "", age: 31, isActive: false, role: "a" });
+    write("#age", "");
+    equal(member.values().age, null);
+    member.set("name", "Bea");
+    flushUpdates();
+    equal([find("#name").value, member.isDirty()], ["Bea", true]);
+    member.reset();
+    flushUpdates();
+    equal([find("#name").value, find("#age").value, member.isDirty()], ["", "20", false]);
+});
+
+test("form: with errors, it does not save and focuses the first wrong field", async () => {
+    let saves = 0;
+    const member = createTestForm({ save: () => { saves++; } });
+    mountForm(member);
+    write("#name", "Ana");
+    find("button").click();
+    await settle();
+    equal([saves, find("#mail-error").textContent, document.activeElement.id], [0, "Invalid email", "mail"]);
+});
+
+test("form: saves once, and what is written meanwhile stays unsaved", async () => {
+    let saves = 0;
+    const member = createTestForm({ save: async values => { saves++; await settle(10); return values.name; } });
+    member.set("name", "Ana");
+    member.set("mail", "ana@example.com");
+    const isSaved = member.submit();
+    equal([await member.submit(), member.isSaving(), member.isDirty()], [false, true, true]);
+    member.set("name", "Ana María");
+    equal([await isSaved, saves, member.result(), member.isSaving(), member.isDirty()], [true, 1, "Ana", false, true]);
+    member.set("name", "Ana");
+    equal(member.isDirty(), false);
+});
+
+test("form: shows the fields that the server rejects, and other errors apart", async () => {
+    let error = Object.assign(new Error("Rejected"), { fields: { mail: "Already used" } });
+    const member = createTestForm({ save: () => { throw error; } });
+    mountForm(member);
+    write("#name", "Ana");
+    write("#mail", "ana@example.com");
+    equal(await member.submit(), false);
+    flushUpdates();
+    equal([find("#mail-error").textContent, member.saveError(), document.activeElement.id], ["Already used", null, "mail"]);
+    write("#mail", "ana2@example.com");
+    equal(find("#mail-error").textContent, "");
+    error = new Error("offline");
+    await member.submit();
+    equal([member.saveError().message, member.values().name], ["offline", "Ana"]);
+});
+
+test("form: explains a wrong field name", () => {
+    throws(() => createTestForm().value("nmae"), 'no field "nmae"');
+});
+
+test("form: the error of a field waits until the click that leaves it ends", async () => {
+    const member = createTestForm();
+    mountForm(member);
+    document.dispatchEvent(new Event("pointerdown"));
+    leave("#mail");
+    equal(find("#mail-error").textContent, "");
+    document.dispatchEvent(new Event("pointerup"));
+    await settle(5);
+    equal(find("#mail-error").textContent, "Invalid email");
 });
 
 // --- Performance ---
