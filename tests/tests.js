@@ -1888,6 +1888,36 @@ test("documentation: every function and method of the source has an explanation"
     equal(missing, []);
 });
 
+test("documentation: every parameter of the source has a type", async () => {
+    /** Counts the parameters of "(a, { b, c } = {})": the commas inside a destructured one do not separate parameters. */
+    const countParams = (text) => {
+        let depth = 0;
+        let count = 0;
+        let isEmpty = true;
+        for (const character of text) {
+            if ("([{".includes(character)) depth++;
+            else if (")]}".includes(character)) depth--;
+            else if (character === "," && depth === 1) count++;
+            if (depth === 0) break;
+            if (!/[\s(]/.test(character)) isEmpty = false;
+        }
+        return isEmpty ? 0 : count + 1;
+    };
+    equal(["()", "(a) {", "(a, { b, c } = {}) {", "(a = () => {}, ...b) {"].map(countParams), [0, 1, 2, 2]);
+
+    const missing = [];
+    for (const file of SOURCE_FILES) {
+        const source = await readFile(`../src/${file}`);
+        for (const { 1: name, index } of source.matchAll(/^ *(?:async )?function (\w+)/gm)) {
+            const comment = source.slice(source.lastIndexOf("/**", index), index);
+            const typeCount = comment.match(/@param \{/g)?.length ?? 0;
+            const paramCount = countParams(source.slice(source.indexOf("(", index)));
+            if (typeCount !== paramCount) missing.push(`${file} ${name}: ${typeCount} of ${paramCount}`);
+        }
+    }
+    equal(missing, []);
+});
+
 test("documentation: every public name appears in docs/docsApp.js", async () => {
     const docs = await readFile("../docs/docsApp.js");
     const router = createRouter({ routes: {}, base: "/hui-docs-test/" });

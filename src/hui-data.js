@@ -66,10 +66,35 @@
 
 /** @param {ReturnType<typeof createHui>} hui */
 function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
+    /**
+     * Who is waiting for a request.
+     * @typedef {Object} RequestListener
+     * @property {() => void} showRetry - Runs when it is tried again.
+     * @property {() => boolean} isErrorShown - If its part of the page shows the error.
+     */
+
+    /**
+     * A request on its way. Those that share a cache name and a source share it.
+     * @template [T=unknown]
+     * @typedef {Object} SharedRequest
+     * @property {Set<RequestListener>} listeners
+     * @property {boolean} isRetrying
+     * @property {number} startedAt - In the order of "clock".
+     * @property {AbortController} controller
+     * @property {Promise<T> | null} promise
+     */
+
+    /**
+     * What is remembered for a cache name. The keys are the sources as text.
+     * @typedef {{ data: Map<string, unknown>, requests: Map<string, SharedRequest> }} Store
+     */
+
     const RETRY_DELAY = 500; // Milliseconds. It grows with each attempt, to give the server time to recover
     const MAX_CACHED_SOURCES = 50; // For each name: a search has a source for each text
 
+    /** @type {Map<string, Store>} */
     const caches = new Map(); // For each cache name, the data and the requests on their way of each source
+    /** @type {Set<{ cache: string, reload: () => void }>} */
     const cachedResources = new Set(); // The ones in use, to reload them
     let clock = 0; // Orders the requests and the confirmed previews
 
@@ -83,8 +108,8 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
      */
     function resource(getSource, load, { keepPrevious = false, retries = 0, shouldRetry = () => true, delay = 0, cache } = {}) {
         const source = computed(getSource);
-        const data = signal(undefined);
-        const previews = signal([]);
+        const data = signal(/** @type {T | undefined} */ (undefined));
+        const previews = signal(/** @type {{ change: (data: T) => T, confirmedAt: number }[]} */ ([]));
         const shownData = computed(() => {
             if (data() === undefined) return undefined;
             return previews().reduce((current, { change }) => change(current), data());
@@ -94,6 +119,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
         const error = createErrorSignal();
         const reloadCount = signal(0);
         let previousReloadCount = 0;
+        /** @type {S | undefined} */
         let previousSource;
         let isFirstRun = true;
 
@@ -104,7 +130,13 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
             reloadCount.update(count => count + 1);
         }
 
-        /** Changes everything that the page can read, at the same time. */
+        /**
+         * Changes everything that the page can read, at the same time.
+         * @param {T | undefined} nextData
+         * @param {unknown} nextError - Null if there is none.
+         * @param {boolean} isStillLoading
+         * @param {boolean} [isErrorShown] - Another part of the page shows the error.
+         */
         function show(nextData, nextError, isStillLoading, isErrorShown = false) {
             replace(data, nextData);
             error.set(nextError, isErrorShown);
@@ -114,6 +146,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
 
         /**
          * Shows a change before the server confirms it. The changes are applied over the data, in order, so undoing one keeps the others.
+         * @param {(data: T) => T} change
          * @returns {Preview}
          */
         function preview(change) {
@@ -125,16 +158,24 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
             };
         }
 
-        /** The data of a request that started after a change was confirmed already includes it. */
+        /**
+         * The data of a request that started after a change was confirmed already includes it.
+         * @param {number} startedAt
+         */
         function removeOldPreviews(startedAt) {
             if (previews.peek().some(({ confirmedAt }) => confirmedAt < startedAt)) {
                 previews.update(list => list.filter(({ confirmedAt }) => confirmedAt > startedAt));
             }
         }
 
-        /** Starts a request, which lasts while someone needs it. */
+        /**
+         * Starts a request, which lasts while someone needs it.
+         * @param {Exclude<S, null | undefined | false>} currentSource
+         * @returns {SharedRequest<T>}
+         */
         function startRequest(currentSource) {
             const controller = new AbortController();
+            /** @type {SharedRequest<T>} */
             const request = { listeners: new Set(), isRetrying: false, startedAt: clock++, controller, promise: null };
 
             const announceRetry = () => {
@@ -148,10 +189,13 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
 
         /**
          * Waits for the request of a source, which may be shared with other resources.
+         * @param {Exclude<S, null | undefined | false>} currentSource
+         * @param {Store | null} store - Null without a cache name.
+         * @param {string | null} key
          * @returns {() => void} Stops waiting, and cancels the request if nobody else needs it.
          */
         function joinRequest(currentSource, store, key) {
-            const request = store?.requests.get(key) ?? untracked(() => startRequest(currentSource));
+            const request = /** @type {SharedRequest<T> | undefined} */ (store?.requests.get(key)) ?? untracked(() => startRequest(currentSource));
             store?.requests.set(key, request);
             const forgetRequest = () => {
                 if (store?.requests.get(key) === request) store.requests.delete(key);
@@ -193,6 +237,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
             const mustWait = delay > 0 && !isFirstRun && !hasReloaded;
             isFirstRun = false;
 
+            /** @type {S} */
             let currentSource;
             try {
                 currentSource = source();
@@ -220,10 +265,13 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
             }
 
             const previousData = isSameSource || keepPrevious ? data.peek() : undefined;
-            show(!isSameSource && store?.data.has(key) ? store.data.get(key) : previousData, null, true);
+            show(!isSameSource && store?.data.has(key) ? /** @type {T} */ (store.data.get(key)) : previousData, null, true);
 
+            const neededSource = /** @type {Exclude<S, null | undefined | false>} */ (currentSource);
+            /** @type {(() => void) | undefined} */
             let leave;
-            const join = () => { leave = joinRequest(currentSource, store, key); };
+            const join = () => { leave = joinRequest(neededSource, store, key); };
+            /** @type {number | undefined} */
             let timer;
             if (mustWait) timer = setTimeout(join, delay);
             else join();
@@ -243,7 +291,15 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
         });
     }
 
-    /** Tries again after an error, waiting a little longer each time. */
+    /**
+     * Tries again after an error, waiting a little longer each time.
+     * @template R
+     * @param {() => R | Promise<R>} run
+     * @param {{ retries: number, shouldRetry: (error: any) => boolean }} options
+     * @param {AbortSignal} abortSignal
+     * @param {() => void} [announceRetry] - Runs before each new attempt.
+     * @returns {Promise<R>}
+     */
     async function runWithRetries(run, { retries, shouldRetry }, abortSignal, announceRetry = () => {}) {
         for (let attempt = 1; ; attempt++) {
             try {
@@ -267,12 +323,13 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
      */
     function pagedResource(getSource, loadPage, options = {}) {
         const { retries = 0, shouldRetry = () => true } = options;
+        /** @type {Resource<Page<I>>} */
         const firstPage = resource(getSource, (source, { signal }) => loadChecked(source, undefined, signal), options);
-        const others = signal({ firstPage: undefined, pages: [] }); // The next pages, only valid after that first page
+        const others = signal(/** @type {{ firstPage: Page<I> | undefined, pages: Page<I>[] }} */ ({ firstPage: undefined, pages: [] })); // The next pages, only valid after that first page
         const isLoadingMore = signal(false);
         const error = createErrorSignal();
+        /** @type {AbortController | null} */
         let controller = null;
-
         const pages = computed(() => {
             const first = firstPage();
             if (!first) return [];
@@ -281,7 +338,13 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
         const items = computed(() => pages().length > 0 ? pages().flatMap(page => page.items) : undefined);
         const next = computed(() => pages().at(-1)?.next ?? null);
 
-        /** Loads a page and explains the mistake if it is not one. */
+        /**
+         * Loads a page and explains the mistake if it is not one.
+         * @param {Exclude<S, null | undefined | false>} source
+         * @param {any} cursor - The "next" of the previous page. Its type depends on the API.
+         * @param {AbortSignal} abortSignal
+         * @returns {Promise<Page<I>>}
+         */
         async function loadChecked(source, cursor, abortSignal) {
             const page = await loadPage(source, { cursor, signal: abortSignal });
             if (!Array.isArray(page?.items)) throw new Error("hui: loadPage() must return { items: [...], next }");
@@ -310,7 +373,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
             if (cursor === null || controller || untracked(firstPage.isLoading)) return false;
 
             const current = controller = new AbortController();
-            const source = /** @type {any} */ (untracked(getSource));
+            const source = /** @type {Exclude<S, null | undefined | false>} */ (untracked(getSource));
             isLoadingMore.set(true);
             error.set(null);
             try {
@@ -352,14 +415,19 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
     function action(save, { preview, parallel = false } = {}) {
         const runCount = signal(0);
         const isRunning = computed(() => runCount() > 0);
-        const result = signal(undefined);
+        const result = signal(/** @type {T | undefined} */ (undefined));
         const error = createErrorSignal();
 
-        /** Saves, and keeps the error instead of throwing it. */
-        async function run(/** @type {A} */ ...args) {
+        /**
+         * Saves, and keeps the error instead of throwing it.
+         * @param {A} args
+         * @returns {Promise<boolean>}
+         */
+        async function run(...args) {
             if (isRunning.peek() && !parallel) return false;
             runCount.update(count => count + 1);
             error.set(null);
+            /** @type {Preview[]} */
             let previews = [];
             try {
                 previews = [untracked(() => preview?.(...args)) ?? []].flat();
@@ -394,6 +462,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
         caches.clear();
     }
 
+    /** @type {Map<Storage, Map<string, { value: Signal<any>, reload: () => void }>>} */
     const storedSignals = new Map(); // By storage and key, so that all the parts of the page share the same signal
 
     window.addEventListener("storage", ({ storageArea, key }) => {
@@ -416,6 +485,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
         const signals = storedSignals.get(storage);
         if (signals.has(key)) return signals.get(key).value;
 
+        /** @returns {T} */
         const readStorage = () => {
             const text = storage.getItem(key);
             if (text === null) return initialValue;
@@ -447,25 +517,42 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
         return value;
     }
 
-    /** The data and requests of a cache name. */
+    /**
+     * The data and requests of a cache name.
+     * @param {string} name
+     * @returns {Store}
+     */
     function getStore(name) {
         if (!caches.has(name)) caches.set(name, { data: new Map(), requests: new Map() });
         return caches.get(name);
     }
 
-    /** Sources can be objects: two with the same content are the same source. */
+    /**
+     * Sources can be objects: two with the same content are the same source.
+     * @param {unknown} source
+     */
     function getKey(source) {
         return JSON.stringify(source);
     }
 
-    /** Keeps the most recent data of a cache, and forgets the oldest when there is too much. */
+    /**
+     * Keeps the most recent data of a cache, and forgets the oldest when there is too much.
+     * @param {Map<string, unknown>} data
+     * @param {string} key
+     * @param {unknown} value
+     */
     function remember(data, key, value) {
         data.delete(key); // The most recent goes last
         data.set(key, value);
         if (data.size > MAX_CACHED_SOURCES) data.delete(data.keys().next().value);
     }
 
-    /** Waits some milliseconds, unless the request is cancelled. */
+    /**
+     * Waits some milliseconds, unless the request is cancelled.
+     * @param {number} time
+     * @param {AbortSignal} abortSignal
+     * @returns {Promise<void>}
+     */
     function wait(time, abortSignal) {
         return new Promise((resolve, reject) => {
             const timer = setTimeout(resolve, time);
@@ -476,9 +563,12 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
         });
     }
 
-    /** A signal for an error. If the page never shows it, it goes to the console, so that it does not go unnoticed. */
+    /**
+     * A signal for an error. If the page never shows it, it goes to the console, so that it does not go unnoticed.
+     * @returns {{ read: () => unknown, isShown: () => boolean, set: (reason: unknown, isShownElsewhere?: boolean) => void }}
+     */
     function createErrorSignal() {
-        const error = signal(null);
+        const error = signal(/** @type {unknown} */ (null));
         let isShown = false;
 
         return {
@@ -494,7 +584,12 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
         };
     }
 
-    /** Like set(), without a warning if it is the same object: an API may return it twice. */
+    /**
+     * Like set(), without a warning if it is the same object: an API may return it twice.
+     * @template T
+     * @param {Signal<T>} target
+     * @param {T} value
+     */
     function replace(target, value) {
         if (!Object.is(target.peek(), value)) target.set(value);
     }

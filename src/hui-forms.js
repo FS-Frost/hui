@@ -24,7 +24,10 @@ function createHuiForms({ signal, computed, untracked }) {
         document.addEventListener(event, () => { isPointerDown = false; }, true);
     }
 
-    /** Runs something now or, if a click is in progress, once it ends. */
+    /**
+     * Runs something now or, if a click is in progress, once it ends.
+     * @param {() => void} run
+     */
     function afterPointer(run) {
         if (!isPointerDown) return run();
         const controller = new AbortController();
@@ -43,7 +46,7 @@ function createHuiForms({ signal, computed, untracked }) {
      * @template T
      * @param {FormOptions<V, T>} options
      */
-    function createForm({ initial, validate = () => ({}), save }) {
+    function createForm({ initial, validate = () => /** @type {FieldErrors<V>} */ ({}), save }) {
         const saved = signal({ ...initial }); // To know if there are changes
         const values = signal({ ...initial });
         const visited = signal(/** @type {Partial<Record<keyof V, boolean>>} */ ({})); // Fields whose errors are shown
@@ -51,17 +54,22 @@ function createHuiForms({ signal, computed, untracked }) {
         const isSaving = signal(false);
         const saveError = signal(/** @type {any} */ (null));
         const result = signal(/** @type {T | undefined} */ (undefined));
+        /** @type {Map<string, HTMLElement>} */
         const elements = new Map(); // The element of each field
         let resetCount = 0;
 
         const errors = computed(() => {
+            /** @type {FieldErrors<V>} */
             const current = validate(values());
             const all = Object.keys(values()).map(name => [name, current[name] || rejected()[name] || null]);
             return /** @type {Record<keyof V, string | null>} */ (Object.fromEntries(all));
         });
         const isDirty = computed(() => Object.keys(values()).some(name => !Object.is(values()[name], saved()[name])));
 
-        /** Explains a wrong field name, which would otherwise go unnoticed. */
+        /**
+         * Explains a wrong field name, which would otherwise go unnoticed.
+         * @param {keyof V} name
+         */
         function checkName(name) {
             if (!Object.hasOwn(values.peek(), name)) {
                 throw new Error(`hui: the form has no field "${String(name)}". Add it to "initial"`);
@@ -77,10 +85,13 @@ function createHuiForms({ signal, computed, untracked }) {
         function set(name, value) {
             checkName(name);
             values.update(current => ({ ...current, [name]: value }));
-            if (rejected.peek()[name]) rejected.update(current => ({ ...current, [name]: null }));
+            if (rejected.peek()[name]) rejected.update(/** @returns {FieldErrors<V>} */ current => ({ ...current, [name]: null }));
         }
 
-        /** Marks a field as visited: from now on, its error is shown. */
+        /**
+         * Marks a field as visited: from now on, its error is shown.
+         * @param {keyof V} name
+         */
         function visit(name) {
             if (!visited.peek()[name]) visited.update(current => ({ ...current, [name]: true }));
         }
@@ -117,11 +128,12 @@ function createHuiForms({ signal, computed, untracked }) {
          */
         function onInput(name) {
             checkName(name);
-            return ({ target }) => {
+            return (/** @type {Event} */ event) => {
+                const target = /** @type {HTMLInputElement} */ (event.target);
                 const first = initial[name];
-                if (typeof first === "boolean") set(name, target.checked);
+                if (typeof first === "boolean") set(name, /** @type {any} */ (target.checked));
                 else if (typeof first === "number") set(name, /** @type {any} */ (target.value === "" ? null : Number(target.value)));
-                else set(name, target.value);
+                else set(name, /** @type {any} */ (target.value));
             };
         }
 
@@ -139,7 +151,11 @@ function createHuiForms({ signal, computed, untracked }) {
             };
         }
 
-        /** Used by $field(): connects the value, the changes and the error of an element with a field. */
+        /**
+         * Used by $field(): connects the value, the changes and the error of an element with a field.
+         * @param {UnfinishedElement} element - An input, textarea or select of hui.
+         * @param {keyof V & string} name
+         */
         function connect(element, name) {
             checkName(name);
             elements.set(name, element);

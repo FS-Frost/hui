@@ -10,13 +10,13 @@
 /**
  * What happened between a change and the update of the page.
  * @typedef {Object} Update
- * @property {{ node: any, previous: any, value: any }[]} changes - The signals that changed.
+ * @property {{ node: SignalNode, previous: unknown, value: unknown }[]} changes - The signals that changed.
  * @property {Set<Node>} targets - The parts of the page that were updated.
  * @property {number} effectCount - The effects of the app that ran.
- * @property {{ reason: any, scope: any }[]} errors
+ * @property {{ reason: any, scope: Scope }[]} errors - The reason is what the code of the app threw: normally, an Error.
  */
 
-/** @param {any} hui */
+/** @param {{ setInspector: (inspector: Inspector) => void }} hui */
 function startHuiDev(hui) {
     const MAX_UPDATES = 50;
     const MAX_VALUE_LENGTH = 60;
@@ -24,19 +24,26 @@ function startHuiDev(hui) {
     const LIBRARY_FILE = /\/hui(-\w+)?(\.module)?\.js(\?|$)/;
     const CORE_FILE = /\/hui(-dev)?(\.module)?\.js(\?|$)/;
 
+    /** @type {WeakMap<SignalNode | Scope, Error>} */
     const createdAt = new WeakMap(); // For each signal, computed or effect, the code that created it
+    /** @type {WeakSet<ObserverNode>} */
     const hasRun = new WeakSet();
+    /** @type {Map<string, Promise<string[]>>} */
     const sources = new Map(); // The lines of each file, to read the names of the signals
     /** @type {Update | null} */
     let current = null;
 
-    Error.stackTraceLimit = 50; // The default one, 10, would leave out the component
+    /** @type {any} */ (Error).stackTraceLimit = 50; // The default one, 10, would leave out the component
 
     // --- Where each thing was created ---
 
-    /** Reads the stack of an error. Chrome writes "at name (url:1:2)", and Firefox and Safari "name@url:1:2". */
+    /**
+     * Reads the stack of an error. Chrome writes "at name (url:1:2)", and Firefox and Safari "name@url:1:2".
+     * @param {string} [stack]
+     * @returns {Frame[]}
+     */
     function readFrames(stack = "") {
-        return stack.split("\n").flatMap((text) => {
+        return stack.split("\n").flatMap(/** @returns {Frame | Frame[]} */ (text) => {
             const found = text.match(/^\s*(?:at\s+(?:async\s+)?)?(?:(.*?)\s*[(@])?((?:https?|file):.*?):(\d+):\d+\)?\s*$/);
             if (!found) return [];
             const name = (found[1] ?? "").replace(/^(new|Object\.)\s*/, "").replace(/[/<]+$/, "");
@@ -44,20 +51,28 @@ function startHuiDev(hui) {
         });
     }
 
-    const getFrames = (node) => readFrames(createdAt.get(node)?.stack);
-    const getAppFrames = (node) => getFrames(node).filter(({ url }) => !LIBRARY_FILE.test(url));
-    const getPlace = ({ url, line }) => `${url.split("?")[0].split("/").pop()}:${line}`;
+    const getFrames = (/** @type {SignalNode | Scope} */ node) => readFrames(createdAt.get(node)?.stack);
+    const getAppFrames = (/** @type {SignalNode | Scope} */ node) => getFrames(node).filter(({ url }) => !LIBRARY_FILE.test(url));
+    const getPlace = (/** @type {Frame} */ { url, line }) => `${url.split("?")[0].split("/").pop()}:${line}`;
 
-    /** Downloads a file, normally from the cache of the browser, to read its lines. */
+    /**
+     * Downloads a file, normally from the cache of the browser, to read its lines.
+     * @param {string} url
+     * @returns {Promise<string[]>}
+     */
     function readLines(url) {
         if (!sources.has(url)) {
-            const lines = fetch(url).then(response => response.text()).then(text => text.split("\n"), () => []);
+            const lines = fetch(url).then(response => response.text()).then(text => text.split("\n"), () => /** @type {string[]} */ ([]));
             sources.set(url, lines);
         }
         return sources.get(url);
     }
 
-    /** The name of the variable or field that a line declares: "count" for "const count = signal(0);". */
+    /**
+     * The name of the variable or field that a line declares: "count" for "const count = signal(0);".
+     * @param {Frame} frame
+     * @returns {Promise<string>}
+     */
     async function readName({ url, line }) {
         const text = (await readLines(url))[line - 1] ?? "";
         const patterns = [
@@ -68,7 +83,11 @@ function startHuiDev(hui) {
         return patterns.map(pattern => text.match(pattern)?.[1]).find(Boolean) ?? "";
     }
 
-    /** Such as "search (users.js:22)", or "users.isLoading (users.js:23)" for the ones inside a resource. */
+    /**
+     * Such as "search (users.js:22)", or "users.isLoading (users.js:23)" for the ones inside a resource.
+     * @param {SignalNode} node
+     * @returns {Promise<string>}
+     */
     async function describeSignal(node) {
         const own = getFrames(node).find(({ url }) => !CORE_FILE.test(url));
         const [appFrame] = getAppFrames(node);
@@ -80,8 +99,13 @@ function startHuiDev(hui) {
         return `${name}${innerName && `.${innerName}`} (${getPlace(appFrame)})`;
     }
 
-    /** The components that contain something, from the inside out: "userRow (users.js:9) in usersPage (users.js:41)". */
+    /**
+     * The components that contain something, from the inside out: "userRow (users.js:9) in usersPage (users.js:41)".
+     * @param {Scope} scope
+     * @returns {string}
+     */
     function describeComponents(scope) {
+        /** @type {Map<string, string>} */
         const components = new Map();
         for (let owner = scope; owner; owner = owner.owner) {
             for (const frame of getAppFrames(owner)) {
@@ -91,8 +115,13 @@ function startHuiDev(hui) {
         return [...components.values()].join(" in ") || "code without a name";
     }
 
-    /** A short text for a value. */
+    /**
+     * A short text for a value.
+     * @param {unknown} value
+     * @returns {string}
+     */
     function describeValue(value) {
+        /** @type {string} */
         let text;
         try {
             if (value instanceof Error) text = `Error: ${value.message}`;
@@ -106,6 +135,7 @@ function startHuiDev(hui) {
 
     // --- What the core tells ---
 
+    /** @returns {Update} */
     const getCurrent = () => current ??= { changes: [], targets: new Set(), effectCount: 0, errors: [] };
 
     hui.setInspector({
@@ -177,11 +207,14 @@ function startHuiDev(hui) {
             <ol><li id="empty">Nothing has changed yet. Use the page and each change will appear here.</li></ol>
         </section>`;
 
-    const get = (id) => /** @type {any} */ (shadow.getElementById(id));
+    const get = (/** @type {string} */ id) => /** @type {HTMLInputElement} */ (shadow.getElementById(id)); // Only one is a field
     const [panel, openButton, highlightField, empty] = ["panel", "open", "highlight", "empty"].map(get);
     const list = shadow.querySelector("ol");
 
-    /** Opens or closes the panel, and remembers it for this tab. */
+    /**
+     * Opens or closes the panel, and remembers it for this tab.
+     * @param {boolean} isOpen
+     */
     function setOpen(isOpen) {
         panel.hidden = !isOpen;
         openButton.hidden = isOpen;
@@ -197,7 +230,12 @@ function startHuiDev(hui) {
     get("close").addEventListener("click", () => setOpen(false));
     get("clear").addEventListener("click", () => list.replaceChildren(empty));
 
-    /** Adds a line of text to an update, and returns it. */
+    /**
+     * Adds a line of text to an update, and returns it.
+     * @param {HTMLElement} item
+     * @param {string} className
+     * @param {string} text
+     */
     function addLine(item, className, text) {
         const line = document.createElement("p");
         line.className = className;
@@ -206,7 +244,10 @@ function startHuiDev(hui) {
         return line;
     }
 
-    /** Adds an update to the panel. The names arrive later, because they are read from the files. */
+    /**
+     * Adds an update to the panel. The names arrive later, because they are read from the files.
+     * @param {Update} update
+     */
     function showUpdate({ changes, targets, effectCount, errors }) {
         if (changes.length + targets.size + effectCount + errors.length === 0) return;
 
@@ -229,7 +270,10 @@ function startHuiDev(hui) {
         while (list.children.length > MAX_UPDATES) list.lastElementChild.remove();
     }
 
-    /** Draws a box over each updated part for a moment, without touching the elements of the app. */
+    /**
+     * Draws a box over each updated part for a moment, without touching the elements of the app.
+     * @param {Set<Node>} targets
+     */
     function highlight(targets) {
         shadow.querySelectorAll(".box").forEach(box => box.remove());
         for (const target of targets) {

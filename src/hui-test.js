@@ -33,6 +33,7 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
         root.id = `hui-test-${++mountCount}`;
         document.body.append(root);
 
+        /** @type {{ reason: unknown } | null} */
         let failure = null;
         const removeApp = newApp(() => guard(component, (reason) => {
             failure = { reason };
@@ -60,20 +61,34 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
             root.remove();
         }
 
-        /** The elements with a selector and a text. */
+        /**
+         * The elements with a selector and a text.
+         * @param {string} selector
+         * @param {string} [text]
+         * @returns {Element[]}
+         */
         function findAll(selector, text = "") {
             update();
             return [...root.querySelectorAll(selector)].filter(element => readText(element).includes(text));
         }
 
-        /** The first element with a selector and a text. If there is none, it tells what the page shows. */
+        /**
+         * The first element with a selector and a text. If there is none, it tells what the page shows.
+         * @param {string} selector
+         * @param {string} [text]
+         * @returns {Element}
+         */
         function find(selector, text = "") {
             const [element] = findAll(selector, text);
             if (element) return element;
             throw new Error(`hui-test: there is no "${selector}"${text && ` with "${text}"`} in: ${readText(root)}`);
         }
 
-        /** The field with a label or an aria-label. */
+        /**
+         * The field with a label or an aria-label.
+         * @param {string} name
+         * @returns {Element}
+         */
         function field(name) {
             const byLabel = findAll("label", name).map(label => /** @type {HTMLLabelElement} */ (label).control);
             const byAttribute = findAll("[aria-label]").filter(element => element.getAttribute("aria-label").includes(name));
@@ -82,9 +97,16 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
             throw new Error(`hui-test: there is no field "${name}" in: ${readText(root)}`);
         }
 
-        const getElement = (target) => typeof target === "string" ? find(target) : target;
+        /**
+         * The element of a target. It can be any element, but these two have all the properties that are used.
+         * @param {string | Element} target
+         */
+        const getElement = (target) => /** @type {HTMLInputElement | HTMLSelectElement} */ (typeof target === "string" ? find(target) : target);
 
-        /** Sends the same events as a real click, in the same order. */
+        /**
+         * Sends the same events as a real click, in the same order.
+         * @param {string | Element} target
+         */
         async function click(target) {
             const element = getElement(target);
             if (element.disabled) throw new Error(`hui-test: "${readText(element)}" is disabled, so it cannot be clicked`);
@@ -99,7 +121,11 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
             await settle();
         }
 
-        /** Replaces the value of a field, and tells the component. */
+        /**
+         * Replaces the value of a field, and tells the component.
+         * @param {string | Element} target
+         * @param {string | number} value
+         */
         async function type(target, value) {
             const element = getElement(target);
             if (element.disabled) throw new Error("hui-test: the field is disabled, so nothing can be written in it");
@@ -117,9 +143,12 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
             await settle();
         }
 
-        /** Presses a key where the focus is. */
+        /**
+         * Presses a key where the focus is.
+         * @param {string} key
+         */
         async function press(key) {
-            const element = /** @type {any} */ (document.activeElement ?? document.body);
+            const element = /** @type {HTMLElement} */ (document.activeElement ?? document.body);
             const isAllowed = element.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
             const isSending = key === "Enter" && element instanceof HTMLInputElement;
             if (isAllowed && isSending) element.form?.requestSubmit();
@@ -133,12 +162,20 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
             await settle();
         }
 
-        /** Repeats a check until it returns something true. If time runs out, it fails with the last error. */
+        /**
+         * Repeats a check until it returns something true. If time runs out, it fails with the last error.
+         * @template T
+         * @param {() => T} check
+         * @param {{ timeout?: number }} [options]
+         * @returns {Promise<T>}
+         */
         async function waitFor(check, { timeout = DEFAULT_TIMEOUT } = {}) {
             const start = Date.now();
             for (;;) {
                 update();
+                /** @type {T | undefined} */
                 let result;
+                /** @type {unknown} */
                 let reason = null;
                 try {
                     result = check();
@@ -167,17 +204,31 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
         return { root, text, find, findAll, field, click, type, press, leave, waitFor, remove };
     }
 
-    /** The text of an element, with single spaces. */
+    /**
+     * The text of an element, with single spaces.
+     * @param {Element} element
+     * @returns {string}
+     */
     function readText(element) {
         return element.textContent.replace(/\s+/g, " ").trim();
     }
 
-    /** Moves the focus. If the window is not in front, the browser does not send its events, so they are sent here. */
+    /**
+     * Moves the focus. If the window is not in front, the browser does not send its events, so they are sent here.
+     * @param {Element | null} element - Null to take the focus away.
+     */
     function moveFocus(element) {
-        const previous = document.activeElement;
+        const previous = /** @type {HTMLElement | null} */ (document.activeElement);
+        /** @type {HTMLElement | null} */
         const next = element?.closest("a[href], button, input, select, textarea, [tabindex]") ?? null;
         if (next === previous) return;
 
+        /**
+         * Runs a change of focus, and sends the events that the browser did not.
+         * @param {HTMLElement | null} target
+         * @param {string[]} names
+         * @param {() => void} change
+         */
         const sendIfMissing = (target, names, change) => {
             const missing = new Set(names);
             const controller = new AbortController();
@@ -187,7 +238,7 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
             for (const name of missing) target?.dispatchEvent(new FocusEvent(name, { bubbles: name.startsWith("focus") }));
         };
 
-        if (previous !== document.body) sendIfMissing(previous, ["blur", "focusout"], () => /** @type {any} */ (previous)?.blur());
+        if (previous !== document.body) sendIfMissing(previous, ["blur", "focusout"], () => previous?.blur());
         if (next) sendIfMissing(next, ["focus", "focusin"], () => next.focus({ preventScroll: true }));
     }
 

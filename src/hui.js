@@ -42,9 +42,71 @@
  * @typedef {E & M & SharedMethods<E, M>} Built
  */
 
-/** @typedef {{ connect: (element: any, name: any) => void }} FormConnection */
+/** @typedef {{ connect(element: HTMLElement, name: string): void }} FormConnection */
 /** @typedef {{ $append: (...children: Child[]) => Container }} ContainerMethods */
 /** @typedef {Built<HTMLElement, ContainerMethods>} Container */
+
+// The next ones are internal: how hui remembers what depends on what
+
+/**
+ * The inside of a signal.
+ * @template [T=unknown]
+ * @typedef {Object} SignalNode
+ * @property {T} value
+ * @property {Set<ObserverNode>} observers - The computeds and effects that read it.
+ */
+
+/**
+ * An owner: what is created inside it is disposed with it.
+ * @typedef {Object} Scope
+ * @property {Set<Scope>} children - The scopes created inside it.
+ * @property {(() => void)[]} cleanups - The functions of onCleanup().
+ * @property {Scope | null} owner - The scope that contains it.
+ * @property {boolean} isDisposed
+ * @property {((reason: unknown) => void) | null} [handleError] - Only in the scope of a guard(): shows its fallback.
+ */
+
+/**
+ * The inside of a computed() or an effect(). createObserver() explains each field.
+ * @typedef {Scope & SignalNode & {
+ *     id: number,
+ *     run: () => unknown,
+ *     isEffect: boolean,
+ *     state: number,
+ *     isRunning: boolean,
+ *     error: { reason: unknown } | null,
+ *     sources: Set<SignalNode | ObserverNode>,
+ *     target: Node | null
+ * }} ObserverNode
+ */
+
+/**
+ * What the core tells to hui-dev.js.
+ * @typedef {Object} Inspector
+ * @property {(node: SignalNode | ObserverNode) => void} created
+ * @property {(node: SignalNode, previous: unknown, value: unknown) => void} changed
+ * @property {(node: ObserverNode) => void} ran
+ * @property {(scope: Scope, reason: unknown) => void} failed
+ * @property {() => void} flushed
+ */
+
+/**
+ * A row of each().
+ * @template T
+ * @typedef {Object} Row
+ * @property {SignalNode<T>} node - The signal that its view receives.
+ * @property {Scope} scope
+ * @property {Element | Comment} element
+ * @property {Record<string, unknown> | null} copy - The fields of the item, to notice if they change.
+ * @property {boolean} hasFailed - Its view failed, and the element is only a mark.
+ */
+
+/**
+ * An element while its methods are being added.
+ * @typedef {HTMLElement & Record<string, any>} UnfinishedElement
+ */
+
+/** @typedef {(event: Event) => unknown} Handler */
 
 /** Creates the library. The internals live inside this function, so that no app can overwrite them by accident. */
 function createHui() {
@@ -63,15 +125,18 @@ function createHui() {
 
     const MAX_UPDATE_ROUNDS = 100;
 
+    /** @type {ObserverNode | null} */
     let currentObserver = null; // Computed or effect that is reading signals
+    /** @type {Scope | null} */
     let currentOwner = null; // Effect, row or app that disposes what is created inside it
     let nextNodeId = 0;
+    /** @type {Set<ObserverNode>} */
     const pendingEffects = new Set();
     let isUpdateScheduled = false;
 
     /**
      * What hui-dev.js needs to know. Without it, this is null and costs nothing.
-     * @type {{ created: (node: any) => void, changed: (node: any, previous: any, value: any) => void, ran: (node: any) => void, failed: (scope: any, reason: any) => void, flushed: () => void } | null}
+     * @type {Inspector | null}
      */
     let inspector = null;
 
@@ -83,6 +148,7 @@ function createHui() {
      * @returns {Signal<T>}
      */
     function signal(initialValue) {
+        /** @type {SignalNode<T>} */
         const node = { value: initialValue, observers: new Set() };
         inspector?.created(node);
         let hasWarned = false;
@@ -94,7 +160,7 @@ function createHui() {
 
         read.peek = () => node.value;
 
-        read.set = (value) => {
+        read.set = (/** @type {T} */ value) => {
             if (Object.is(node.value, value)) {
                 if (typeof value === "object" && value !== null && !hasWarned) {
                     hasWarned = true;
@@ -107,7 +173,7 @@ function createHui() {
             for (const observer of node.observers) markOutdated(observer, DIRTY);
         };
 
-        read.update = (change) => read.set(change(node.value));
+        read.update = (/** @type {(value: T) => T} */ change) => read.set(change(node.value));
 
         return explainText(read);
     }
@@ -123,7 +189,7 @@ function createHui() {
 
         const getValue = () => {
             if (node.error) throw node.error.reason;
-            return node.value;
+            return /** @type {T} */ (node.value);
         };
 
         const read = () => {
@@ -140,7 +206,12 @@ function createHui() {
         return explainText(read);
     }
 
-    /** Makes a signal warn when it is used as text. "Hi " + name is an easy mistake: it shows the current value, but that text never changes. */
+    /**
+     * Makes a signal warn when it is used as text. "Hi " + name is an easy mistake: it shows the current value, but that text never changes.
+     * @template {{ (): unknown, peek: () => unknown }} R
+     * @param {R} read
+     * @returns {R}
+     */
     function explainText(read) {
         let hasWarned = false;
         read.toString = () => {
@@ -162,7 +233,12 @@ function createHui() {
         return createEffect(run, null);
     }
 
-    /** An effect that knows which node of the page it keeps up to date, so that hui-dev.js can point at it. */
+    /**
+     * An effect that knows which node of the page it keeps up to date, so that hui-dev.js can point at it.
+     * @param {() => void} run
+     * @param {Node | null} target
+     * @returns {() => void} Stops the effect.
+     */
     function createEffect(run, target) {
         const node = createObserver(run, true, target);
         refresh(node);
@@ -212,8 +288,10 @@ function createHui() {
     /**
      * Creates an owner: whatever is created inside it, such as effects and rows, is disposed with it.
      * It belongs to the current owner, so the scopes form a tree like the one of the page.
+     * @returns {Scope}
      */
     function createScope() {
+        /** @type {Scope} */
         const scope = { children: new Set(), cleanups: [], owner: currentOwner, isDisposed: false };
         currentOwner?.children.add(scope);
         return scope;
@@ -230,8 +308,13 @@ function createHui() {
      * - value, error: what the last run returned or threw.
      * - sources: the signals that it read in its last run.
      * - observers: who reads it, if it is a computed.
+     * @param {() => unknown} run
+     * @param {boolean} isEffect
+     * @param {Node | null} [target]
+     * @returns {ObserverNode}
      */
     function createObserver(run, isEffect, target = null) {
+        /** @type {ObserverNode} */
         const node = Object.assign(createScope(), {
             id: nextNodeId++,
             run,
@@ -248,7 +331,14 @@ function createHui() {
         return node;
     }
 
-    /** Runs a function with an observer, which will subscribe to the signals it reads, and an owner, for what it creates. Then, it restores the previous ones. */
+    /**
+     * Runs a function with an observer, which will subscribe to the signals it reads, and an owner, for what it creates. Then, it restores the previous ones.
+     * @template T
+     * @param {ObserverNode | null} observer
+     * @param {Scope | null} owner
+     * @param {() => T} run
+     * @returns {T}
+     */
     function runAs(observer, owner, run) {
         const previousObserver = currentObserver;
         const previousOwner = currentOwner;
@@ -262,7 +352,10 @@ function createHui() {
         }
     }
 
-    /** Subscribes the current observer to a signal or computed that it is reading. */
+    /**
+     * Subscribes the current observer to a signal or computed that it is reading.
+     * @param {SignalNode | ObserverNode} source
+     */
     function track(source) {
         if (!currentObserver) return;
         if (currentObserver.isEffect && currentObserver.isDisposed) return; // Stopped while running
@@ -273,6 +366,8 @@ function createHui() {
     /**
      * Tells a node that something it reads has changed (DIRTY), or may have (CHECK), and tells those that read it.
      * Effects wait in a queue, which is emptied right after the current code.
+     * @param {ObserverNode} node
+     * @param {number} state - CHECK or DIRTY.
      */
     function markOutdated(node, state) {
         if (node.state >= state) return;
@@ -295,6 +390,7 @@ function createHui() {
     /**
      * Brings a computed or effect up to date. In the CHECK state, it first refreshes the computeds that it reads,
      * and runs only if one of them really changed.
+     * @param {ObserverNode} node
      */
     function refresh(node) {
         if (node.isRunning) {
@@ -305,8 +401,8 @@ function createHui() {
 
         if (node.state === CHECK) {
             for (const source of node.sources) {
-                if (source.run) refresh(source); // Marks this node as DIRTY if its value changes
-                if (node.state === DIRTY) break;
+                if ("run" in source) refresh(source); // Marks this node as DIRTY if its value changes
+                if (/** @type {number} */ (node.state) === DIRTY) break;
             }
         }
 
@@ -315,7 +411,10 @@ function createHui() {
         if (mustRun) runObserver(node);
     }
 
-    /** Runs a computed or effect: disposes what its last run created, forgets its signals and reads them again. */
+    /**
+     * Runs a computed or effect: disposes what its last run created, forgets its signals and reads them again.
+     * @param {ObserverNode} node
+     */
     function runObserver(node) {
         if (node.isEffect) inspector?.ran(node);
         clearScope(node);
@@ -341,22 +440,35 @@ function createHui() {
         }
     }
 
-    /** Logs an error, and passes it to the closest guard(). */
+    /**
+     * Logs an error, and passes it to the closest guard().
+     * @param {Scope} scope - Where it happened.
+     * @param {unknown} reason
+     */
     function reportError(scope, reason) {
         console.error(reason);
         inspector?.failed(scope, reason);
         for (let owner = scope; owner; owner = owner.owner) {
-            if (owner.handleError) return owner.handleError(reason);
+            if (owner.handleError) {
+                owner.handleError(reason);
+                return;
+            }
         }
     }
 
-    /** Forgets the signals that a node reads. */
+    /**
+     * Forgets the signals that a node reads.
+     * @param {ObserverNode} node
+     */
     function unsubscribe(node) {
         for (const source of node.sources) source.observers.delete(node);
         node.sources.clear();
     }
 
-    /** Disposes everything inside a scope, and runs its cleanups. The scope can be used again. */
+    /**
+     * Disposes everything inside a scope, and runs its cleanups. The scope can be used again.
+     * @param {Scope} scope
+     */
     function clearScope(scope) {
         for (const child of scope.children) dispose(child, false);
         scope.children.clear();
@@ -370,14 +482,18 @@ function createHui() {
         }
     }
 
-    /** Closes a scope for good, with everything inside it. mustDetach is false when its owner is being emptied anyway. */
+    /**
+     * Closes a scope for good, with everything inside it. mustDetach is false when its owner is being emptied anyway.
+     * @param {Scope | ObserverNode} scope
+     * @param {boolean} [mustDetach]
+     */
     function dispose(scope, mustDetach = true) {
         if (scope.isDisposed) return;
         scope.isDisposed = true;
         if (mustDetach) scope.owner?.children.delete(scope);
         clearScope(scope);
 
-        if (!scope.run) return;
+        if (!("run" in scope)) return;
         unsubscribe(scope);
         scope.state = DIRTY; // A disposed computed is recalculated if it is still read
         pendingEffects.delete(scope);
@@ -398,12 +514,18 @@ function createHui() {
      * @returns {Node}
      */
     function each(items, getKey, view) {
+        /** @type {Map<unknown, Row<T>>} */
         let rows = new Map();
         let hasWarned = false;
 
-        /** Creates the element of an item, with a scope of its own. If the view fails, a comment takes its place. */
+        /**
+         * Creates the element of an item, with a scope of its own. If the view fails, a comment takes its place.
+         * @param {T} item
+         * @returns {Row<T>}
+         */
         function createRow(item) {
             const scope = createScope();
+            /** @type {SignalNode<T>} */
             const node = { value: item, observers: new Set() };
             try {
                 const element = runAs(null, scope, () => view(createRowSignal(node)));
@@ -415,7 +537,12 @@ function createHui() {
             }
         }
 
-        /** Gives a new item to an existing row, which keeps its element. */
+        /**
+         * Gives a new item to an existing row, which keeps its element.
+         * @param {Row<T>} row
+         * @param {T} item
+         * @returns {Row<T>} The same row, or another one if its view had failed.
+         */
         function updateRow(row, item) {
             if (Object.is(row.node.value, item)) {
                 warnIfChanged(row, item);
@@ -436,10 +563,15 @@ function createHui() {
             return row;
         }
 
-        /** Warns if an item was modified in place, which hui cannot notice. */
+        /**
+         * Warns if an item was modified in place, which hui cannot notice.
+         * @param {Row<T>} row
+         * @param {T} item
+         */
         function warnIfChanged({ copy }, item) {
             if (hasWarned || !copy) return;
-            const changedField = Object.keys(item).find(name => !Object.is(item[name], copy[name]));
+            const fields = /** @type {Record<string, unknown>} */ (item);
+            const changedField = Object.keys(fields).find(name => !Object.is(fields[name], copy[name]));
             if (changedField === undefined) return;
 
             hasWarned = true;
@@ -453,8 +585,9 @@ function createHui() {
             const list = typeof items === "function" ? items() : items;
 
             runAs(null, listScope, () => {
-                const activeElement = document.activeElement;
+                const activeElement = /** @type {HTMLElement} */ (document.activeElement);
                 const parent = end.parentNode;
+                /** @type {typeof rows} */
                 const nextRows = new Map();
 
                 for (const item of list) {
@@ -490,13 +623,22 @@ function createHui() {
         });
     }
 
-    /** Copies the fields of an item, to notice if they change. Only of plain objects: reading the fields of others could run code of the app. */
+    /**
+     * Copies the fields of an item, to notice if they change. Only of plain objects: reading the fields of others could run code of the app.
+     * @param {unknown} item
+     * @returns {Record<string, unknown> | null}
+     */
     function copyFields(item) {
         const isPlain = typeof item === "object" && item !== null && Object.getPrototypeOf(item) === Object.prototype;
         return isPlain ? { ...item } : null;
     }
 
-    /** Creates the signal that a row receives. Writing item.name instead of item().name is an easy mistake, so it is explained. */
+    /**
+     * Creates the signal that a row receives. Writing item.name instead of item().name is an easy mistake, so it is explained.
+     * @template T
+     * @param {SignalNode<T>} node
+     * @returns {ReadonlySignal<T>}
+     */
     function createRowSignal(node) {
         const read = () => {
             track(node);
@@ -512,7 +654,7 @@ function createHui() {
                 if (isField && property !== "peek") {
                     throw new Error(`hui: each() passes a signal to its view. Read the item first: item().${String(property)}`);
                 }
-                return target[property];
+                return /** @type {any} */ (target)[property];
             }
         });
     }
@@ -540,7 +682,7 @@ function createHui() {
      * @returns {Node}
      */
     function guard(view, fallback) {
-        const failure = signal(null);
+        const failure = signal(/** @type {{ reason: unknown } | null} */ (null));
         const retry = () => failure.set(null);
 
         return createContent(() => {
@@ -557,7 +699,11 @@ function createHui() {
         });
     }
 
-    /** Creates two marks, which are empty comments, and an effect that keeps up to date what is between them. */
+    /**
+     * Creates two marks, which are empty comments, and an effect that keeps up to date what is between them.
+     * @param {(start: Comment, end: Comment) => void} update
+     * @returns {DocumentFragment}
+     */
     function createRegion(update) {
         const start = document.createComment("");
         const end = document.createComment("");
@@ -567,9 +713,14 @@ function createHui() {
         return region;
     }
 
-    /** Creates a region that shows what a function returns. It replaces its nodes, except if it only has to change a text. */
+    /**
+     * Creates a region that shows what a function returns. It replaces its nodes, except if it only has to change a text.
+     * @param {() => Child} getContent
+     * @returns {DocumentFragment}
+     */
     function createContent(getContent) {
         return createRegion((start, end) => {
+            /** @type {ChildNode[]} */
             const nodes = [];
             for (let node = start.nextSibling; node !== end; node = node.nextSibling) nodes.push(node);
 
@@ -597,7 +748,11 @@ function createHui() {
         });
     }
 
-    /** Adds children to an element. Functions and signals become a region; null, undefined and booleans are skipped. */
+    /**
+     * Adds children to an element. Functions and signals become a region; null, undefined and booleans are skipped.
+     * @param {Element | DocumentFragment} parent
+     * @param {Child[]} children
+     */
     function appendChildren(parent, children) {
         for (const child of children.flat(Infinity)) {
             if (child === null || child === undefined || typeof child === "boolean") continue;
@@ -610,22 +765,26 @@ function createHui() {
     /**
      * Remembers the focused element inside some nodes that are about to be replaced.
      * The returned function focuses its equivalent in the new nodes: the one in the same position.
+     * @param {Node[]} nodes
+     * @returns {((nextNodes: Node[]) => void) | null} Null if none of them contains the focus.
      */
     function captureFocus(nodes) {
-        const active = document.activeElement;
+        // It can be any element, but only the ones with text have a selection
+        const active = /** @type {HTMLInputElement} */ (document.activeElement);
         const rootIndex = nodes.findIndex(node => node.contains(active));
         if (rootIndex === -1) return null;
 
+        /** @type {number[]} */
         const path = [];
-        for (let node = active; node !== nodes[rootIndex]; node = node.parentNode) {
-            path.unshift([...node.parentNode.childNodes].indexOf(node));
+        for (let node = /** @type {Node} */ (active); node !== nodes[rootIndex]; node = node.parentNode) {
+            path.unshift([...node.parentNode.childNodes].indexOf(/** @type {ChildNode} */ (node)));
         }
 
         const isField = active.matches("input, select, textarea");
         const { selectionStart, selectionEnd, selectionDirection } = active;
 
         return (nextNodes) => {
-            const target = path.reduce((node, index) => node?.childNodes[index], nextNodes[rootIndex]);
+            const target = /** @type {HTMLInputElement} */ (path.reduce((node, index) => node?.childNodes[index], nextNodes[rootIndex]));
             if (!(target instanceof HTMLElement) || target.tagName !== active.tagName || target.type !== active.type) return;
 
             // Another text means another action
@@ -644,20 +803,38 @@ function createHui() {
     // Element methods
     // ---------------------------------------------------------------------------
 
-    /** Applies a value to an element now or, if it is a function, every time its signals change. */
+    /**
+     * Applies a value to an element now or, if it is a function, every time its signals change.
+     * @template T
+     * @param {Element} element
+     * @param {Reactive<T>} value
+     * @param {(value: T) => void} apply
+     */
     function bind(element, value, apply) {
-        if (typeof value === "function") createEffect(() => apply(value()), element);
+        if (typeof value === "function") createEffect(() => apply(/** @type {() => T} */ (value)()), element);
         else apply(value);
     }
 
-    /** Creates an HTML element with the shared methods, such as $class(). */
+    /**
+     * Creates an HTML element with the shared methods, such as $class().
+     * @template {UnfinishedElement} B - The builder that it will be, such as Button. Whoever calls it adds the methods that are missing.
+     * @param {keyof HTMLElementTagNameMap} tagName
+     * @returns {B}
+     */
     function createElement(tagName) {
-        return addSharedMethods(document.createElement(tagName));
+        return addSharedMethods(/** @type {B} */ (document.createElement(tagName)));
     }
 
-    /** Adds the methods that every builder has. */
+    /**
+     * Adds the methods that every builder has.
+     * @template {UnfinishedElement} B
+     * @param {B} element
+     * @returns {B} The same element.
+     */
     function addSharedMethods(element) {
-        element.$class = (classes) => {
+        const built = /** @type {UnfinishedElement} */ (element);
+        built.$class = (/** @type {Reactive<string>} */ classes) => {
+            /** @type {string[]} */
             let current = [];
             bind(element, classes, (value) => {
                 const next = String(value ?? "").split(/\s+/).filter(name => name !== "");
@@ -668,15 +845,15 @@ function createHui() {
             return element;
         };
 
-        element.$style = (property, value) => {
+        built.$style = (/** @type {string} */ property, /** @type {Reactive<string>} */ value) => {
             bind(element, value, (text) => {
                 if (property.startsWith("--")) element.style.setProperty(property, text);
-                else element.style[property] = text;
+                else /** @type {any} */ (element.style)[property] = text;
             });
             return element;
         };
 
-        element.$attr = (name, value) => {
+        built.$attr = (/** @type {string} */ name, /** @type {Reactive<string | number | boolean | null | undefined>} */ value) => {
             bind(element, value, (content) => {
                 if (content === null || content === undefined || content === false) element.removeAttribute(name);
                 else element.setAttribute(name, content === true ? "" : String(content));
@@ -684,7 +861,7 @@ function createHui() {
             return element;
         };
 
-        element.$on = (event, handler) => {
+        built.$on = (/** @type {string} */ event, /** @type {Handler} */ handler) => {
             element.addEventListener(event, handler);
             return element;
         };
@@ -694,14 +871,26 @@ function createHui() {
         return element;
     }
 
-    /** Creates an element that accepts children. */
+    /**
+     * Creates an element that accepts children.
+     * @template {UnfinishedElement} B
+     * @param {keyof HTMLElementTagNameMap} tagName
+     * @param {Child[]} children
+     * @returns {B}
+     */
     function createParent(tagName, children) {
         return addAppend(createElement(tagName), children);
     }
 
-    /** Adds $append(), and appends the first children. */
+    /**
+     * Adds $append(), and appends the first children.
+     * @template {UnfinishedElement} B
+     * @param {B} element
+     * @param {Child[]} children
+     * @returns {B} The same element.
+     */
     function addAppend(element, children) {
-        element.$append = (...children) => {
+        /** @type {UnfinishedElement} */ (element).$append = (/** @type {Child[]} */ ...children) => {
             appendChildren(element, children);
             return element;
         };
@@ -709,20 +898,33 @@ function createHui() {
         return element.$append(...children);
     }
 
-    /** Adds methods that set a property of the element: { $href: "href" }. */
+    /**
+     * Adds methods that set a property of the element: { $href: "href" }.
+     * @template {UnfinishedElement} B
+     * @param {B} element
+     * @param {Record<string, string>} properties - For each method, the property that it sets.
+     * @returns {B} The same element.
+     */
     function addProperties(element, properties) {
         for (const [method, property] of Object.entries(properties)) {
-            element[method] = (value) => {
-                bind(element, value, (content) => { element[property] = content; });
+            /** @type {any} */ (element)[method] = (/** @type {Reactive<unknown>} */ value) => {
+                bind(element, value, (content) => { /** @type {any} */ (element)[property] = content; });
                 return element;
             };
         }
         return element;
     }
 
+    /** @type {WeakMap<HTMLElement, Record<string, Handler[]>>} */
     const handlerLists = new WeakMap(); // For each element, the functions of each event
 
-    /** Adds a handler to an event. It keeps the previous ones, for example the one of a component that wraps the element. */
+    /**
+     * Adds a handler to an event. It keeps the previous ones, for example the one of a component that wraps the element.
+     * @param {HTMLElement} element
+     * @param {string} property - Such as "onclick".
+     * @param {Handler} handler
+     * @param {(event: Event) => void} [finish] - Runs after all the handlers. Only the one of the first call is used.
+     */
     function addHandler(element, property, handler, finish = () => {}) {
         const lists = handlerLists.get(element) ?? {};
         handlerLists.set(element, lists);
@@ -732,7 +934,8 @@ function createHui() {
         }
 
         const list = lists[property] = [handler];
-        element[property] = (event) => {
+        /** @type {any} */ (element)[property] = (/** @type {Event} */ event) => {
+            /** @type {false | undefined} */
             let result;
             for (const currentHandler of list) {
                 try {
@@ -746,10 +949,17 @@ function createHui() {
         };
     }
 
-    /** Adds methods that listen to an event: { $onClick: "onclick" }. */
+    /**
+     * Adds methods that listen to an event: { $onClick: "onclick" }.
+     * @template {UnfinishedElement} B
+     * @param {B} element
+     * @param {Record<string, string>} handlers - For each method, the property of its event.
+     * @param {(event: Event) => void} [finish] - Runs after the handlers.
+     * @returns {B} The same element.
+     */
     function addHandlers(element, handlers, finish) {
         for (const [method, property] of Object.entries(handlers)) {
-            element[method] = (handler) => {
+            /** @type {any} */ (element)[method] = (/** @type {Handler} */ handler) => {
                 addHandler(element, property, handler, finish);
                 return element;
             };
@@ -757,58 +967,93 @@ function createHui() {
         return element;
     }
 
-    /** Adds the events of a field. After them, a field whose value is a signal shows it again, in case a handler rejected or corrected what was typed. */
+    /**
+     * Adds the events of a field. After them, a field whose value is a signal shows it again, in case a handler rejected or corrected what was typed.
+     * @template {UnfinishedElement} B
+     * @param {B} element
+     * @param {Record<string, string>} handlers
+     * @returns {B} The same element.
+     */
     function addFieldHandlers(element, handlers) {
         return addHandlers(element, handlers, (event) => {
-            if (!event.isComposing) syncField(element);
+            if (!(/** @type {InputEvent} */ (event).isComposing)) syncField(element);
         });
     }
 
-    /** Adds $field(), which connects a field with a form of hui-forms.js. */
+    /**
+     * Adds $field(), which connects a field with a form of hui-forms.js.
+     * @template {UnfinishedElement} B
+     * @param {B} element
+     * @returns {B} The same element.
+     */
     function addField(element) {
-        element.$field = (form, name) => {
+        /** @type {UnfinishedElement} */ (element).$field = (/** @type {FormConnection} */ form, /** @type {string} */ name) => {
             form.connect(element, name);
             return element;
         };
         return element;
     }
 
+    /** @type {WeakMap<HTMLElement, (() => void)[]>} */
     const fieldSources = new WeakMap(); // Functions that show again the current value of a field
 
-    /** Shows again the value of the signals of a field. */
+    /**
+     * Shows again the value of the signals of a field.
+     * @param {HTMLElement} element
+     */
     function syncField(element) {
         fieldSources.get(element)?.forEach(show => show());
     }
 
-    /** Like bind(), and remembers the value for syncField(). */
+    /**
+     * Like bind(), and remembers the value for syncField().
+     * @template T
+     * @param {HTMLElement} element
+     * @param {Reactive<T>} value
+     * @param {(value: T) => void} show
+     */
     function bindField(element, value, show) {
         bind(element, value, show);
         if (typeof value !== "function") return;
 
         const sources = fieldSources.get(element) ?? [];
-        sources.push(() => show(untracked(value)));
+        sources.push(() => show(untracked(/** @type {() => T} */ (value))));
         fieldSources.set(element, sources);
     }
 
-    /** Adds $value(). */
+    /**
+     * Adds $value().
+     * @template {UnfinishedElement} B
+     * @param {B} element
+     * @returns {B} The same element.
+     */
     function addValue(element) {
-        element.$value = (value) => {
-            bindField(element, value, content => showText(element, String(content ?? "")));
+        /** @type {UnfinishedElement} */ (element).$value = (/** @type {Reactive<string | number>} */ value) => {
+            bindField(element, value, content => showText(/** @type {any} */ (element), String(content ?? "")));
             return element;
         };
         return element;
     }
 
-    /** Adds $checked(). */
+    /**
+     * Adds $checked().
+     * @template {UnfinishedElement} B
+     * @param {B} element
+     * @returns {B} The same element.
+     */
     function addChecked(element) {
-        element.$checked = (value) => {
-            bindField(element, value, (isChecked) => { element.checked = Boolean(isChecked); });
+        /** @type {UnfinishedElement} */ (element).$checked = (/** @type {Reactive<boolean>} */ value) => {
+            bindField(element, value, (isChecked) => { /** @type {UnfinishedElement} */ (element).checked = Boolean(isChecked); });
             return element;
         };
         return element;
     }
 
-    /** Changes the text of a field without moving the cursor or getting in the way of the user. */
+    /**
+     * Changes the text of a field without moving the cursor or getting in the way of the user.
+     * @param {HTMLInputElement | HTMLTextAreaElement} element - Or another one with a value, such as a select, which has no cursor.
+     * @param {string} text
+     */
     function showText(element, text) {
         if (element.value === text) return; // Setting the same text would move the cursor
 
@@ -843,7 +1088,8 @@ function createHui() {
     function tag(name, ...children) {
         const element = document.createElement(name);
         const isHtml = !(element instanceof HTMLUnknownElement);
-        return addAppend(addSharedMethods(isHtml ? element : document.createElementNS(SVG_NAMESPACE, name)), children);
+        const built = /** @type {Container} */ (isHtml ? element : document.createElementNS(SVG_NAMESPACE, name));
+        return addAppend(addSharedMethods(built), children);
     }
 
     /**
@@ -1082,6 +1328,7 @@ function createHui() {
      * @returns {Form}
      */
     function form(...children) {
+        /** @type {Form} */
         const element = createParent("form", children);
 
         element.$onSubmit = (handler) => {
@@ -1128,6 +1375,7 @@ function createHui() {
      * @returns {Input}
      */
     function input() {
+        /** @type {Input} */
         const element = addValue(createElement("input"));
         addProperties(addChecked(element), { $placeholder: "placeholder", $type: "type" });
         return addFieldHandlers(addField(element), { $onInput: "oninput", $onChange: "onchange", $onKeyDown: "onkeydown" });
@@ -1150,6 +1398,7 @@ function createHui() {
      * @returns {Textarea}
      */
     function textarea() {
+        /** @type {Textarea} */
         const element = addValue(createElement("textarea"));
         addProperties(element, { $placeholder: "placeholder" });
         return addFieldHandlers(addField(element), { $onInput: "oninput", $onChange: "onchange", $onKeyDown: "onkeydown" });
@@ -1171,6 +1420,7 @@ function createHui() {
      * @returns {Select}
      */
     function select(...children) {
+        /** @type {Select} */
         const element = addValue(createParent("select", children));
         const setValue = element.$value;
 
@@ -1287,6 +1537,7 @@ function createHui() {
     // Apps
     // ---------------------------------------------------------------------------
 
+    /** @type {Map<Element, () => void>} */
     const mountedApps = new Map();
 
     /**
@@ -1346,7 +1597,7 @@ function createHui() {
     };
 
     // Only for hui-dev.js, so it is not listed with the public names
-    Object.defineProperty(publicNames, "setInspector", { value: (nextInspector) => { inspector = nextInspector; } });
+    Object.defineProperty(publicNames, "setInspector", { value: (/** @type {Inspector | null} */ nextInspector) => { inspector = nextInspector; } });
     return publicNames;
 }
 
