@@ -1,0 +1,129 @@
+// Kept in the browser, and shared with the other tabs that show this page
+const tasks = storedSignal("hui_tasks_data", [
+    { id: 1, text: "Explore hui fluent builders", completed: true },
+    { id: 2, text: "Build a reactive application", completed: false },
+    { id: 3, text: "Deploy without any build step", completed: false }
+]);
+const currentFilter = signal("all"); // 'all' | 'active' | 'completed'
+const newTodoInput = signal("");
+
+function filterButton(text, filter) {
+    return button({ class: () => `px-3 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer ${
+            currentFilter() === filter
+                ? "bg-indigo-600 text-white shadow-sm"
+                : "text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
+        }` }, text)
+        .$onClick(() => currentFilter.set(filter));
+}
+
+function taskItem(task, onToggle, onDelete) {
+    return div({ class: "flex items-center justify-between p-3 rounded-lg border border-slate-100 dark:border-slate-800 hover:border-slate-200 dark:hover:border-slate-700 hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition mb-2" },
+        div({ class: "flex items-center gap-3 flex-1" },
+            input({
+                type: "checkbox",
+                class: "w-4 h-4 text-indigo-600 rounded border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:ring-indigo-500 cursor-pointer"
+            })
+                .$checked(() => task().completed)
+                .$onChange(onToggle),
+            p({ class: () => `text-sm transition ${
+                task().completed
+                    ? "line-through text-slate-400 dark:text-slate-500"
+                    : "text-slate-700 dark:text-slate-200 font-medium"
+            }` }, () => task().text)
+        ),
+
+        button({ class: "px-2.5 py-1 text-xs font-medium text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded transition cursor-pointer" }, "Delete")
+            .$onClick(onDelete)
+    );
+}
+
+function todoApp() {
+    const activeTasks = computed(() => tasks().filter(t => !t.completed));
+    const completedTasks = computed(() => tasks().filter(t => t.completed));
+
+    const filteredTasks = computed(() => {
+        if (currentFilter() === "active") return activeTasks();
+        if (currentFilter() === "completed") return completedTasks();
+        return tasks();
+    });
+
+    function addTask() {
+        const text = newTodoInput().trim();
+        if (!text) return;
+
+        // Another tab may have added tasks, so the ID depends on the current ones
+        tasks.update(list => [...list, { id: Math.max(0, ...list.map(t => t.id)) + 1, text, completed: false }]);
+        newTodoInput.set("");
+    }
+
+    function toggleTask(id) {
+        tasks.update(list => list.map(t => t.id === id ? { ...t, completed: !t.completed } : t));
+    }
+
+    function deleteTask(id) {
+        tasks.update(list => list.filter(t => t.id !== id));
+    }
+
+    function clearCompleted() {
+        tasks.set(activeTasks());
+    }
+
+    return div({ class: "p-6 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 transition-colors duration-200" },
+        // Header
+        div({ class: "flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6" },
+            div({ class: "flex-1 min-w-0" },
+                h1({ class: "text-2xl font-bold text-slate-800 dark:text-slate-100 mb-1" }, "Task Manager"),
+                p({ class: "text-slate-500 dark:text-slate-400 text-sm" }, "Interactive todo list demonstrating collections, filters, and localStorage persistence.")
+            ),
+            div({ class: "shrink-0" },
+                span({ class: "px-3 py-1 text-xs font-semibold rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/80 whitespace-nowrap inline-flex items-center" }, () => `${activeTasks().length} pending`)
+            )
+        ),
+
+        // Add Input Bar
+        div({ class: "flex items-center gap-3 mb-6" },
+            input({
+                id: "new-task",
+                class: "flex-1 min-w-0 px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-800 transition",
+                placeholder: "What needs to be done? (Press Enter to add)"
+            })
+                .$value(newTodoInput)
+                .$onInput((e) => newTodoInput.set(e.target.value))
+                .$onKeyDown((e) => {
+                    if (e.key === "Enter") addTask();
+                }),
+            button({ class: "px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-medium text-sm rounded-lg shadow-sm transition cursor-pointer shrink-0" }, "+ Add Task")
+                .$onClick(addTask)
+        ),
+
+        // Filter Tabs & Clear Actions
+        div({ class: "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-4 pb-3 border-b border-slate-100 dark:border-slate-800" },
+            div({ class: "flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg" },
+                filterButton(() => `All (${tasks().length})`, "all"),
+                filterButton(() => `Active (${activeTasks().length})`, "active"),
+                filterButton(() => `Completed (${completedTasks().length})`, "completed")
+            ),
+
+            when(
+                () => completedTasks().length > 0,
+                () => button({ class: "text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition cursor-pointer" }, "Clear Completed")
+                    .$onClick(clearCompleted)
+            )
+        ),
+
+        // Task List
+        when(
+            () => filteredTasks().length === 0,
+            () => p({ class: "text-sm text-slate-400 dark:text-slate-500 text-center py-8 italic" }, "No tasks in this view.")
+        ),
+        div({ class: "space-y-1" },
+            each(filteredTasks, task => task.id, task =>
+                taskItem(task, () => toggleTask(task().id), () => deleteTask(task().id))
+            )
+        )
+    );
+}
+
+function initTodoApp(selector) {
+    newApp(todoApp, selector);
+}

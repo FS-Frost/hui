@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>hui backoffice</title>
+        <script src="https://cdn.tailwindcss.com"></script>
+        <script>
+            tailwind.config = { darkMode: "class" };
+            const theme = localStorage.getItem("hui_theme");
+            const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+            document.documentElement.classList.toggle("dark", theme === "dark" || (theme === "system" && prefersDark));
+        </script>
+        <script type="module">
+            // The panel of hui-dev.js is only for this demo: its button is in the top bar
+            await import("../devMode.js");
+            if (globalThis.devMode.isOn) await import("../../src/hui-dev.module.js");
+            import("./main.js");
+        </script>
+        <style>
+            /* For $animate(). Leaving is the same animation backwards */
+            @keyframes appear { from { opacity: 0; translate: 0 -0.5rem; } }
+            .appear { animation: appear .2s ease-out; }
+            .disappear { animation: appear .2s ease-in reverse forwards; }
+        </style>
+    </head>
+
+    <body class="bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen antialiased font-sans">
+        <div id="app"></div>
+    </body>
+</html>

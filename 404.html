@@ -9,14 +9,20 @@
             a { color: #4f46e5; }
         </style>
         <script>
-            // GitHub Pages shows this page for every address without a file, such as /hui/backoffice/users/5.
+            // GitHub Pages shows this page for every address without a file, such as /hui/demos/backoffice/users/5.
             // If it belongs to an app, go to the app and tell it which screen to open. hui-router does the rest.
-            const APPS = ["backoffice"]; // Folders of the apps that use hui-router
+            const APPS = ["demos/backoffice"]; // Folders of the apps that use hui-router
 
             const { pathname, search, hash } = window.location;
+            const getAppUrl = (app, route) => `${app}/?hui-route=${encodeURIComponent(route + search)}${hash}`;
+
             const [, app, route] = pathname.match(new RegExp(`^(.*?/(?:${APPS.join("|")}))(/.+)$`)) ?? [];
 
-            if (app) window.location.replace(`${app}/?hui-route=${encodeURIComponent(route + search)}${hash}`);
+            // The backoffice was in /backoffice before: its old addresses still work
+            const [, site, oldRoute] = pathname.match(/^(.*?)(?<!\/demos)\/backoffice(\/.*)?$/) ?? [];
+
+            if (app) window.location.replace(getAppUrl(app, route));
+            else if (site !== undefined) window.location.replace(getAppUrl(`${site}/demos/backoffice`, oldRoute ?? "/"));
             else document.addEventListener("DOMContentLoaded", () => { document.getElementById("message").hidden = false; });
         </script>
     </head>

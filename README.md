@@ -6,15 +6,16 @@ Reactive HTML UI framework for simple web applications.
 
 https://fs-frost.github.io/hui/
 
-The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are built with hui. See the source of the documentation in [`docsApp.js`](docsApp.js).
+The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are built with hui. See the source of the documentation in [`docs/docsApp.js`](docs/docsApp.js).
 
 ## Features
 
 - **No build steps**: Pure vanilla JavaScript running directly in any modern browser.
-- **Fluent DOM Builder API**: Compose UIs declaratively using chained methods (`.$class()`, `.$append()`, `.$onClick()`, etc.).
+- **Fluent DOM Builder API**: Compose UIs declaratively with classes and attributes first, then the children, and chained methods for the rest (`.$onClick()`, `.$value()`, etc.).
 - **Signals**: Keep your state in `signal()` and only the parts of the page that read it change. Focus, scroll, and open dialogs are kept.
 - **Scripts or modules**: Load `hui.js` with a plain `<script>`, or import from `hui.module.js` in larger apps.
-- **Ready to grow**: Optional files add routes with clean addresses (`hui-router.js`) and data loading (`hui-data.js`), also on static hosts such as GitHub Pages.
+- **Ready to grow**: Optional files add routes with clean addresses (`hui-router.js`), data loading (`hui-data.js`), forms (`hui-forms.js`), long lists (`hui-list.js`), and dialogs (`hui-dialog.js`), also on static hosts such as GitHub Pages.
+- **Tools included**: Test your components with `hui-test.js`, and see what changes in the page with the panel of `hui-dev.js`.
 - **Typed**: JSDoc types give autocompletion and error checking in the editor, without TypeScript files.
 - **Zero Dependencies**: Core framework has no external dependencies. Demos use Tailwind CSS (via Tailwind Play CDN) for styling.
 
@@ -44,28 +45,75 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 
 | Function | Description |
 |---|---|
-| `resource(getSource, load, options)` | Loads data, and loads it again when its source changes. An old answer never replaces a newer one. Read `user()`, `user.isLoading()`, `user.isRetrying()`, and `user.error()`; call `user.reload()`. Options: `keepPrevious`, `retries`, `shouldRetry`, and `cache`. |
+| `resource(getSource, load, options)` | Loads data, and loads it again when its source changes. An old answer never replaces a newer one. Read `user()`, `user.isLoading()`, `user.isRetrying()`, and `user.error()`; call `user.reload()`. Options: `keepPrevious`, `retries`, `shouldRetry`, `delay`, `timeout`, `keepFresh` and `refreshEvery`, which load it again on their own, and `cache`, which also lets several parts share one request. |
+| `whenLoaded(resource, view, { loading, error, empty })` | Shows the view once the data is loaded, and meanwhile what you choose for each state. `error` receives `(error, retry)`. With an array, it waits for several. |
+| `onRequestError(handler)` | Runs a function each time that a request of the app fails, for example to ask the user to log in again. |
 | `refresh(...names)` | Forgets the data cached with those names and reloads what is on the page. |
 | `clearCache()` | Forgets all the cached data. Call it when the session ends. |
-| `action(save)` | Wraps a function that saves something, so that a double click saves once. It never tries again on its own. Call `save.run(...)`; read `save.isRunning()`, `save.error()`, and `save.result()`. |
+| `action(save)` | Wraps a function that saves something, so that a double click saves once. It never tries again on its own. Call `save.run(...)`; read `save.isRunning()`, `save.error()`, and `save.result()`. Options: `preview` shows the change before saving and undoes it if it fails; `parallel` allows several runs at once; `timeout` limits how long it takes; and `cancelable` lets `save.cancel()` stop it, although the server may have saved it anyway. |
+| `pagedResource(getSource, loadPage, options)` | Loads a long list in parts. Call `results.loadMore()`; read `results()` and `results.hasMore()`. |
+| `storedSignal(key, initialValue, options)` | A signal that is kept in the browser and follows the other tabs. |
+| `liveSignal(initialValue, connect)` | A signal with what the server sends on its own, through `WebSocket`, `EventSource`, or any other connection. |
+
+### Forms (`hui-forms.js`)
+
+| Function | Description |
+|---|---|
+| `createForm({ initial, validate, save, timeout })` | Keeps the values and errors of a form. Errors appear when the user leaves a field, or when saving. Read `contact.values()`, `contact.error(name)`, `contact.isDirty()`, `contact.isSaving()`, `contact.saveError()`, and `contact.result()`; call `contact.submit()`, `contact.set(name, value)`, and `contact.reset()`. |
+| `input().$field(contact, name)` | Connects a field with an `input`, `textarea`, or `select`, also radios and files. |
+| `contact.list(name)` | A list of rows, such as the lines of an order: `lines.each(line => input().$field(line, "product"))`, `lines.add(row)`, and `line.remove()`. |
+| `{ check: { mail } }` | An option of `createForm()` that asks the server if a field is valid when the user leaves it. Read `contact.isChecking(name)`. |
+
+### Long lists (`hui-list.js`)
+
+| Function | Description |
+|---|---|
+| `virtualList(items, getKey, view, { rowHeight, height })` | Like `each()`, for thousands of rows of the same height: only the ones near the visible part exist. `onEnd` loads more, and `resetOn` goes back to the top. |
+
+### Dialogs (`hui-dialog.js`)
+
+| Function | Description |
+|---|---|
+| `openDialog(view)` | Opens a dialog and waits for its answer: `if (await openDialog(close => ...)) remove.run(id)`. Escape, or leaving the screen, answers `undefined`. The texts and styles are yours. |
 
 ### Routes (`hui-router.js`)
 
 | Function | Description |
 |---|---|
-| `createRouter({ routes, canEnter, notFound, onError, base })` | Shows a component for each address, such as `/users/:id`. |
+| `createRouter({ routes, canEnter, notFound, onError, base })` | Shows a component for each address, such as `/users/:id`. A route can also be `{ layout, routes }`, to share a part between several screens. |
+| `lazy(load, name)` | A component whose file is downloaded when it is first used: `lazy(() => import("./users.js"), "usersPage")`. |
 | `router.view()` | The place where the screens are shown. |
 | `router.href(to)`, `router.navigate(to)` | The address of a link, and going to it from the code. |
+| `router.navigateFromHere()` | Returns a `navigate()` that does nothing once the user leaves the screen. Use it after saving. |
 | `router.path()`, `router.query()`, `router.isActive(to)` | Read the current address. |
+| `router.isLoading()` | Tells if a screen is downloading. |
 | `router.setQuery(changes)` | Changes the query and keeps the screen. |
 | `router.confirmLeave(isDirty)` | Asks before leaving a screen with unsaved changes. |
 | `router.setTitle(title)` | Sets the title of the page while the screen is shown. |
 
 The server must answer inner addresses with the app. See [how to publish it](https://fs-frost.github.io/hui/docs.html#hosting), also on GitHub Pages.
 
+### Tests and development
+
+| File | Description |
+|---|---|
+| `hui-test.js` | `mountTest(component)` shows a component so that a test can click, type, and wait for data. See [the guide](https://fs-frost.github.io/hui/docs.html#testing). |
+| `hui-dev.js` | A panel that tells what changes in each signal and which components it updates, what any part of the page reads, the state of the requests, and which component fails. Try it with the "Show what changes" button of the [demos](https://fs-frost.github.io/hui/) and the [backoffice](https://fs-frost.github.io/hui/demos/backoffice/?dev). |
+
 ### Builders
 
-All builders have `.$class(names)`, `.$id(id)`, `.$style(property, value)`, `.$attr(name, value)`, and `.$on(event, handler)`. All except `input()`, `textarea()`, and `img()` also have `.$append(...children)`.
+Classes and attributes go first, in an optional object, and then the children:
+
+```js
+section({ class: "p-4", "aria-label": "Reports" },
+    p({ class: () => isLate() ? "text-red-600" : "" }, "Monthly report"),
+    button({ disabled: isSaving }, "Save").$onClick(save)
+)
+```
+
+The object accepts any attribute with its HTML name. Events, values, styles, and animations are methods, and writing them there throws an error that explains it.
+
+All builders have `.$class(names)`, `.$id(id)`, `.$style(property, value)`, `.$attr(name, value)`, `.$on(event, handler)`, and `.$animate({ enter, leave })`, which animates the element with classes of your CSS when it appears and leaves. All except `input()`, `textarea()`, and `img()` also have `.$append(...children)`.
 
 Values can be fixed, a signal, or a function that reads signals. Children can also be elements or arrays; `null`, `undefined`, and booleans are skipped.
 
@@ -85,9 +133,11 @@ Values can be fixed, a signal, or a function that reads signals. Children can al
 | `table`, `thead`, `tbody`, `tr`, `th` | |
 | `td` | `.$colSpan(columns)` |
 | `dialog` | |
-| `tag(name, ...children)` | Creates any other element, including SVG: `tag("fieldset")` |
+| `tag(name, ...children)` | Creates any other element, including SVG: `tag("fieldset", { disabled: true }, ...children)` |
 
 ## Quick Start
+
+Copy [`hui.js`](src/hui.js) next to your page. The optional files are also in [`src/`](src).
 
 ```html
 <!DOCTYPE html>
@@ -126,6 +176,10 @@ Two rules to remember:
 - Pass the signal or a function, not its value: `p("Count: ", count)` updates, but `p(`Count: ${count()}`)` is read only once.
 - Replace objects and arrays instead of changing them: `users.update(list => [...list, ana])` updates, but `users().push(ana)` goes unnoticed.
 
+## Types in the Editor
+
+The types are JSDoc comments, so the editor suggests names and values without any setup. To see mistakes underlined in VS Code too, start the file with `// @ts-check`. If it uses the global functions instead of importing them, add `/// <reference path="./hui.js" />` below.
+
 ## Migrating from v1
 
 v2 replaces `render()` with signals. See the [migration guide](https://fs-frost.github.io/hui/docs.html#migration), or load `hui-v1.js` to keep an app as it is.
@@ -143,14 +197,18 @@ python -m http.server 8000
 ```
 
 Open `http://localhost:8000` to browse the interactive demos:
-- **Task Manager (`todoApp.js`)**: Productivity todo app with filters and localStorage persistence.
-- **User Directory (`userTable.js`)**: Enterprise data table with live search, role/status badges, and CRUD.
-- **Quick Start Counter (`counter.js`)**: Minimal reactive counter.
-- **Backoffice (`backoffice/`)**: Several screens with login, search, editing, and a simulated API, in ES modules.
+- **Task Manager (`demos/todoApp.js`)**: Productivity todo app with filters and localStorage persistence.
+- **User Directory (`demos/userTable.js`)**: Enterprise data table with live search, role/status badges, and CRUD.
+- **Quick Start Counter (`demos/counter.js`)**: Minimal reactive counter.
+- **Backoffice (`demos/backoffice/`)**: Several screens with login, search, tabs, forms, a long list, and a simulated API, in ES modules.
 
 ## Tests
 
-Open `http://localhost:8000/tests.html`. The tests run in the browser, with nothing to install.
+Open `http://localhost:8000/tests/`. The tests run in the browser, with nothing to install.
+
+To run them from the terminal in a hidden Edge or Chrome, with Node.js 22 or later: `node tests/run.js`. GitHub runs them before publishing, and publishes nothing if one fails.
+
+To learn how the library works inside, see [How hui Works Inside](https://fs-frost.github.io/hui/docs.html#internals).
 
 ## Testing with Microsoft Edge (CDP)
 

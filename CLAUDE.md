@@ -9,27 +9,32 @@ Reactive HTML UI framework for simple web applications.
 - Uses Tailwind CSS (via Tailwind Play CDN) for styling in demo applications.
 
 ## Project Structure
-- `hui.js`: Core library: signals, dynamic content, element builders and `newApp`. Internals live inside `createHui()`.
-- `hui.module.js`: ES module that re-exports `hui.js`. Add every new public name to it, and expose it to scripts with `globalThis.name = ...`, not `var`, so that existing scripts can still declare that name.
-- `hui-data.js`: Optional. `resource()` and `action()`, to read and save data, with an optional cache (`refresh()`, `clearCache()`). Adds its names to `globalThis.hui`.
-- `hui-router.js`: Optional. `createRouter()`: screens with clean URLs. Adds its name to `globalThis.hui`.
-- `hui-data.module.js`, `hui-router.module.js`: ES modules of the optional files.
-- `hui-v1.js`: Previous version with `render()`. Not maintained.
-- `tests.html`, `tests.js`: Tests that run in the browser. Open `tests.html`, or read `window.testResults` through CDP.
-- `404.html`: On GitHub Pages, sends inner URLs to their app. List each app folder that uses the router in `APPS`.
+- `src/hui.js`: Core library: signals, dynamic content, element builders and `newApp`. Internals live inside `createHui()`.
+- `src/hui.module.js`: ES module that re-exports `hui.js`. Add every new public name to it, and expose it to scripts with `globalThis.name = ...`, not `var`, so that existing scripts can still declare that name.
+- `src/hui-data.js`: Optional. `resource()`, `pagedResource()` and `action()`, to read and save data, with an optional cache (`refresh()`, `clearCache()`). `storedSignal()`: a signal kept in the browser. `liveSignal()`: a signal with what a connection receives. Adds its names to `globalThis.hui`.
+- `src/hui-router.js`: Optional. `createRouter()`: screens with clean URLs and nested routes. `lazy()`: components downloaded when needed. Adds its names to `globalThis.hui`.
+- `src/hui-forms.js`: Optional. `createForm()`, connected with `.$field(form, name)`: values, errors, saving, lists of rows and checks with the server.
+- `src/hui-list.js`: Optional. `virtualList()`, for lists of thousands of rows of the same height.
+- `src/hui-dialog.js`: Optional. `openDialog()`: opens a dialog and waits for its answer. `hui-router.js` sends the event `hui-navigate` to close it when the screen changes.
+- `src/hui-test.js`: Optional. `mountTest()`, to test components as a person would use them.
+- `src/hui-dev.js`: Only for development. A panel with what changes in the page. It only shows what happens: it never changes how the app behaves. The core and the optional files report to it through `setInspector()`, without new public names, and must cost nothing without it.
+- `src/hui-*.module.js`: ES modules of the optional files.
+- `src/hui-v1.js`: Previous version with `render()`. Not maintained.
+- `tests/`: Tests that run in the browser. Open `tests/index.html`, or run `node tests/run.js`. GitHub runs them before publishing (`.github/workflows/deploy.yml`). `tests/dev.html` is the page for the tests of `hui-dev.js`.
+- `404.html`: Must stay at the root. On GitHub Pages, sends inner URLs to their app. List each app folder that uses the router in `APPS`. It also redirects the old `/backoffice/` URLs.
 - `dev-server.js`: Optional local server that imitates GitHub Pages (`node dev-server.js`).
-- `backoffice/`: Multi-screen demo in ES modules, with a simulated API (`api.js`).
+- `demos/backoffice/`: Multi-screen demo in ES modules, with a simulated API (`api.js`).
 - `index.html`: Main demo page with tabbed showcase and integrated source code viewer.
 - `docs.html`: Shell of the documentation page (root element, theme setup, scripts).
-- `docsApp.js`: Documentation built with hui: guides, API reference, and live examples. Each example shows the source of the function it runs.
-- `todoApp.js`: Task manager example with filters and localStorage persistence.
-- `userTable.js`: User directory example demonstrating tables, search, inputs, and state updates with hui.
-- `counter.js`: Minimal quick start counter example.
+- `docs/docsApp.js`: Documentation built with hui: guides, API reference, and live examples. Each example shows the source of the function it runs.
+- `demos/todoApp.js`: Task manager example with filters and localStorage persistence.
+- `demos/userTable.js`: User directory example demonstrating tables, search, inputs, and state updates with hui.
+- `demos/counter.js`: Minimal quick start counter example.
 
 ## Development & Testing
 - Pure client-side JavaScript. No build step or package manager required.
 - To test changes, open `index.html` in a web browser or serve via any static HTTP server (e.g. `node dev-server.js`, `npx serve`, `python -m http.server 8000`, or Node.js).
-- For automated testing / remote debugging with Microsoft Edge via DevTools Protocol (CDP):
+- For automated testing / remote debugging with Microsoft Edge via DevTools Protocol (CDP), always in headless mode (`--headless=new`):
   ```bash
   msedge.exe --headless=new --remote-debugging-port=9222 --user-data-dir="C:\temp\edge-cdp-profile" "http://localhost:8000"
   ```
@@ -38,14 +43,24 @@ Reactive HTML UI framework for simple web applications.
 ## Code Conventions
 - Use standard vanilla JavaScript (ES6+).
 - Maintain JSDoc annotations for element builder functions in `hui.js`.
+- Every function in `src/` has a `/** */` comment, and every public name appears in `docs/docsApp.js`: a test checks it. The documentation shows those comments.
 - Element builders follow the fluent interface pattern (`element.$method(...)` returning `element`).
+- Classes and attributes go first, in an optional object: `div({ class: "p-4", "aria-label": "Menu" }, ...children)`. `$class()` and `$attr()` are for v2 code and for adding something to an element already created.
+- That object only accepts classes and attributes. Events, values, fields, styles and animations are `$` methods, and putting events or field values in the object throws an error that names the method to use.
+- To remove nodes from a region of the page, use `removeNodes()`, not `remove()`: it waits for `$animate()`. Nodes in `leavingNodes` are still in the page, but are not content.
 - Avoid adding third-party build tooling or heavy external dependencies unless explicitly requested.
 - Keep `hui.js` a small core that works with a plain `<script>`. App-level pieces (router, data loading) go in optional files.
 - App routes are clean URLs (History API), never `#` routes, and must work on GitHub Pages without a build step.
 - The view of `each()` receives a signal: read `item().name` inside a function.
 - State held in a signal is replaced with `set()`/`update()`, never mutated in place.
-- Within v2.x, only add to the API: code written for v2.0.0 must keep working, and its tests must pass unchanged.
+- The next version will be v3.0.0, because the library moved to `src/`. Do not tag it or write that number anywhere until the user asks to release it.
+- Even so, code written for v2 must keep working except for the file paths and for repeated handlers (`$onClick` twice runs both). Existing tests must pass unchanged.
+- hui includes no validation rules: `validate` is a function of the app.
+- hui includes no texts or designs of its own, such as a ready-made confirmation or "Loading…": the app writes them.
+- The name is always written "hui", in lower case, also in titles and logos.
+- Reloading data on its own and animations are opt-in, for each `resource()` or element. Animations are CSS classes of the app.
 - Only reads may retry on their own (`resource()`). Never retry a save automatically: it could be stored twice.
+- Options that change how requests behave, such as `timeout` or `cancelable`, are off by default. A save that was cancelled or ran out of time may have been stored anyway: say so in the documentation.
 - Pass signals or functions to builders (`p(count)`), not their values (`p(count())`), when they must update.
 
 ## Assistant Rules
