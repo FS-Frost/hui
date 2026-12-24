@@ -25,7 +25,7 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 
 | Function | Description |
 |---|---|
-| `signal(value)` | Holds a value. Read it with `count()`, and replace it with `count.set(value)` or `count.update(change)`. `count.peek()` reads it without subscribing. |
+| `signal(value)` | Holds a value. Read it with `count()`, replace it with `count.set(value)` or `count.update(change)`, and modify an object or a list with `count.change(modify)`. `count.peek()` reads it without subscribing. |
 | `computed(calculate)` | A value calculated from signals. |
 | `effect(run)` | Runs now, and again when the signals it reads change. Returns a function that stops it. |
 | `onCleanup(cleanup)` | Runs when the component is removed, or before the effect runs again. |
@@ -179,7 +179,7 @@ Copy [`hui.js`](src/hui.js) next to your page. The optional files are also in [`
 Two rules to remember:
 
 - Pass the signal or a function, not its value: `p("Count: ", count)` updates, but `p(`Count: ${count()}`)` is read only once.
-- Replace objects and arrays instead of changing them: `users.update(list => [...list, ana])` updates, but `users().push(ana)` goes unnoticed.
+- Modify objects and arrays only inside `change()`: `users.change(list => { list.push(ana); })` updates, but `users().push(ana)` goes unnoticed.
 
 ## Compressed Files
 

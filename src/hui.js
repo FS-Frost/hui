@@ -99,7 +99,11 @@
 
 /**
  * @template T
- * @typedef {ReadonlySignal<T> & { set: (value: T) => void, update: (change: (value: T) => T) => void }} Signal
+ * @typedef {ReadonlySignal<T> & {
+ *     set: (value: T) => void,
+ *     update: (change: (value: T) => T) => void,
+ *     change: (modify: (draft: Extract<T, object>) => void) => void
+ * }} Signal
  */
 
 /**
@@ -399,7 +403,7 @@ function createHui() {
 
     /**
      * Creates a value that updates whatever reads it.
-     * Replace the value with set() or update(): changing an object or array in place goes unnoticed.
+     * Replace the value with set() or update(), or modify a draft of it with change(): changing an object or array in place goes unnoticed.
      * @template T
      * @param {T} initialValue
      * @returns {Signal<T>}
@@ -421,7 +425,7 @@ function createHui() {
             if (Object.is(node.value, value)) {
                 if (typeof value === "object" && value !== null && !hasWarned) {
                     hasWarned = true;
-                    warn("hui: a signal received the same object it already had, so the page will not change. If you modified it in place, pass a copy instead: list.update(items => [...items, item])", value);
+                    warn("hui: a signal received the same object it already had, so the page will not change. If you modified it in place, use change() instead: list.change(items => { items.push(item); })", value);
                 }
                 return;
             }
@@ -432,7 +436,162 @@ function createHui() {
 
         read.update = (/** @type {(value: T) => T} */ change) => read.set(change(node.value));
 
+        read.change = (/** @type {(draft: any) => void} */ modify) => {
+            const next = modifyDraft(node.value, modify);
+            if (next !== node.value) read.set(next);
+        };
+
         return explainText(read);
+    }
+
+    /**
+     * An object while change() modifies it.
+     * @typedef {Object} Draft
+     * @property {any} base - The original, which stays the same.
+     * @property {any} copy - Its fields are drafts once they are read.
+     * @property {boolean} isChanged
+     * @property {boolean} isNew - The app has just created it, so it can contain drafts that nobody read.
+     * @property {any} [result] - Once the function of the app ends.
+     */
+
+    /**
+     * Whether change() can modify a value: a list, or an object written with { }.
+     * @param {unknown} value
+     */
+    function canDraft(value) {
+        if (typeof value !== "object" || value === null) return false;
+        return Array.isArray(value) || [Object.prototype, null].includes(Object.getPrototypeOf(value));
+    }
+
+    /**
+     * Lets a function modify a draft of a value, at any depth. Only what changes is copied, so that the rest is still the same object.
+     * @template T
+     * @param {T} original
+     * @param {(draft: any) => unknown} modify
+     * @returns {T} The same one if nothing changed.
+     */
+    function modifyDraft(original, modify) {
+        /** @type {WeakMap<object, Draft>} */
+        const drafts = new WeakMap();
+        /** @type {WeakMap<object, object>} */
+        const readers = new WeakMap(); // The original of each Map or Set that was read
+        /** @type {WeakSet<object>} */
+        const added = new WeakSet(); // What the app put in a draft
+        let isOver = false;
+
+        /** Reading or changing a draft later, for example after an await, would do nothing. */
+        function checkTime() {
+            if (isOver) throw new Error("hui: what change() gives to its function only works until it ends. After an await, call change() again");
+        }
+
+        /**
+         * Creates what the app reads and modifies.
+         * @param {any} base
+         * @param {boolean} isNew
+         * @returns {any}
+         */
+        function createDraft(base, isNew) {
+            const copy = Array.isArray(base) ? base.slice() : Object.assign(Object.create(Object.getPrototypeOf(base)), base);
+            /** @type {Draft} */
+            const draft = { base, copy, isChanged: false, isNew };
+            const proxy = new Proxy(copy, {
+                get(_, name) {
+                    checkTime();
+                    const value = copy[name];
+                    if (typeof value !== "object" || value === null || drafts.has(value) || !Object.hasOwn(copy, name)) return value;
+                    if (value instanceof Map || value instanceof Set) return createReader(value);
+                    return canDraft(value) ? copy[name] = createDraft(value, isNew || added.has(value)) : value;
+                },
+                set(_, name, value) {
+                    checkTime();
+                    if (Object.is(copy[name], value) && Object.hasOwn(copy, name)) return true;
+                    copy[name] = value;
+                    if (typeof value === "object" && value !== null) added.add(value);
+                    draft.isChanged = true;
+                    return true;
+                },
+                deleteProperty(_, name) {
+                    checkTime();
+                    if (Object.hasOwn(copy, name)) draft.isChanged = true;
+                    return delete copy[name];
+                }
+            });
+            drafts.set(proxy, draft);
+            return proxy;
+        }
+
+        /**
+         * A Map or a Set that can be read but not modified, because the change would reach the original.
+         * @param {Map<any, any> | Set<any>} original
+         */
+        function createReader(original) {
+            const reader = new Proxy(original, {
+                get(_, name) {
+                    const value = /** @type {any} */ (original)[name];
+                    if (["set", "add", "delete", "clear"].includes(String(name))) {
+                        const type = original instanceof Map ? "Map" : "Set";
+                        throw new Error(`hui: change() cannot modify a ${type}. Replace it with a new one: draft.name = new ${type}([...draft.name, item])`);
+                    }
+                    return typeof value === "function" ? value.bind(original) : value;
+                }
+            });
+            readers.set(reader, original);
+            return reader;
+        }
+
+        /**
+         * Turns what the app left in a draft into the final value.
+         * @param {any} value
+         * @returns {any}
+         */
+        function finish(value) {
+            if (typeof value !== "object" || value === null) return value;
+            const draft = drafts.get(value);
+            if (!draft) return readers.get(value) ?? (canDraft(value) ? finishNew(value) : value);
+            if ("result" in draft) return draft.result;
+
+            const { base, copy } = draft;
+            draft.result = copy; // It could contain itself
+            for (const name of Reflect.ownKeys(copy)) {
+                // The fields of the original that were not read cannot contain drafts
+                if ((!draft.isNew && copy[name] === base[name]) || typeof copy[name] !== "object" || copy[name] === null) continue;
+                copy[name] = finish(copy[name]);
+                if (copy[name] !== base[name]) draft.isChanged = true;
+            }
+            if (!draft.isChanged) draft.result = base;
+            return draft.result;
+        }
+
+        /** @type {WeakSet<object>} */
+        const finished = new WeakSet();
+
+        /**
+         * Replaces the drafts inside an object that the app has just created, such as { ...draft }.
+         * @param {any} value
+         */
+        function finishNew(value) {
+            if (finished.has(value) || Object.isFrozen(value)) return value;
+            finished.add(value);
+            for (const name of Object.keys(value)) {
+                const next = finish(value[name]);
+                if (next !== value[name]) value[name] = next;
+            }
+            return value;
+        }
+
+        if (!canDraft(original)) throw new Error("hui: change() modifies objects and lists. For any other value, such as a number or null, use set() or update()");
+        const root = createDraft(original, false);
+        try {
+            const answer = modify(root);
+            if (answer instanceof Promise) throw new Error("hui: the function of change() cannot be async. Wait first, and call change() with what arrived");
+            const result = finish(root);
+            if (result === original && canDraft(answer) && !drafts.has(/** @type {object} */ (answer))) {
+                warn("hui: change() ignores what its function returns, and nothing changed. To return a new value, use update()");
+            }
+            return result;
+        } finally {
+            isOver = true;
+        }
     }
 
     /**

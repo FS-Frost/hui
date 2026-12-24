@@ -52,6 +52,17 @@ input().$bind(computed(() => 1));
 // @ts-expect-error -- it is an attribute: a({ href: "/" })
 a("Home").$href("/");
 
+// --- Changing a signal ---
+
+users.change((list) => { list[0].name = "Eva"; list.push({ id: 2, name: "Ana", length: 1, active: true, boss: null }); });
+users.change(list => list.reverse());
+user.change((current) => { current.nick = "Eva"; });
+
+// @ts-expect-error -- a wrong name
+user.change((current) => { current.nmae = "Eva"; });
+// @ts-expect-error -- a number is replaced: count.update(n => n + 1)
+signal(0).change(n => n.toFixed());
+
 // --- Web components ---
 
 // eslint-disable-next-line no-unused-vars, @typescript-eslint/no-unused-vars -- it adds a name to the one of the browser

@@ -43,10 +43,78 @@ test("signal: warns once when an object was changed in place", () => {
     const list = signal([1]);
     list.update(items => { items.push(2); return items; });
     list.update(items => items);
-    equal([loggedWarnings.length, loggedWarnings[0][0].includes("pass a copy")], [1, true]);
+    equal([loggedWarnings.length, loggedWarnings[0][0].includes("use change() instead")], [1, true]);
     list.update(items => [...items, 3]);
     signal(1).set(1);
     equal(loggedWarnings.length, 1);
+});
+
+test("change: modifies a draft at any depth, and copies only what changes", () => {
+    const original = { list: [{ id: 1, tags: ["a"] }, { id: 2, tags: ["b"] }], other: { x: 1 } };
+    const state = signal(original);
+    state.change((draft) => {
+        draft.list.find(({ id }) => id === 2).tags.push("c");
+        delete draft.other.y;
+    });
+    equal(state(), { list: [{ id: 1, tags: ["a"] }, { id: 2, tags: ["b", "c"] }], other: { x: 1 } });
+    equal(original.list[1].tags, ["b"]);
+    equal([state().list[0] === original.list[0], state().other === original.other, state().list === original.list], [true, true, false]);
+});
+
+test("change: the methods of lists work, and what is moved is kept", () => {
+    const original = [{ id: 3 }, { id: 1 }, { id: 2 }];
+    const list = signal(original);
+    list.change((items) => {
+        items.sort((a, b) => a.id - b.id);
+        items.splice(1, 1);
+        items.unshift({ id: 0, last: items.at(-1) });
+        items[0].last.name = "three";
+        items.length = 2;
+    });
+    equal(list(), [{ id: 0, last: { id: 3, name: "three" } }, { id: 1 }]);
+    equal([original, list()[1] === original[1]], [[{ id: 3 }, { id: 1 }, { id: 2 }], true]);
+    list.change((items) => { items[0] = { ...items[0], id: 5 }; });
+    equal(list()[0], { id: 5, last: { id: 3, name: "three" } });
+    list()[0].last.name = "a normal object"; // And not a draft that is over
+
+    list.change((items) => {
+        items.push({ inner: { first: items[0] } });
+        items.at(-1).id = 9;
+    });
+    equal(list().at(-1).inner.first.id, 5);
+});
+
+test("change: updates only the rows that changed, and stores a storedSignal()", () => {
+    localStorage.removeItem("test-change");
+    const list = storedSignal("test-change", [{ id: 1, name: "a" }, { id: 2, name: "b" }]);
+    const runs = [];
+    mount(() => ul(each(list, "id", item => li(() => { runs.push(item().id); return item().name; }))));
+    list.change((items) => { items[1].name = "c"; });
+    flushUpdates();
+    equal([runs, find("ul").textContent, JSON.parse(localStorage.getItem("test-change"))[1].name], [[1, 2, 2], "ac", "c"]);
+    localStorage.removeItem("test-change");
+});
+
+test("change: without changes, or with an error, the value stays the same", () => {
+    const original = { name: "Ana", list: [1] };
+    const state = signal(original);
+    state.change((draft) => { draft.name = "Ana"; draft.list.map(n => n); });
+    throws(() => state.change((draft) => { draft.name = "Eva"; throw new Error("boom"); }), "boom");
+    equal([state() === original, original.name, loggedWarnings.length], [true, "Ana", 0]);
+    state.change(draft => ({ ...draft, name: "Eva" }));
+    equal([state() === original, loggedWarnings[0][0].includes("use update()")], [true, true]);
+});
+
+test("change: explains what it cannot modify", async () => {
+    const state = signal({ tags: new Set(["a"]), day: new Date(0) });
+    throws(() => state.change((draft) => { draft.tags.add("b"); }), "cannot modify a Set");
+    state.change((draft) => { draft.tags = new Set([...draft.tags, "b"]); draft.same = draft.tags; });
+    equal([[...state().tags], state().same === state().tags, state().day.getTime()], [["a", "b"], true, 0]);
+    throws(() => signal(1).change(() => {}), "use set() or update()");
+    throws(() => state.change(async () => {}), "cannot be async");
+    let late;
+    state.change((draft) => { late = draft; });
+    throws(() => { late.x = 1; }, "only works until it ends");
 });
 
 test("effect: runs now and after each change", () => {

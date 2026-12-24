@@ -57,7 +57,10 @@ function todoApp() {
     }
 
     function toggleTask(id) {
-        tasks.update(list => list.map(t => t.id === id ? { ...t, completed: !t.completed } : t));
+        tasks.change((list) => {
+            const task = list.find(t => t.id === id);
+            task.completed = !task.completed;
+        });
     }
 
     function deleteTask(id) {

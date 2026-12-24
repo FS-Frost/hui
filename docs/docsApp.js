@@ -311,6 +311,7 @@ const API_ITEMS = [
             ["`count()`", "Reads the value and subscribes the part of the page that reads it."],
             ["`count.set(value)`", "Replaces the value."],
             ["`count.update(change)`", "Replaces the value with the result of a function that receives the current one."],
+            ["`list.change(modify)`", "Modifies an object or a list, at any depth: `users.change(list => { list[0].address.city = \"Lima\"; })`. The function receives a draft, so the previous value stays the same and only what changed is copied. It cannot be async, and what is not an object with `{ }` or a list, such as a `Map`, a `Set`, or a `Date`, is replaced instead of modified. With tens of thousands of items, `update()` is faster."],
             ["`count.peek()`", "Reads the value without subscribing. `untracked(read)` does the same for a whole function."]
         ],
         example: {
@@ -1623,7 +1624,7 @@ function reactivityModel() {
             h4({ class: "font-bold text-indigo-900 dark:text-indigo-200 text-sm mb-2" }, "The hui Reactivity Cycle"),
             ol({ class: "list-decimal list-inside space-y-1.5 text-xs text-indigo-800 dark:text-indigo-300" },
                 step("Application Registration", call("newApp(component, selector)"), " runs the component once and mounts it to the DOM."),
-                step("State Modification", "Event handlers replace the value of a signal with ", call("set()"), " or ", call("update()"), "."),
+                step("State Modification", "Event handlers change a signal with ", call("set()"), ", ", call("update()"), " or ", call("change()"), "."),
                 step("Precise Update", "The texts, classes, and lists that read that signal change. Everything else keeps its focus, scroll, and content.")
             )
         ),
@@ -1632,13 +1633,13 @@ function reactivityModel() {
         div({ class: "mb-6" }, codeBlock(`p("Count: ", count)                     // updates
 p(() => \`Count: \${count()} items\`)      // updates
 p(\`Count: \${count()} items\`)            // fixed: read only once`)),
-        note("Replace objects and arrays instead of changing them, because signals only notice a new value:"),
-        div({ class: "mb-6" }, codeBlock(`users.update(list => [...list, ana]);   // updates
-users().push(ana);                      // unnoticed
-users.update(list => { list.push(ana); return list; }); // unnoticed, with a warning in the console
+        note(withCode("Modify objects and arrays only inside `change()`, or replace them with `update()`. Signals do not notice other changes:")),
+        div({ class: "mb-6" }, codeBlock(`users.change(list => { list.push(ana); });  // updates
+users.update(list => [...list, ana]);       // updates
+users().push(ana);                          // unnoticed
 
 // Change one item
-users.update(list => list.map(user => user.id === id ? { ...user, name } : user));`)),
+users.change(list => { list.find(user => user.id === id).name = name; });`)),
         note("State that belongs to one component is a signal declared inside its function.")
     );
 }
@@ -1892,7 +1893,7 @@ import { newApp } from "./hui.module.js";`, "main.js")),
         note(withCode("Without the panel, hui already warns about the usual mistakes:")),
         ul({ class: "list-disc list-inside space-y-1.5 text-sm text-slate-600 dark:text-slate-300" },
             li(withCode("A signal used as text, as in `\"Hi \" + name`: that text would never change.")),
-            li(withCode("An object or array changed in place, with `push()` for example: signals only notice a new value.")),
+            li(withCode("An object or array changed outside `change()`, with `push()` for example: signals only notice a new value.")),
             li(withCode("A field of an item used as text, as in `\"Hi \" + user.name` in the view of `each()`.")),
             li(withCode("Repeated keys in `each()`, and an effect that sets a signal that it also reads."))
         )
