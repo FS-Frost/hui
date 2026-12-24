@@ -1671,6 +1671,233 @@ test("form: a click on Cancel does not show the error of the field that it leave
     equal(testForm.error("mail")(), null);
 });
 
+// --- hui-forms: rows, radios, files and checks with the server ---
+
+const NEW_LINE = { product: "", amount: 1 };
+
+function createOrder(options = {}) {
+    return createForm({
+        initial: { client: "Ana", lines: [{ product: "Pen", amount: 2 }, { product: "Cup", amount: 3 }] },
+        validate: ({ lines }) => ({
+            lines: lines.length === 0 ? "Add a line" : lines.map(({ product, amount }) => ({ product: !product && "Choose one", amount: !(amount > 0) && "At least 1" }))
+        }),
+        save: values => values,
+        ...options
+    });
+}
+
+function orderView(order, log = []) {
+    const lines = order.list("lines");
+    return div(
+        lines.each((line) => {
+            log.push(line.values().product);
+            return div(
+                input().$field(line, "product"),
+                input().$type("number").$field(line, "amount"),
+                span(() => line.index() + 1, line.error("product"), line.error("amount")),
+                button("Remove").$onClick(line.remove)
+            ).$class("line");
+        }),
+        p(order.error("lines")),
+        button("Add").$onClick(() => lines.add(NEW_LINE))
+    );
+}
+
+const getLines = () => [...sandbox.querySelectorAll(".line")];
+
+function changeField(element, value) {
+    element.value = value;
+    element.dispatchEvent(new Event("input"));
+    flushUpdates();
+}
+
+test("form list: each row keeps its element and its values", () => {
+    const order = createOrder();
+    const log = [];
+    mount(() => orderView(order, log));
+    const [first, second] = getLines();
+    changeField(second.children[1], "7");
+    equal(order.values().lines, [{ product: "Pen", amount: 2 }, { product: "Cup", amount: 7 }]);
+    first.querySelector("button").click();
+    flushUpdates();
+    equal([getLines()[0] === second, second.children[0].value, second.children[2].textContent], [true, "Cup", "1"]);
+    [...sandbox.querySelectorAll("button")].at(-1).click();
+    [...sandbox.querySelectorAll("button")].at(-1).click();
+    flushUpdates();
+    changeField(getLines()[1].children[0], "Bag"); // The rows added with the same object are different
+    equal([order.values().lines.map(({ product }) => product), NEW_LINE.product, log], [["Cup", "Bag", ""], "", ["Pen", "Cup", "", ""]]);
+});
+
+test("form list: isDirty compares what the rows contain", () => {
+    const order = createOrder();
+    mount(() => orderView(order));
+    changeField(getLines()[0].children[1], "9");
+    equal(order.isDirty(), true);
+    changeField(getLines()[0].children[1], "2");
+    equal(order.isDirty(), false);
+    getLines()[0].querySelector("button").click();
+    equal(order.isDirty(), true);
+    order.reset();
+    flushUpdates();
+    equal([order.isDirty(), getLines().length, getLines()[0].children[0].value], [false, 2, "Pen"]);
+});
+
+test("form list: shows and focuses the errors of the rows, and an emptied number stays a number", async () => {
+    const order = createOrder();
+    mount(() => orderView(order));
+    const field = getLines()[1].children[1];
+    changeField(field, "");
+    equal([order.values().lines[1].amount, getLines()[1].children[2].textContent], [null, "2"]);
+    equal(await order.submit(), false);
+    flushUpdates();
+    equal([getLines()[1].children[2].textContent, field.getAttribute("aria-invalid"), document.activeElement === field], ["2At least 1", "true", true]);
+    changeField(field, "4");
+    equal([order.values().lines[1].amount, getLines()[1].children[2].textContent], [4, "2"]);
+    equal([await order.submit(), order.result().lines.length], [true, 2]);
+    getLines().forEach(line => line.querySelector("button").click());
+    await order.submit();
+    flushUpdates();
+    equal(find("p").textContent, "Add a line");
+});
+
+test("form list: the server can reject a row, and its message follows it", async () => {
+    const order = createOrder({ save: () => { throw Object.assign(new Error("Rejected"), { fields: { lines: [null, { product: "Sold out" }] } }); } });
+    mount(() => orderView(order));
+    equal(await order.submit(), false);
+    flushUpdates();
+    getLines()[0].querySelector("button").click();
+    flushUpdates();
+    equal([getLines()[0].children[2].textContent, order.saveError()], ["1Sold out", null]);
+    changeField(getLines()[0].children[0], "Bag");
+    equal(getLines()[0].children[2].textContent, "1");
+});
+
+test("form list: explains wrong names", () => {
+    const order = createOrder();
+    throws(() => order.list("client"), "array of objects");
+    throws(() => order.list("other"), 'no field "other"');
+    mount(() => order.list("lines").each(line => input().$field(line, "price")));
+    equal(loggedErrors[0][0].message.includes('have no field "price"'), true);
+});
+
+test("form: radios choose one value, and form a group", () => {
+    const contact = createForm({ initial: { size: "m", level: 1 }, save: () => {} });
+    const radio = (name, value) => input().$type("radio").$value(value).$field(contact, name);
+    mount(() => div(radio("size", "s"), radio("size", "m"), radio("level", 1), radio("level", 2)));
+    const [small, medium, one, two] = sandbox.querySelectorAll("input");
+    equal([small.checked, medium.checked, one.checked, small.name === medium.name, small.name === one.name], [false, true, true, true, false]);
+    small.click();
+    two.click();
+    flushUpdates();
+    equal([contact.values(), medium.checked], [{ size: "s", level: 2 }, false]);
+    contact.reset();
+    flushUpdates();
+    equal([medium.checked, one.checked], [true, true]);
+    throws(() => input().$type("radio").$field(contact, "size"), "give a value to the radio");
+});
+
+test("form: a file field keeps the file, and reset() empties it", () => {
+    const report = createForm({ initial: { photo: null, files: [] }, save: () => {} });
+    mount(() => div(input().$type("file").$field(report, "photo"), input().$type("file").$attr("multiple", true).$field(report, "files")));
+    const [photo, files] = sandbox.querySelectorAll("input");
+    const choose = (element, ...names) => {
+        const transfer = new DataTransfer();
+        names.forEach(name => transfer.items.add(new File(["x"], name)));
+        element.files = transfer.files;
+        element.dispatchEvent(new Event("change"));
+        flushUpdates();
+    };
+    choose(photo, "a.png");
+    choose(files, "b.txt", "c.txt");
+    equal([report.values().photo.name, report.values().files.map(file => file.name), photo.files.length, report.isDirty()], ["a.png", ["b.txt", "c.txt"], 1, true]);
+    report.reset();
+    flushUpdates();
+    equal([report.values().photo, photo.files.length, files.files.length, report.isDirty()], [null, 0, 0, false]);
+});
+
+// A form whose email is checked by a server that answers when the test decides
+function createCheckedForm(options = {}) {
+    const asked = [];
+    const account = createForm({
+        initial: { mail: "own@x.cl" },
+        validate: ({ mail }) => ({ mail: !mail.includes("@") && "Invalid" }),
+        check: { mail: (mail, { signal }) => new Promise((resolve, reject) => asked.push({ mail, signal, resolve, reject })) },
+        save: values => values,
+        ...options
+    });
+    mount(() => div(input().$field(account, "mail"), p(account.error("mail")), span(() => account.isChecking("mail") && "Checking")));
+    const field = find("input");
+    const leave = () => { field.dispatchEvent(new Event("blur")); flushUpdates(); };
+    return { account, asked, field, leave };
+}
+
+test("form check: asks the server when the user leaves the field, once for each value", async () => {
+    const { asked, field, leave } = createCheckedForm();
+    leave();
+    changeField(field, "wrong");
+    leave();
+    equal([asked.length, find("p").textContent], [0, "Invalid"]); // The saved value and the wrong ones are not asked
+    changeField(field, "used@x.cl");
+    leave();
+    equal([asked.length, find("span").textContent], [1, "Checking"]);
+    asked[0].resolve("Already used");
+    await settle();
+    leave();
+    equal([asked.length, find("span").textContent, find("p").textContent], [1, "", "Already used"]);
+    changeField(field, "free@x.cl");
+    equal(find("p").textContent, "");
+    changeField(field, "used@x.cl");
+    equal(find("p").textContent, "Already used");
+});
+
+test("form check: an old answer does not affect a newer value", async () => {
+    const { account, asked, field, leave } = createCheckedForm();
+    changeField(field, "a@x.cl");
+    leave();
+    changeField(field, "b@x.cl");
+    equal(find("span").textContent, "");
+    leave();
+    asked[1].resolve(null);
+    asked[0].resolve("Already used");
+    await settle();
+    equal([asked[0].signal.aborted, find("p").textContent], [true, ""]);
+    changeField(field, "c@x.cl");
+    leave();
+    account.reset();
+    asked[2].resolve("Already used");
+    await settle();
+    equal([asked[2].signal.aborted, find("p").textContent, field.value], [true, "", "own@x.cl"]);
+});
+
+test("form check: saving waits for the answer, and asks what was not asked", async () => {
+    const saved = [];
+    const { account, asked, field } = createCheckedForm({ save: values => { saved.push(values.mail); } });
+    changeField(field, "used@x.cl");
+    const first = account.submit();
+    equal([asked.length, account.isSaving(), await account.submit()], [1, true, false]);
+    asked[0].resolve("Already used");
+    equal(await first, false);
+    flushUpdates();
+    equal([saved, account.isSaving(), find("p").textContent, document.activeElement === field], [[], false, "Already used", true]);
+    changeField(field, "free@x.cl");
+    const second = account.submit();
+    asked[1].resolve(undefined);
+    equal([await second, saved, account.isDirty()], [true, ["free@x.cl"], false]);
+});
+
+test("form check: if the server cannot be asked, saving is not blocked", async () => {
+    const { account, asked, field, leave } = createCheckedForm();
+    changeField(field, "new@x.cl");
+    leave();
+    asked[0].reject(new Error("offline"));
+    await settle();
+    equal([find("p").textContent, loggedWarnings.length], ["", 1]);
+    const isSaved = account.submit();
+    equal(asked.length, 2); // It tries once more
+    asked[1].reject(new Error("offline"));
+    equal(await isSaved, true);
+});
+
 // --- hui-data: data that updates on its own ---
 
 // Pretends that time passed, or that the tab is hidden

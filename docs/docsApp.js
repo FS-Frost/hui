@@ -110,6 +110,30 @@ const contact = createForm({
     save: values => new Promise(resolve => setTimeout(() => resolve(`Hello, ${values.name}`), 600))
 });
 
+const order = createForm({
+    initial: { size: "m", mail: "", lines: [{ product: "", amount: 1 }] },
+    validate: ({ lines }) => ({
+        lines: lines.length === 0 ? "Add a line" : lines.map(({ product }) => ({ product: !product && "Write a product" }))
+    }),
+    // Stands in for a server that knows which emails are taken
+    check: { mail: mail => new Promise(resolve => setTimeout(() => resolve(mail === "ana@example.com" && "Already used"), 600)) },
+    save: values => values
+});
+const orderLines = order.list("lines");
+
+function orderLine(line) {
+    return div(
+        input().$field(line, "product").$attr("aria-label", "Product").$class("w-32 px-2 py-1 border rounded-lg bg-transparent"),
+        input().$type("number").$field(line, "amount").$attr("aria-label", "Amount").$class("w-20 px-2 py-1 border rounded-lg bg-transparent"),
+        button("Remove").$attr("type", "button").$onClick(line.remove),
+        span(line.error("product")).$class("text-rose-600 dark:text-rose-400")
+    ).$class("flex flex-wrap gap-2 mb-2");
+}
+
+function sizeOption(value, text) {
+    return label(input().$type("radio").$value(value).$field(order, "size"), " ", text).$class("mr-4");
+}
+
 function loadPage(source, { cursor = 1 }) {
     const items = Array.from({ length: 20 }, (_, index) => ({ id: cursor + index }));
     return new Promise(resolve => setTimeout(() => resolve({ items, next: cursor < 81 ? cursor + 20 : null }), 500));
@@ -184,6 +208,7 @@ const NAV_GROUPS = [
             { id: "api-stored", text: "storedSignal()", terms: "storedSignal hui-data localStorage sessionStorage persist tabs" },
             { id: "api-live", text: "liveSignal()", terms: "liveSignal hui-data WebSocket EventSource SSE real time server sent push" },
             { id: "api-forms", text: "createForm(), $field()", terms: "createForm $field hui-forms validate errors submit reset isDirty isSaving form" },
+            { id: "api-form-rows", text: "Rows, radios, files & checks", terms: "list each add remove rows radio file upload check isChecking async validation server createForm hui-forms" },
             { id: "api-list", text: "virtualList()", terms: "virtualList hui-list long lists rows scroll performance" },
             { id: "api-open-dialog", text: "openDialog()", terms: "openDialog hui-dialog modal confirm ask answer escape" },
             { id: "api-lazy", text: "lazy()", terms: "lazy hui-router import download on demand isLoading" },
@@ -506,7 +531,7 @@ const API_ITEMS = [
         intro: "Keeps the values and errors of a form. The error of a field appears when the user leaves it, or when saving, and disappears once it is corrected. hui has no validation rules: `validate` is yours. Load `hui-forms.js` after `hui.js` to use it.",
         methodsTitle: "Methods",
         methods: [
-            ["`input().$field(contact, \"mail\")`", "Connects an `input()`, `textarea()`, or `select()` with a field. A field that starts with a boolean is a checkbox, and one that starts with a number stays a number, or `null` if it is empty."],
+            ["`input().$field(contact, \"mail\")`", "Connects an `input()`, `textarea()`, or `select()` with a field. A field that starts with a boolean is a checkbox, and one that starts with a number stays a number, or `null` if it is empty. For lists of rows, radios, and files, see the next section."],
             ["`validate(values)`", "Returns the message of each wrong field."],
             ["`contact.error(\"mail\")`", "A function that returns the error to show, or `null`."],
             ["`contact.submit()`", "Saves, or shows the errors and focuses the first wrong field. `await` it to get `true` if it was saved. While it saves, calling it again is ignored."],
@@ -528,6 +553,40 @@ const API_ITEMS = [
                         .$attr("disabled", contact.isSaving),
                     p(contact.result).$class("mt-2")
                 ).$onSubmit(contact.submit)
+        }
+    },
+    {
+        id: "api-form-rows",
+        title: "Rows, radios, files and checks",
+        tag: "hui-forms.js",
+        tagClasses: CORE_TAG,
+        borderClasses: CORE_BORDER,
+        intro: "A form can also contain lists of rows, such as the lines of an order. They are saved, validated, and compared with the rest.",
+        methodsTitle: "Methods",
+        methods: [
+            ["`const lines = order.list(\"lines\")`", "A field whose value is an array of objects. A list cannot contain other lists."],
+            ["`lines.each(view)`", "Shows an element for each row, which keeps it when others are added or removed. The view receives the row and connects its fields: `input().$field(line, \"product\")`."],
+            ["`lines.add(row)`, `lines.count()`", "Adds a row at the end, with all its fields, and tells how many there are."],
+            ["`line.remove()`, `line.index()`, `line.values()`", "Removes the row, and tells its position, from 0, and its values. It also has `error(name)` and `set(name, value)`, like the form."],
+            ["Errors of the rows", "`validate`, and the `fields` that the server rejects, use an array with the messages of each row, or a text for the whole list: `order.error(\"lines\")`."],
+            ["`check: { mail: async (mail, { signal }) => ... }`", "Asks the server when the user leaves the field, and returns the message or nothing. Saving waits for the answer. If it cannot be asked, saving is not blocked, so the server must check it again."],
+            ["`order.isChecking(\"mail\")`", "Tells if the server is being asked."],
+            ["`input().$type(\"radio\").$value(\"m\").$field(order, \"size\")`", "One radio for each value. Write `$type()` and `$value()` before `$field()`."],
+            ["`input().$type(\"file\").$field(order, \"photo\")`", "Keeps the `File`, or `null`. If its first value is `[]`, it keeps an array: add `.$attr(\"multiple\", true)`. Upload it in `save`, for example with `FormData`."]
+        ],
+        example: {
+            setup: ["const order = createForm({\n    initial: { size: \"m\", mail: \"\", lines: [{ product: \"\", amount: 1 }] },\n    validate: ({ lines }) => ({\n        lines: lines.length === 0 ? \"Add a line\" : lines.map(({ product }) => ({ product: !product && \"Write a product\" }))\n    }),\n    // Stands in for a server that knows which emails are taken\n    check: { mail: mail => new Promise(resolve => setTimeout(() => resolve(mail === \"ana@example.com\" && \"Already used\"), 600)) },\n    save: values => values\n});\nconst orderLines = order.list(\"lines\");", orderLine, sizeOption],
+            view: () =>
+                form(
+                    sizeOption("s", "Small"), sizeOption("m", "Medium"),
+                    label("Email (try ana@example.com) ", input().$field(order, "mail").$class("block w-full px-2 py-1 border rounded-lg bg-transparent")).$class("block my-2"),
+                    p(() => order.isChecking("mail") ? "Checking..." : order.error("mail")()).$class("mb-2"),
+                    orderLines.each(orderLine),
+                    p(order.error("lines")),
+                    button("Add a line").$attr("type", "button").$class("mr-4 underline").$onClick(() => orderLines.add({ product: "", amount: 1 })),
+                    button("Save").$class("px-3 py-1.5 rounded-lg bg-indigo-600 text-white"),
+                    p(() => order.result() && `Saved ${order.result().lines.length} lines`).$class("mt-2")
+                ).$onSubmit(order.submit)
         }
     },
     {

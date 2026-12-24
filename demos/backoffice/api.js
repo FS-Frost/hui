@@ -26,6 +26,17 @@ let notes = [
     { id: 2, userId: 5, text: "Back from vacation in March." }
 ];
 
+export const PRODUCTS = [
+    { name: "Notebook", price: 4.5, stock: 120 },
+    { name: "Pen", price: 1.2, stock: 300 },
+    { name: "Backpack", price: 39, stock: 3 }
+];
+
+let orders = [
+    { id: 2, client: "Library of Ovalle", delivery: "home", address: "Victoria 120", lines: [{ product: "Notebook", amount: 40 }, { product: "Pen", amount: 40 }], total: 228 },
+    { id: 1, client: "Elena Vidal", delivery: "pickup", address: "", lines: [{ product: "Backpack", amount: 1 }], total: 39 }
+];
+
 const ACTIONS = ["logged in", "changed their password", "downloaded a report", "updated their profile", "logged out"];
 const MINUTE = 60_000;
 
@@ -80,6 +91,29 @@ export function saveUser(user) {
 
         const saved = { ...user, id: user.id ?? Math.max(...users.map(({ id }) => id)) + 1 };
         users = user.id ? users.map(other => other.id === user.id ? saved : other) : [...users, saved];
+        return saved;
+    });
+}
+
+// Returns the message to show, or null if the email is free
+export function checkMail(mail, abortSignal) {
+    return send(() => users.some(user => user.mail === mail) ? "Another user has this email." : null, abortSignal);
+}
+
+export function getOrders(abortSignal) {
+    return send(() => orders, abortSignal);
+}
+
+// Rejects the lines without enough stock. With fetch(), the document would be sent in a FormData
+export function saveOrder(order) {
+    return send(() => {
+        const findProduct = ({ product }) => PRODUCTS.find(({ name }) => name === product);
+        const lines = order.lines.map(line => line.amount > findProduct(line).stock ? { amount: `Only ${findProduct(line).stock} left` } : null);
+        if (lines.some(Boolean)) throw Object.assign(new Error("There is not enough stock."), { fields: { lines } });
+
+        const total = order.lines.reduce((sum, line) => sum + line.amount * findProduct(line).price, 0);
+        const saved = { ...order, id: Math.max(...orders.map(({ id }) => id)) + 1, total };
+        orders = [saved, ...orders];
         return saved;
     });
 }

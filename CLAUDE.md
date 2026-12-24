@@ -13,7 +13,7 @@ Reactive HTML UI framework for simple web applications.
 - `src/hui.module.js`: ES module that re-exports `hui.js`. Add every new public name to it, and expose it to scripts with `globalThis.name = ...`, not `var`, so that existing scripts can still declare that name.
 - `src/hui-data.js`: Optional. `resource()`, `pagedResource()` and `action()`, to read and save data, with an optional cache (`refresh()`, `clearCache()`). `storedSignal()`: a signal kept in the browser. `liveSignal()`: a signal with what a connection receives. Adds its names to `globalThis.hui`.
 - `src/hui-router.js`: Optional. `createRouter()`: screens with clean URLs and nested routes. `lazy()`: components downloaded when needed. Adds its names to `globalThis.hui`.
-- `src/hui-forms.js`: Optional. `createForm()`, connected with `.$field(form, name)`: values, errors and saving.
+- `src/hui-forms.js`: Optional. `createForm()`, connected with `.$field(form, name)`: values, errors, saving, lists of rows and checks with the server.
 - `src/hui-list.js`: Optional. `virtualList()`, for lists of thousands of rows of the same height.
 - `src/hui-dialog.js`: Optional. `openDialog()`: opens a dialog and waits for its answer. `hui-router.js` sends the event `hui-navigate` to close it when the screen changes.
 - `src/hui-test.js`: Optional. `mountTest()`, to test components as a person would use them.

@@ -12,6 +12,9 @@ const secondaryClass = `${buttonClass} bg-slate-200 hover:bg-slate-300 dark:bg-s
 export const fieldClass = "w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500";
 export const mutedClass = "text-sm text-slate-500 dark:text-slate-400";
 
+const priceFormat = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+export const formatPrice = (price) => priceFormat.format(price);
+
 export function primaryButton(text) {
     return button(text).$class(primaryClass);
 }
@@ -77,6 +80,7 @@ export function formField(form, name, text, control) {
             span(text).$class("block mb-1 text-sm font-medium"),
             control.$field(form, name).$attr("aria-describedby", () => error() ? errorId : null).$class(fieldClass)
         ).$class("block"),
+        p(() => form.isChecking(name) && "Checking…").$attr("role", "status").$class(mutedClass),
         when(error, () => p(error).$id(errorId).$class("mt-1 text-sm text-rose-700 dark:text-rose-300"))
     );
 }

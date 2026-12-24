@@ -21,7 +21,7 @@ function topBar() {
     return header(
         div(
             strong("hui backoffice"),
-            nav(navLink("Home", "/"), navLink("Users", "/users"), navLink("Activity", "/activity"), demosLink()).$class("flex flex-wrap gap-x-4 gap-y-2")
+            nav(navLink("Home", "/"), navLink("Users", "/users"), navLink("Orders", "/orders"), navLink("Activity", "/activity"), demosLink()).$class("flex flex-wrap gap-x-4 gap-y-2")
         ).$class("flex flex-wrap items-center gap-x-6 gap-y-2"),
         div(
             span(() => session()?.name).$class("text-sm font-medium"),

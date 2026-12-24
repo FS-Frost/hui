@@ -58,7 +58,9 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 | Function | Description |
 |---|---|
 | `createForm({ initial, validate, save })` | Keeps the values and errors of a form. Errors appear when the user leaves a field, or when saving. Read `contact.values()`, `contact.error(name)`, `contact.isDirty()`, `contact.isSaving()`, `contact.saveError()`, and `contact.result()`; call `contact.submit()`, `contact.set(name, value)`, and `contact.reset()`. |
-| `input().$field(contact, name)` | Connects a field with an `input`, `textarea`, or `select`. |
+| `input().$field(contact, name)` | Connects a field with an `input`, `textarea`, or `select`, also radios and files. |
+| `contact.list(name)` | A list of rows, such as the lines of an order: `lines.each(line => input().$field(line, "product"))`, `lines.add(row)`, and `line.remove()`. |
+| `{ check: { mail } }` | An option of `createForm()` that asks the server if a field is valid when the user leaves it. Read `contact.isChecking(name)`. |
 
 ### Long lists (`hui-list.js`)
 

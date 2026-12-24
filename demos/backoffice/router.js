@@ -2,7 +2,7 @@ import { createRouter, lazy } from "../../src/hui-router.module.js";
 import { canEdit, session } from "./session.js";
 import { errorPage } from "./pages/error.js";
 
-const EDIT_ROUTES = ["/users/new", "/users/:id/edit"];
+const EDIT_ROUTES = ["/users/new", "/users/:id/edit", "/orders/new"];
 
 // Only addresses of this app are accepted
 function getNextUrl({ next }) {
@@ -15,6 +15,8 @@ export const router = createRouter({
         "/": lazy(() => import("./pages/home.js"), "homePage"),
         "/login": lazy(() => import("./pages/login.js"), "loginPage"),
         "/activity": lazy(() => import("./pages/activity.js"), "activityPage"),
+        "/orders": lazy(() => import("./pages/orders.js"), "ordersPage"),
+        "/orders/new": lazy(() => import("./pages/orderForm.js"), "orderFormPage"),
         "/users": lazy(() => import("./pages/users.js"), "usersPage"),
         "/users/new": lazy(() => import("./pages/userForm.js"), "userFormPage"),
         "/users/:id/edit": lazy(() => import("./pages/userForm.js"), "userFormPage"),
@@ -35,7 +37,7 @@ export const router = createRouter({
     canEnter(to) {
         if (to.route === "/login") return session() ? getNextUrl(to.query) : true;
         if (!session()) return `/login?next=${encodeURIComponent(to.url)}`;
-        if (EDIT_ROUTES.includes(to.route) && !canEdit()) return "/users";
+        if (EDIT_ROUTES.includes(to.route) && !canEdit()) return to.route.startsWith("/orders") ? "/orders" : "/users";
         return true;
     }
 });

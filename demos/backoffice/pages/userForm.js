@@ -1,7 +1,7 @@
 import { createForm } from "../../../src/hui-forms.module.js";
 import { refresh, resource } from "../../../src/hui-data.module.js";
 import { div, form, input, option, select } from "../../../src/hui.module.js";
-import { getUser, isTemporary, ROLES, saveUser } from "../api.js";
+import { checkMail, getUser, isTemporary, ROLES, saveUser } from "../api.js";
 import { card, confirmLeave, errorMessage, formField, loaded, pageTitle, primaryButton, secondaryLink } from "../components.js";
 import { router } from "../router.js";
 
@@ -15,7 +15,12 @@ function validate({ name, mail }) {
 }
 
 function userForm(initial, cancelUrl) {
-    const user = createForm({ initial, validate, save: saveUser });
+    const user = createForm({
+        initial,
+        validate,
+        check: { mail: (mail, { signal }) => checkMail(mail, signal) },
+        save: saveUser
+    });
     const goTo = router.navigateFromHere();
     confirmLeave(user);
 
