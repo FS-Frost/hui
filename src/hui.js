@@ -138,13 +138,24 @@
  */
 
 /**
- * What the core tells to hui-dev.js.
+ * How hui-dev.js follows a request. Only its first end counts.
+ * @typedef {Object} RequestReport
+ * @property {(reason: unknown) => void} retried - It failed, and will be tried again.
+ * @property {() => void} shared - Another part of the page waits for the same request.
+ * @property {(state: "done" | "failed" | "cancelled" | "closed", reason?: unknown) => void} finished
+ */
+
+/**
+ * What the core and the optional files tell to hui-dev.js.
  * @typedef {Object} Inspector
- * @property {(node: SignalNode | ObserverNode) => void} created
+ * @property {(node: object, list?: ObserverNode | null) => void} created - A signal, a scope, or anything that starts requests. The list is the effect of each(), for the signal of a row.
  * @property {(node: SignalNode, previous: unknown, value: unknown) => void} changed
  * @property {(node: ObserverNode) => void} ran
  * @property {(scope: Scope, reason: unknown) => void} failed
- * @property {() => void} flushed
+ * @property {() => void} flushing - An update of the page starts.
+ * @property {() => void} flushed - It has ended.
+ * @property {(message: string) => void} warned
+ * @property {(kind: "load" | "load more" | "save" | "check" | "connection", creator: object, details?: { source?: unknown, isCached?: boolean }) => RequestReport | undefined} requested - The creator was passed to created() before. isCached: old data is shown meanwhile.
  */
 
 /**
@@ -199,6 +210,16 @@ function createHui() {
     let inspector = null;
 
     /**
+     * Explains a mistake in the console, and in the panel of hui-dev.js if it is loaded.
+     * @param {string} message
+     * @param {...unknown} values - What it is about.
+     */
+    function warn(message, ...values) {
+        console.warn(message, ...values);
+        inspector?.warned(message);
+    }
+
+    /**
      * Creates a value that updates whatever reads it.
      * Replace the value with set() or update(): changing an object or array in place goes unnoticed.
      * @template T
@@ -222,7 +243,7 @@ function createHui() {
             if (Object.is(node.value, value)) {
                 if (typeof value === "object" && value !== null && !hasWarned) {
                     hasWarned = true;
-                    console.warn("hui: a signal received the same object it already had, so the page will not change. If you modified it in place, pass a copy instead: list.update(items => [...items, item])", value);
+                    warn("hui: a signal received the same object it already had, so the page will not change. If you modified it in place, pass a copy instead: list.update(items => [...items, item])", value);
                 }
                 return;
             }
@@ -275,7 +296,7 @@ function createHui() {
         read.toString = () => {
             if (!hasWarned) {
                 hasWarned = true;
-                console.warn("hui: a signal was used as text, so that text will not change. Pass the signal itself, p(\"Hi \", name), or a function that reads it, p(() => `Hi ${name()}`)");
+                warn("hui: a signal was used as text, so that text will not change. Pass the signal itself, p(\"Hi \", name), or a function that reads it, p(() => `Hi ${name()}`)");
             }
             return String(read.peek());
         };
@@ -328,6 +349,7 @@ function createHui() {
      */
     function flushUpdates() {
         isUpdateScheduled = false;
+        inspector?.flushing();
 
         for (let round = 0; pendingEffects.size > 0; round++) {
             if (round === MAX_UPDATE_ROUNDS) {
@@ -575,6 +597,8 @@ function createHui() {
         /** @type {Map<unknown, Row<T>>} */
         let rows = new Map();
         let hasWarned = false;
+        /** @type {ObserverNode | null} */
+        let listEffect = null; // Only for hui-dev.js: which list each row belongs to
 
         /**
          * Creates the element of an item, with a scope of its own. If the view fails, a comment takes its place.
@@ -585,6 +609,7 @@ function createHui() {
             const scope = createScope();
             /** @type {SignalNode<T>} */
             const node = { value: item, observers: new Set() };
+            inspector?.created(node, listEffect);
             try {
                 const element = runAs(null, scope, () => view(createRowSignal(node)));
                 if (!(element instanceof Element)) throw new Error("hui: the view of each() must return one element");
@@ -633,13 +658,15 @@ function createHui() {
             if (changedField === undefined) return;
 
             hasWarned = true;
-            console.warn(`hui: "${changedField}" was changed inside an item of each(), so its row will not change. Replace the item instead: list.update(items => items.map(item => item.id === id ? { ...item, ${changedField}: value } : item))`, item);
+            warn(`hui: "${changedField}" was changed inside an item of each(), so its row will not change. Replace the item instead: list.update(items => items.map(item => item.id === id ? { ...item, ${changedField}: value } : item))`, item);
         }
 
         // Rows outlive each update, so they belong to the list and not to its effect
         const listScope = createScope();
+        inspector?.created(listScope);
 
         return createRegion((start, end) => {
+            listEffect = currentObserver;
             const list = typeof items === "function" ? items() : items;
 
             runAs(null, listScope, () => {
@@ -651,7 +678,9 @@ function createHui() {
                 for (const item of list) {
                     const key = getKey(item);
                     if (nextRows.has(key)) {
-                        console.error(new Error(`hui: each() found a repeated key: ${String(key)}`));
+                        const error = new Error(`hui: each() found a repeated key: ${String(key)}`);
+                        console.error(error);
+                        inspector?.warned(error.message);
                         continue;
                     }
 
@@ -1820,7 +1849,7 @@ function createHui() {
     function newApp(component, selector = "#app") {
         const root = document.querySelector(selector);
         if (!root) {
-            console.warn(`hui: root element "${selector}" not found`);
+            warn(`hui: root element "${selector}" not found`);
             return () => {};
         }
 
@@ -1867,8 +1896,9 @@ function createHui() {
         option, table, thead, tbody, tr, th, td, dialog, render
     };
 
-    // Only for hui-dev.js, so it is not listed with the public names
+    // Only for hui-dev.js and for the optional files that report to it, so they are not listed with the public names
     Object.defineProperty(publicNames, "setInspector", { value: (/** @type {Inspector | null} */ nextInspector) => { inspector = nextInspector; } });
+    Object.defineProperty(publicNames, "getInspector", { value: () => inspector });
     return publicNames;
 }
 

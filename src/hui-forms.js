@@ -25,8 +25,8 @@
  * @property {number} [timeout] - Milliseconds that saving can take. After them, saveError() has an error whose name is "TimeoutError", although the server may have saved it anyway. By default, there is no limit.
  */
 
-/** @param {ReturnType<typeof createHui>} hui */
-function createHuiForms({ signal, computed, effect, untracked, each }) {
+/** @param {ReturnType<typeof createHui> & { getInspector: () => Inspector | null }} hui */
+function createHuiForms({ signal, computed, effect, untracked, each, getInspector }) {
     // The click on a button first takes the focus away from the field. If its error appeared at that moment,
     // it could move the button before the click ends, and the click would be lost
     let isPointerDown = false;
@@ -126,6 +126,8 @@ function createHuiForms({ signal, computed, effect, untracked, each }) {
          */
 
         const formId = ++formCount;
+        const creator = {}; // Tells hui-dev.js where the form was created
+        getInspector()?.created(creator);
         const saved = signal({ ...initial }); // To know if there are changes
         const values = signal({ ...initial });
 
@@ -538,13 +540,19 @@ function createHuiForms({ signal, computed, effect, untracked, each }) {
 
             /** @type {CheckResult} */
             const answer = { value: currentValue, message: null, isPending: false, hasFailed: false, promise: null };
+            const report = getInspector()?.requested("check", creator, { source: { [name]: currentValue } });
+            controller.signal.addEventListener("abort", () => report?.finished("cancelled"));
             const promise = (async () => {
                 try {
                     answer.message = await untracked(() => ask(currentValue, { signal: controller.signal })) || null;
+                    report?.finished("done");
                 } catch (reason) {
+                    report?.finished("failed", reason);
                     if (controller.signal.aborted) return;
                     answer.hasFailed = true; // The server will decide when saving
-                    console.warn(`hui: "${name}" could not be checked`, reason);
+                    const message = `hui: "${name}" could not be checked`;
+                    console.warn(message, reason);
+                    getInspector()?.warned(message);
                 }
                 if (!controller.signal.aborted) checks.update(current => ({ ...current, [name]: answer }));
             })();
@@ -591,6 +599,8 @@ function createHuiForms({ signal, computed, effect, untracked, each }) {
             const count = resetCount;
             const pendingChecks = Object.keys(check).map(startCheck).filter(Boolean);
             isSaving.set(true);
+            /** @type {RequestReport | undefined} */
+            let report;
             try {
                 if (pendingChecks.length > 0) {
                     await Promise.all(pendingChecks);
@@ -602,11 +612,14 @@ function createHuiForms({ signal, computed, effect, untracked, each }) {
                     }
                 }
 
+                report = getInspector()?.requested("save", creator);
                 const answer = await untracked(() => limitTime(async () => save(sent), timeout));
                 if (!Object.is(result.peek(), answer)) result.set(answer);
                 saved.set(sent); // What was written meanwhile is still unsaved
+                report?.finished("done");
                 return true;
             } catch (reason) {
+                report?.finished("failed", reason);
                 const hasKnownField = Object.keys(reason?.fields ?? {}).some(name => Object.hasOwn(sent, name));
                 if (hasKnownField) {
                     rejected.set(getMessagesByPath(reason.fields, sent));

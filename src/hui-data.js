@@ -98,8 +98,8 @@
  * @property {number} [delay] - Milliseconds to wait before showing "loading", so that fast answers do not make it flicker. By default, 0.
  */
 
-/** @param {ReturnType<typeof createHui>} hui */
-function createHuiData({ signal, computed, effect, onCleanup, untracked, when }) {
+/** @param {ReturnType<typeof createHui> & { getInspector: () => Inspector | null }} hui */
+function createHuiData({ signal, computed, effect, onCleanup, untracked, when, getInspector }) {
     /**
      * Who is waiting for a request.
      * @typedef {Object} RequestListener
@@ -115,6 +115,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when })
      * @property {boolean} isRetrying
      * @property {number} startedAt - In the order of "clock".
      * @property {AbortController} controller
+     * @property {RequestReport} [report] - Only with hui-dev.js.
      * @property {Promise<T> | null} promise
      */
 
@@ -137,6 +138,38 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when })
     let clock = 0; // Orders the requests and the confirmed previews
 
     /**
+     * Remembers where something that starts requests was created, for the panel of hui-dev.js.
+     * @returns {object} What identifies it.
+     */
+    function createCreator() {
+        const creator = {};
+        getInspector()?.created(creator);
+        return creator;
+    }
+
+    /**
+     * Tells hui-dev.js how a request ends.
+     * @param {RequestReport | undefined} report - Undefined without hui-dev.js.
+     * @param {Promise<unknown>} promise
+     * @param {AbortSignal} abortSignal
+     */
+    function reportEnd(report, promise, abortSignal) {
+        if (!report) return;
+        abortSignal.addEventListener("abort", () => report.finished("cancelled"));
+        promise.then(() => report.finished("done"), reason => report.finished("failed", reason));
+    }
+
+    /**
+     * Explains a problem in the console, and in the panel of hui-dev.js if it is loaded.
+     * @param {string} message
+     * @param {...unknown} values - What it is about.
+     */
+    function warn(message, ...values) {
+        console.warn(message, ...values);
+        getInspector()?.warned(message);
+    }
+
+    /**
      * Loads data, and loads it again whenever its source changes. Only the answer to the last request is shown.
      * @template S, T
      * @param {() => S} getSource - Reads the signals the data depends on. Nothing is loaded while it returns null, undefined or false.
@@ -145,6 +178,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when })
      * @returns {Resource<T>}
      */
     function resource(getSource, load, { keepPrevious = false, retries = 0, shouldRetry = () => true, delay = 0, cache, keepFresh = false, refreshEvery = 0, timeout = 0 } = {}) {
+        const creator = createCreator();
         const source = computed(getSource);
         const data = signal(/** @type {T | undefined} */ (undefined));
         const previews = signal(/** @type {{ change: (data: T) => T, confirmedAt: number }[]} */ ([]));
@@ -223,19 +257,23 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when })
         /**
          * Starts a request, which lasts while someone needs it.
          * @param {Exclude<S, null | undefined | false>} currentSource
+         * @param {boolean} isCached - The data of the cache is shown meanwhile.
          * @returns {SharedRequest<T>}
          */
-        function startRequest(currentSource) {
+        function startRequest(currentSource, isCached) {
             const controller = new AbortController();
             /** @type {SharedRequest<T>} */
             const request = { listeners: new Set(), isRetrying: false, startedAt: clock++, controller, promise: null };
+            request.report = getInspector()?.requested("load", creator, { source: currentSource, isCached });
 
-            const announceRetry = () => {
+            const announceRetry = (/** @type {unknown} */ reason) => {
                 request.isRetrying = true;
+                request.report?.retried(reason);
                 for (const { showRetry } of request.listeners) showRetry();
             };
             const run = (/** @type {AbortSignal} */ signal) => load(currentSource, { signal });
             request.promise = runWithRetries(run, { retries, shouldRetry, timeout }, controller.signal, announceRetry);
+            reportEnd(request.report, request.promise, controller.signal);
             request.promise.catch(async (reason) => {
                 if (controller.signal.aborted) return; // Nobody needs it
                 await null; // First, the parts of the page that wait for it show the error
@@ -253,7 +291,9 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when })
          * @returns {() => void} Stops waiting, and cancels the request if nobody else needs it.
          */
         function joinRequest(currentSource, store, key, isQuiet) {
-            const request = /** @type {SharedRequest<T> | undefined} */ (store?.requests.get(key)) ?? untracked(() => startRequest(currentSource));
+            const current = /** @type {SharedRequest<T> | undefined} */ (store?.requests.get(key));
+            current?.report?.shared();
+            const request = current ?? untracked(() => startRequest(currentSource, Boolean(store?.data.has(key))));
             store?.requests.set(key, request);
             const forgetRequest = () => {
                 if (store?.requests.get(key) === request) store.requests.delete(key);
@@ -379,7 +419,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when })
      * @param {(signal: AbortSignal) => R | Promise<R>} run
      * @param {{ retries: number, shouldRetry: (error: any) => boolean, timeout: number }} options
      * @param {AbortSignal} abortSignal
-     * @param {() => void} [announceRetry] - Runs before each new attempt.
+     * @param {(reason: unknown) => void} [announceRetry] - Runs before each new attempt, with the error of the last one.
      * @returns {Promise<R>}
      */
     async function runWithRetries(run, { retries, shouldRetry, timeout }, abortSignal, announceRetry = () => {}) {
@@ -388,8 +428,8 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when })
                 return await (timeout > 0 ? runWithLimit(run, timeout, abortSignal) : run(abortSignal));
             } catch (reason) {
                 if (abortSignal.aborted || attempt > retries || !shouldRetry(reason)) throw reason;
+                announceRetry(reason);
             }
-            announceRetry();
             await wait(RETRY_DELAY * attempt, abortSignal);
         }
     }
@@ -532,6 +572,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when })
      */
     function pagedResource(getSource, loadPage, options = {}) {
         const { retries: maxRetries = 0, shouldRetry = () => true, timeout = 0 } = options;
+        const creator = createCreator();
         /** @type {Resource<Page<I>>} */
         const firstPage = resource(getSource, (source, { signal }) => loadChecked(source, undefined, signal), { ...options, keepFresh: false, refreshEvery: 0 });
         const others = signal(/** @type {{ firstPage: Page<I> | undefined, pages: Page<I>[] }} */ ({ firstPage: undefined, pages: [] })); // The next pages, only valid after that first page
@@ -587,7 +628,10 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when })
             error.set(null);
             try {
                 const run = (/** @type {AbortSignal} */ signal) => loadChecked(source, cursor, signal);
-                const page = await untracked(() => runWithRetries(run, { retries: maxRetries, shouldRetry, timeout }, current.signal));
+                const report = getInspector()?.requested("load more", creator, { source });
+                const request = untracked(() => runWithRetries(run, { retries: maxRetries, shouldRetry, timeout }, current.signal, reason => report?.retried(reason)));
+                reportEnd(report, request, current.signal);
+                const page = await request;
                 if (controller !== current) return false;
                 others.set({ firstPage: first, pages: [...pages.peek().slice(1), page] });
                 return true;
@@ -645,6 +689,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when })
     function action(save, { preview, parallel = false, timeout = 0, cancelable = false } = {}) {
         /** @type {Set<AbortController>} */
         const controllers = new Set(); // One for each run
+        const creator = createCreator();
         const runCount = signal(0);
         const isRunning = computed(() => runCount() > 0);
         const result = signal(/** @type {any} */ (undefined));
@@ -663,15 +708,18 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when })
             error.set(null);
             /** @type {Preview[]} */
             let previews = [];
+            const report = getInspector()?.requested("save", creator, { source: args.length > 1 ? args : args[0] });
             try {
                 previews = [untracked(() => preview?.(...args)) ?? []].flat();
                 const start = (/** @type {AbortSignal} */ signal) => cancelable ? save(...args, { signal }) : save(...args);
                 const mustLimit = cancelable || timeout > 0;
                 replace(result, await untracked(() => mustLimit ? runWithLimit(start, timeout, controller.signal) : start(controller.signal)));
                 for (const { confirm } of previews) confirm();
+                report?.finished("done");
                 return true;
             } catch (reason) {
                 for (const { undo } of previews) undo();
+                report?.finished(controller.signal.aborted ? "cancelled" : "failed", reason);
                 if (controller.signal.aborted) return false; // The user cancelled it: it is not an error
                 error.set(reason);
                 announceError(reason);
@@ -737,7 +785,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when })
             try {
                 return JSON.parse(text);
             } catch {
-                console.warn(`hui: what is stored in "${key}" is not valid, so its initial value is used`);
+                warn(`hui: what is stored in "${key}" is not valid, so its initial value is used`);
                 return initialValue;
             }
         };
@@ -750,7 +798,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when })
                 if (nextValue === undefined) storage.removeItem(key);
                 else storage.setItem(key, JSON.stringify(nextValue));
             } catch (reason) {
-                console.warn(`hui: "${key}" could not be stored, so it will be lost when the page is closed`, reason);
+                warn(`hui: "${key}" could not be stored, so it will be lost when the page is closed`, reason);
             }
         };
 
@@ -851,6 +899,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when })
      */
     function liveSignal(initialValue, connect) {
         const value = signal(initialValue);
+        const creator = createCreator();
 
         effect(() => {
             let isOpen = true;
@@ -860,8 +909,10 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when })
                 (change) => { if (isOpen) value.update(change); }
             );
             if (typeof close !== "function") throw new Error("hui: liveSignal() needs a function that returns how to close the connection: () => socket.close()");
+            const report = getInspector()?.requested("connection", creator);
             onCleanup(() => {
                 isOpen = false;
+                report?.finished("closed");
                 close();
             });
         });

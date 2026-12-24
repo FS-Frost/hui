@@ -1797,15 +1797,23 @@ function testing() {
 
 function debugging() {
     return docsSection("debugging", sectionTitle("Large Apps", "Finding Mistakes"),
-        lead(withCode("`hui-dev.js` adds a panel that lists what happens: which signal changed, its previous and new values, and how many parts of the page were updated. It draws a box around them for a moment.", INLINE_CODE)),
+        lead(withCode("`hui-dev.js` adds a panel that answers four questions: what has changed, why the page shows something, what is being requested, and what hui warns about.", INLINE_CODE)),
         codeBlock(`<script src="./hui.js"></script>
 <script src="./hui-dev.js"></script> <!-- only while you develop -->
 <script src="./app.js"></script>`, "index.html"),
         div({ class: "mt-4" }, codeBlock(`// With modules, in the first line
 import "./hui-dev.module.js";
 import { newApp } from "./hui.module.js";`, "main.js")),
+        ul({ class: "mt-4 mb-4 list-disc list-inside space-y-1.5 text-sm text-slate-600 dark:text-slate-300" },
+            li(strong("Changes"), withCode(" — Only what is different in each signal, such as `[0].completed: true → false`, how long hui took to update the page, and which components were updated. Point at one to see it in the page, or open a change to see the whole values.")),
+            li(strong("Inspect"), withCode(" — Press it and choose something in the page. The panel tells which component created it, which signals it reads with their values, and how many times it was updated. That click does not reach your app, and Escape cancels it. For something that never changes, it explains the closest part that contains it and can change.")),
+            li(strong("Requests"), withCode(" — The last 50 loads, saves and connections, with their state, time, retries and error, and if they were shared or data of the cache was shown meanwhile.")),
+            li(strong("Warnings"), withCode(" — What hui also writes in the console."))
+        ),
         div({ class: "mt-4" },
-            note(withCode("The names come from your code: `const search = signal(\"\")` appears as `search (users.js:22)`, and the state of a resource as `users.isLoading`.")),
+            note("The panel can be moved by its header, resized from its top left corner, filtered and paused. The changes of the signals that hui uses to work are hidden: check \"Internal\" to see them."),
+            note("It only shows what happens, and never changes how your app behaves. While a modal dialog is open, the browser blocks the rest of the page, including the panel."),
+            note(withCode("The names come from your code: `const search = signal(\"\")` appears as `search (users.js:22)`, and the state of a resource as `users.isLoading`. If your code is compressed, the names can be wrong.")),
             note(withCode("When something fails, it tells the component and the ones that contain it, such as `userRow (users.js:9) in usersPage (users.js:41)`.")),
             note("If too many parts are updated, a signal is probably read too far out: move the function that reads it closer to the text or class that needs it."),
             note("Do not publish it: it slows the page down and shows your data."),
@@ -1893,7 +1901,7 @@ function internals() {
         ]),
 
         title("The other files"),
-        note(withCode("They only use the public functions of `hui.js`, as your app could do. The exception is `hui-dev.js`, which receives what happens through `setInspector()`.")),
+        note(withCode("They only use the public functions of `hui.js`, as your app could do. The exception is `hui-dev.js`, which receives what happens through `setInspector()`. The files with requests also tell it when each one starts and ends, only if it is loaded.")),
 
         title("Every function"),
         note("This list comes from the comments of the source code. Open a file to see its functions:"),

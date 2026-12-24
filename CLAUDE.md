@@ -17,7 +17,7 @@ Reactive HTML UI framework for simple web applications.
 - `src/hui-list.js`: Optional. `virtualList()`, for lists of thousands of rows of the same height.
 - `src/hui-dialog.js`: Optional. `openDialog()`: opens a dialog and waits for its answer. `hui-router.js` sends the event `hui-navigate` to close it when the screen changes.
 - `src/hui-test.js`: Optional. `mountTest()`, to test components as a person would use them.
-- `src/hui-dev.js`: Only for development. A panel with what changes in the page. The core reports to it through `setInspector()`, and must cost nothing without it.
+- `src/hui-dev.js`: Only for development. A panel with what changes in the page. It only shows what happens: it never changes how the app behaves. The core and the optional files report to it through `setInspector()`, without new public names, and must cost nothing without it.
 - `src/hui-*.module.js`: ES modules of the optional files.
 - `src/hui-v1.js`: Previous version with `render()`. Not maintained.
 - `tests/`: Tests that run in the browser. Open `tests/index.html`, or run `node tests/run.js`. GitHub runs them before publishing (`.github/workflows/deploy.yml`). `tests/dev.html` is the page for the tests of `hui-dev.js`.

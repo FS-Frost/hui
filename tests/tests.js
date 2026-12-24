@@ -2518,6 +2518,169 @@ test("hui-dev: tells which component has an error, and names what is inside a re
     equal([/, in profile \(dev\.js:\d+\) in devPage \(dev\.js:\d+\)$/.test(last), view.document.getElementById("hui-dev").shadowRoot.getElementById("open").className], [true, "failed"]);
 });
 
+// Opens that page as an app with room for the panel
+async function openDevPanel() {
+    const { view } = await openDevPage();
+    Object.assign(view.frameElement.style, { width: "1000px", height: "800px" });
+    await settle(100);
+    const root = view.document.getElementById("hui-dev").shadowRoot;
+    const get = (id) => root.getElementById(id);
+    const readList = (id) => [...get(id).children].filter(item => !item.hidden).map(item => item.textContent);
+    get("open").click();
+    return { view, get, readList };
+}
+
+// Points at an element with the mode "Inspect", as a person would
+async function inspect({ view, get }, selector) {
+    get("inspect").click();
+    const { left, top, width, height } = view.document.querySelector(selector).getBoundingClientRect();
+    get("cover").dispatchEvent(new view.MouseEvent("click", { bubbles: true, composed: true, clientX: left + Math.min(width, 40) / 2, clientY: top + height / 2 }));
+    await settle(100);
+}
+
+test("hui-dev: shows only what is different, and the component of each part", async () => {
+    const { view, get, readList } = await openDevPanel();
+    view.tasks.update(list => list.map(task => task.id === 1 ? { ...task, text: "Paint the door" } : task));
+    await settle(100);
+    const [last] = readList("changes");
+    equal([/tasks \(dev\.js:\d+\): \[0\]\.text: "Paint" → "Paint the door"/.test(last), last.includes("2 parts updated: "), last.includes("taskList"), last.includes("taskRow"), /^\d\d:\d\d:\d\d · [\d.]+ ms/.test(last)], [true, true, true, true, true]);
+
+    view.tasks.update(list => [...list, { id: 3, text: "Read", isDone: false }]);
+    await settle(100);
+    equal(readList("changes")[0].includes('+1 item: {"id":3'), true);
+
+    const change = get("changes").querySelector("details");
+    change.open = true;
+    await settle(100);
+    equal(change.querySelector("pre").textContent.includes('"text": "Read"'), true);
+});
+
+test("hui-dev: hides the internal changes of hui until they are asked for", async () => {
+    const { view, get, readList } = await openDevPanel();
+    const readNames = () => [...get("changes").querySelectorAll("li:not([hidden]) details:not([hidden]) .name")].map(name => name.textContent);
+    view.search.set("b");
+    await settle(100);
+    equal([readList("changes")[0].includes("search (dev.js:"), readNames().some(name => name.startsWith("found.isLoading"))], [true, false]);
+    equal(get("note").textContent.includes("internal"), true);
+    get("internal").click();
+    equal([readNames().some(name => name.startsWith("found.isLoading")), readList("changes").length], [true, get("changes").children.length]);
+});
+
+test("hui-dev: filters and pauses the list", async () => {
+    const { view, get, readList } = await openDevPanel();
+    view.document.querySelector("button").click();
+    view.tasks.update(list => list.slice(1));
+    await settle(100);
+    get("filter").value = "PAINT";
+    get("filter").dispatchEvent(new view.Event("input"));
+    equal([readList("changes").length, readList("changes")[0].includes('−1 item: {"id":1'), get("note").textContent.includes("hidden by the filter")], [1, true, true]);
+
+    get("filter").value = "";
+    get("filter").dispatchEvent(new view.Event("input"));
+    const { length } = readList("changes");
+    get("pause").click();
+    view.document.querySelector("button").click();
+    await settle(100);
+    equal(readList("changes").length, length);
+    get("pause").click();
+    view.document.querySelector("button").click();
+    await settle(100);
+    equal(readList("changes").length, length + 1);
+});
+
+test("hui-dev: inspecting tells the component, the signals and the updates, without a click for the app", async () => {
+    const panel = await openDevPanel();
+    const { view, get } = panel;
+    let clicks = 0;
+    view.document.addEventListener("click", event => { if (event.composedPath()[0] === get("cover")) clicks++; }, true);
+    await inspect(panel, "#task-1");
+    const text = get("inspection").textContent;
+    equal([clicks, /Created by taskRow \(dev\.js:\d+\) in taskList/.test(text), text.includes("an item of pendingTasks (dev.js:"), text.includes("tasks (dev.js:"), text.includes("updated 0 times"), text.includes('"Paint"')], [0, true, true, true, true, true]);
+
+    view.tasks.update(list => list.map(task => task.id === 1 ? { ...task, text: "Rest" } : task));
+    await settle(100);
+    equal([get("inspection").textContent.includes("updated 1 time "), get("inspection").textContent.includes('"Rest"')], [true, true]);
+
+    view.tasks.set([]);
+    await settle(100);
+    equal(get("inspection").textContent.includes("no longer in the page"), true);
+
+    await inspect(panel, "#fixed");
+    equal(get("inspection").textContent.includes("Nothing here can change"), true);
+});
+
+test("hui-dev: Escape stops inspecting, and the app does not receive it", async () => {
+    const { view, get } = await openDevPanel();
+    let keys = 0;
+    view.document.addEventListener("keydown", () => keys++);
+    const press = () => view.document.body.dispatchEvent(new view.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    get("inspect").click();
+    press();
+    equal([get("cover").hidden, keys], [true, 0]);
+    press();
+    equal(keys, 1);
+});
+
+test("hui-dev: lists the requests with their state, retries, cache and errors", async () => {
+    const { view, get, readList } = await openDevPanel();
+    get("requests-tab").click();
+    const last = () => readList("requests")[0];
+    const { requests } = view.eval("({ requests })");
+    equal([/found \(dev\.js:\d+\) load "a"/.test(last()), last().includes("in progress")], [true, true]);
+    requests[0].reject(new Error("No connection"));
+    await settle(100);
+    equal([last().includes("in progress · 1 retry"), last().includes("No connection")], [true, true]);
+    await settle(700);
+    requests[1].resolve("Ana");
+    await settle(100);
+    equal([/done · [\d.]+ (ms|s) · 1 retry/.test(last()), last().includes("No connection")], [true, false]);
+
+    view.search.set("b");
+    await settle(100);
+    view.search.set("a");
+    await settle(100);
+    equal([last().includes("in progress · shown from the cache meanwhile"), readList("requests")[1].includes("cancelled")], [true, true]);
+
+    view.removal.run(7);
+    await settle();
+    equal(/removal \(dev\.js:\d+\) save 7/.test(last()), true);
+    view.removal.cancel();
+    await view.contact.submit();
+    await settle(100);
+    equal([/contact \(dev\.js:\d+\) save.*failed.*Rejected/.test(last()), readList("requests")[1].includes("cancelled")], [true, true]);
+});
+
+test("hui-dev: shows the warnings of hui, and counts the repeated ones", async () => {
+    const { view, get, readList } = await openDevPanel();
+    view.console.warn = () => {};
+    view.console.error = () => {};
+    view.eval("function careless() { const list = signal([]); list.set(list.peek()); } careless(); careless();");
+    view.tasks.set([{ id: 1, text: "a" }, { id: 1, text: "b" }]);
+    await settle(100);
+    get("warnings-tab").click();
+    const [repeatedKey, sameObject] = readList("warnings");
+    equal([repeatedKey.includes("repeated key: 1"), sameObject.includes("a signal received the same object"), sameObject.includes("×2")], [true, true, true]);
+});
+
+test("hui-dev: moves and resizes with the keyboard, and remembers it", async () => {
+    const { view, get } = await openDevPanel();
+    const read = () => { const { left, top, width, height } = get("panel").getBoundingClientRect(); return [left, top, width, height]; };
+    const press = (id, key) => get(id).dispatchEvent(new view.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    const [left, top, width, height] = read();
+    press("move", "ArrowLeft");
+    press("move", "ArrowUp");
+    equal(read(), [left - 20, top - 20, width, height]);
+    press("resize", "ArrowLeft");
+    equal(read(), [left - 40, top - 20, width + 20, height]);
+    equal(JSON.parse(view.sessionStorage.getItem("hui-dev-panel")).box.width, width + 20);
+    view.sessionStorage.removeItem("hui-dev-panel");
+    view.sessionStorage.removeItem("hui-dev");
+});
+
+test("hui-dev: without it, the core does not report anything", () => {
+    equal([hui.getInspector(), Object.keys(hui).includes("getInspector")], [null, false]);
+});
+
 // --- Documentation ---
 
 const SOURCE_FILES = ["hui.js", "hui-data.js", "hui-router.js", "hui-forms.js", "hui-list.js", "hui-dialog.js", "hui-test.js", "hui-dev.js"];
