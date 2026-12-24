@@ -1208,6 +1208,139 @@ test("router: Back returns to the same position, even if the data arrives later"
     window.scrollTo(0, 0);
 });
 
+// --- Screens on demand ---
+
+// A file that arrives when the test decides
+function createFile(exports) {
+    const file = { downloads: 0, finish: null, fail: null };
+    file.load = () => {
+        file.downloads++;
+        return new Promise((resolve, reject) => {
+            file.finish = async () => { resolve(exports); await settle(); flushUpdates(); };
+            file.fail = async (message) => { reject(new Error(message)); await settle(); flushUpdates(); };
+        });
+    };
+    return file;
+}
+
+test("lazy: keeps the previous screen until the new one is ready, and downloads it once", async () => {
+    const file = createFile({ usersPage: ({ id }) => p(`user ${id}`) });
+    const routes = { "/": () => p("home"), "/users/:id": lazy(file.load, "usersPage") };
+    await withRouter("/", { routes }, async (router) => {
+        equal([file.downloads, router.isLoading()], [0, false]);
+        const isOpen = router.navigate("/users/5");
+        await settle();
+        equal([sandbox.textContent, address(), router.isLoading(), file.downloads], ["home", "/", true, 1]);
+        await file.finish();
+        equal([await isOpen, sandbox.textContent, address(), router.isLoading()], [true, "user 5", "/users/5", false]);
+        await router.navigate("/");
+        await router.navigate("/users/6");
+        equal([sandbox.textContent, file.downloads], ["user 6", 1]);
+    });
+});
+
+test("lazy: the first screen and its layout are downloaded at the same time", async () => {
+    const layoutFile = createFile({ default: (params, view) => section("section: ", view) });
+    const file = createFile({ default: () => "notes" });
+    const routes = { "/users/:id": { layout: lazy(layoutFile.load), routes: { "/notes": lazy(file.load) } } };
+    await withRouter("/users/5/notes", { routes }, async (router) => {
+        equal([layoutFile.downloads, file.downloads, router.isLoading()], [1, 1, true]);
+        await layoutFile.finish();
+        equal([sandbox.textContent, router.isLoading()], ["section: ", true]);
+        await file.finish();
+        equal([sandbox.textContent, router.isLoading()], ["section: notes", false]);
+    });
+});
+
+test("lazy: only the last navigation opens its screen", async () => {
+    const slow = createFile({ default: () => p("slow") });
+    let goTo;
+    let router;
+    const routes = { "/": () => { goTo = router.navigateFromHere(); return p("home"); }, "/list": () => p("list"), "/slow": lazy(slow.load) };
+    await withRouter("/list", { routes }, async (current) => {
+        router = current;
+        await router.navigate("/");
+        const isSlowOpen = router.navigate("/slow");
+        await settle();
+        equal(await goTo("/list"), false); // The user is already going somewhere else
+        await router.navigate("/list");
+        await slow.finish();
+        equal([await isSlowOpen, sandbox.textContent, address(), router.isLoading()], [false, "list", "/list", false]);
+    });
+});
+
+test("lazy: Back also waits, and can be followed by another navigation", async () => {
+    const file = createFile({ default: () => p("lazy") });
+    const routes = { "/a": lazy(file.load), "/b": () => p("b"), "/c": () => p("c") };
+    let isRedirected = true;
+    const canEnter = ({ path }) => path === "/a" && isRedirected ? "/b" : true;
+    await withRouter("/c", { routes, canEnter }, async (router) => {
+        // A step of the history with a screen that is not downloaded yet
+        history.replaceState({ huiIndex: 0 }, "", `${APP_ROOT}/a`);
+        history.pushState({ huiIndex: 1 }, "", `${APP_ROOT}/c`);
+        isRedirected = false;
+        await goBack();
+        equal([sandbox.textContent, address(), router.isLoading()], ["c", "/a", true]);
+        await router.navigate("/b");
+        await file.finish();
+        equal([sandbox.textContent, address(), history.state.huiIndex], ["b", "/b", 1]);
+        await goBack();
+        equal([sandbox.textContent, address()], ["lazy", "/a"]);
+    });
+});
+
+test("lazy: a failed download shows onError, and can be tried again", async () => {
+    const file = createFile({ default: () => p("ready") });
+    const routes = { "/": () => p("home"), "/lazy": lazy(file.load) };
+    const onError = (error, retry) => button(error.message).$onClick(retry);
+    await withRouter("/", { routes, onError }, async (router) => {
+        router.navigate("/lazy");
+        await settle();
+        await file.fail("offline");
+        equal([sandbox.textContent, address(), router.isLoading(), file.downloads], ["offline", "/lazy", false, 1]);
+        find("button").click();
+        flushUpdates();
+        equal([router.isLoading(), file.downloads], [true, 2]);
+        await file.finish();
+        equal([sandbox.textContent, router.isLoading()], ["ready", false]);
+    });
+});
+
+test("lazy: a protected screen is not downloaded", async () => {
+    const secret = createFile({ default: () => p("secret") });
+    const login = createFile({ default: () => p("login") });
+    const hasSession = signal(false);
+    const routes = { "/": () => p("home"), "/secret": lazy(secret.load), "/login": lazy(login.load) };
+    const canEnter = ({ path }) => path !== "/secret" || hasSession() ? true : "/login";
+    await withRouter("/", { routes, canEnter }, async (router) => {
+        const isOpen = router.navigate("/secret");
+        await settle();
+        equal([sandbox.textContent, secret.downloads, login.downloads], ["home", 0, 1]);
+        await login.finish();
+        await isOpen;
+        equal([sandbox.textContent, address()], ["login", "/login"]);
+    });
+});
+
+test("lazy: works without a router, and explains a wrong name", async () => {
+    const file = createFile({ chart: (text) => p(text) });
+    const wrongFile = createFile({ chart: () => null });
+    const chart = lazy(file.load, "chart");
+    const wrong = lazy(wrongFile.load, /** @type {any} */ ("other"));
+    mount(() => div(chart("one"), chart("two"), guard(() => wrong(), error => error.message)));
+    equal([sandbox.textContent, file.downloads], ["", 1]);
+    await file.finish();
+    await wrongFile.finish();
+    equal(sandbox.textContent, 'onetwohui: lazy() did not find the component "other" in the file');
+});
+
+test("lazy: the real files of the browser", async () => {
+    const page = lazy(() => import("../src/hui.module.js"), "p");
+    mount(() => div(page("hello")));
+    for (let count = 0; count < 50 && sandbox.textContent === ""; count++) await settle(20);
+    equal(sandbox.textContent, "hello");
+});
+
 // --- hui-forms ---
 
 function createTestForm(options = {}) {

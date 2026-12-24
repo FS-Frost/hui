@@ -31,7 +31,73 @@
 function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flushUpdates, guard, p }) {
     const RESTORED_ROUTE = "hui-route"; // 404.html passes the requested route in this query parameter
     const MAX_SCROLL_WAIT = 3000; // Milliseconds that the data of a screen can take to restore its position
+    const MAX_REDIRECTS = 10;
     const LEAVE_MESSAGE = "You have unsaved changes. Leave this page?";
+
+    /**
+     * A component whose file is downloaded the first time it is needed:
+     * "/users": lazy(() => import("./pages/users.js"), "usersPage").
+     * The router keeps the previous screen until the new one is ready.
+     * @template Module
+     * @param {() => Promise<Module>} load
+     * @param {keyof Module & string} [name] - The name that the file exports. By default, its default export.
+     * @returns {(...args: any[]) => Child}
+     */
+    function lazy(load, name) {
+        const result = signal(null); // { component } or { error }, null while it is downloading
+        let request = null;
+        let isErrorShown = false; // Then, the next use downloads it again
+
+        const hasResult = () => result.peek() !== null && !isErrorShown;
+
+        async function download() {
+            try {
+                const module = /** @type {any} */ (await load());
+                const component = module?.[name ?? "default"];
+                if (typeof component !== "function") {
+                    throw new Error(`hui: lazy() did not find the component "${name ?? "default"}" in the file`);
+                }
+                result.set({ component });
+            } catch (error) {
+                result.set({ error });
+            }
+        }
+
+        // It never fails: the error appears where the component is used
+        function start() {
+            if (isErrorShown) {
+                isErrorShown = false;
+                request = null;
+                result.set(null);
+            }
+            request ??= download();
+            return request;
+        }
+
+        function component(...args) {
+            start();
+            return () => {
+                const current = result();
+                if (!current) return null;
+                if (current.component) return untracked(() => current.component(...args));
+                isErrorShown = true;
+                throw current.error;
+            };
+        }
+
+        return Object.assign(component, { huiLazy: { hasResult, start, isDownloading: () => result() === null } });
+    }
+
+    // Returns null if there is nothing to download
+    function downloadParts(screen) {
+        const parts = getLazyParts(screen).filter(part => !part.hasResult());
+        return parts.length > 0 ? Promise.all(parts.map(part => part.start())) : null;
+    }
+
+    // The parts of a screen that are downloaded when needed
+    function getLazyParts({ component, layouts }) {
+        return [...layouts.map(({ layout }) => layout), component].flatMap(part => part.huiLazy ?? []);
+    }
 
     /**
      * Shows a component for each address. Links inside the app change the screen without loading the page again.
@@ -52,6 +118,9 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
         let isFirstScreen = true;
         let isFocusPending = false;
 
+        const isPreparing = signal(false); // Downloading the screen of a navigation
+        let navigationId = 0; // Only the last navigation opens its screen
+
         // --- Current address ---
 
         const storageKey = `hui-router ${root}`;
@@ -70,16 +139,10 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
         const location = signal(readLocation());
         const path = computed(() => location().path);
         const match = computed(() => findRoute(path()));
-        const query = computed(() => /** @type {Record<string, string>} */ (Object.fromEntries(new URLSearchParams(location().search))));
+        const query = computed(() => readQuery(location().search));
 
         // True, or the address to go to instead
-        const permission = computed(() => {
-            const { route, params } = match();
-            const { url, path } = location();
-            const answer = canEnter({ url, path, route, params, query: query() });
-            if (answer === true || typeof answer === "string") return answer;
-            throw new Error("hui: canEnter() must return true or the address to go to instead");
-        });
+        const permission = computed(() => askPermission(location().url, match(), query()));
 
         // It only changes with the path, so a new query keeps the screen
         const screen = computed(() => permission() === true ? match() : null);
@@ -92,8 +155,17 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
             if (target.url === location.peek().url) {
                 throw new Error(`hui: canEnter() redirects ${target.url} to itself`);
             }
-            untracked(() => open(target, true));
+            untracked(() => {
+                cancelNavigation();
+                open(target, true);
+            });
         });
+
+        function askPermission(url, { path, route, params }, query) {
+            const answer = canEnter({ url, path, route, params, query });
+            if (answer === true || typeof answer === "string") return answer;
+            throw new Error("hui: canEnter() must return true or the address to go to instead");
+        }
 
         function readLocation() {
             const { pathname, search, hash } = window.location;
@@ -148,11 +220,53 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
         // Changes the address without asking anything
         function open(target, mustReplace) {
             const isSameAddress = target.url === location.peek().url;
+            const isNewStep = !mustReplace && !isSameAddress;
             stopScrolling();
             scrollPositions.set(historyIndex, window.scrollY);
-            if (!mustReplace && !isSameAddress) historyIndex++;
-            history[mustReplace || isSameAddress ? "replaceState" : "pushState"]({ huiIndex: historyIndex }, "", root + target.url);
+            historyIndex = getBrowserIndex() + (isNewStep ? 1 : 0);
+            history[isNewStep ? "pushState" : "replaceState"]({ huiIndex: historyIndex }, "", root + target.url);
             if (!isSameAddress) location.set(target);
+        }
+
+        // While Back downloads its screen, the browser is already in another step of the history
+        function getBrowserIndex() {
+            return history.state?.huiIndex ?? historyIndex;
+        }
+
+        // Downloads what the screen needs, so that the current one stays until then. False if another navigation started.
+        async function prepare(target) {
+            const id = ++navigationId;
+            const download = downloadParts(findDestination(target));
+            isPreparing.set(download !== null);
+            if (!download) return true;
+
+            await download;
+            if (id !== navigationId) return false;
+            isPreparing.set(false);
+            return true;
+        }
+
+        function cancelNavigation() {
+            navigationId++;
+            isPreparing.set(false);
+        }
+
+        // Follows canEnter(), so as not to download a screen that the user cannot see
+        function findDestination(target) {
+            const nothing = { component: notFound, layouts: [] };
+            if (compiledRoutes.every(route => getLazyParts(route).length === 0)) return nothing;
+
+            try {
+                for (let count = 0; count < MAX_REDIRECTS; count++) {
+                    const found = findRoute(target.path);
+                    const answer = untracked(() => askPermission(target.url, found, readQuery(target.search)));
+                    if (answer === true) return found;
+                    target = parse(answer);
+                }
+            } catch {
+                // It will fail again when the address opens, where the error is shown
+            }
+            return nothing;
         }
 
         async function canLeave(target) {
@@ -181,7 +295,9 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
             return () => key() && untracked(() => showLevel(screen.peek(), depth));
         }
 
-        function showLevel({ component, params, layouts }, depth) {
+        function showLevel(current, depth) {
+            const { component, params, layouts } = current;
+            downloadParts(current); // All at the same time, instead of the screen after its layout
             const group = layouts[depth];
             const build = () => group ? group.layout(group.params, createLevelView(depth + 1)) : component(params);
             const start = document.createComment("");
@@ -197,9 +313,17 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
             const isFirst = isFirstScreen;
             isFirstScreen = false;
 
-            queueMicrotask(() => { // Once it is in the page
+            queueMicrotask(async () => { // Once it is in the page
                 isFocusPending = false;
-                if (!isFirst) focusScreen(start, end);
+                if (isFirst) return;
+
+                // After a redirect, the screen can still be downloading
+                const parts = getLazyParts(match.peek()).filter(part => part.isDownloading());
+                if (parts.length > 0) {
+                    await Promise.all(parts.map(part => part.start()));
+                    flushUpdates();
+                }
+                focusScreen(start, end);
             });
         }
 
@@ -225,11 +349,15 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
          * Goes to an address of the app.
          * @param {string} to - Such as "/users/5?tab=notes".
          * @param {{ replace?: boolean }} [options] - replace: Back does not return to the current address.
-         * @returns {Promise<boolean>} False if the user decided to stay.
+         * @returns {Promise<boolean>} False if the user decided to stay, or went somewhere else meanwhile.
          */
         async function navigate(to, { replace = false } = {}) {
             const target = parse(to);
-            if (isAskingToLeave || !await canLeave(target)) return false;
+            if (isAskingToLeave || !await prepare(target)) return false;
+            if (!await canLeave(target)) {
+                undoBack();
+                return false;
+            }
 
             const previousPath = path.peek();
             open(target, replace);
@@ -240,14 +368,14 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
 
         /**
          * Returns a navigate() that does nothing once the current screen is closed: a save that finishes late
-         * must not move the user, who is already somewhere else. Call it inside a component.
+         * must not move the user, who is already somewhere else or on the way. Call it inside a component.
          */
         function navigateFromHere() {
             let isHere = true;
             onCleanup(() => { isHere = false; });
 
             /** @type {typeof navigate} */
-            return async (to, options) => isHere ? navigate(to, options) : false;
+            return async (to, options) => isHere && !isPreparing.peek() ? navigate(to, options) : false;
         }
 
         function scrollToTarget(target, previousPath) {
@@ -293,18 +421,24 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
                 history.replaceState({ huiIndex: historyIndex + 1 }, "");
             }
 
-            if (await canLeave(readLocation())) {
-                stopScrolling();
-                scrollPositions.set(historyIndex, window.scrollY);
-                historyIndex = history.state?.huiIndex ?? historyIndex;
-                const current = readLocation();
-                if (current.url !== location.peek().url) location.set(current);
-                flushUpdates();
-                restoreScroll(scrollPositions.get(historyIndex));
-                return;
-            }
+            const target = readLocation();
+            if (!await prepare(target)) return;
+            if (!await canLeave(target)) return undoBack();
 
-            const steps = historyIndex - (history.state?.huiIndex ?? historyIndex);
+            stopScrolling();
+            scrollPositions.set(historyIndex, window.scrollY);
+            historyIndex = getBrowserIndex();
+
+            // The previous screen could change its query while this one was downloading
+            if (readLocation().url !== target.url) history.replaceState(history.state, "", root + target.url);
+            if (target.url !== location.peek().url) location.set(target);
+            flushUpdates();
+            restoreScroll(scrollPositions.get(historyIndex));
+        }
+
+        // The user stays, so the browser returns to the address of the current screen
+        function undoBack() {
+            const steps = historyIndex - getBrowserIndex();
             if (steps === 0) return;
             isUndoingBack = true;
             history.go(steps);
@@ -377,6 +511,14 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
              */
             href: (to) => root + parse(to).url,
 
+            /**
+             * True while a screen made with lazy() is downloading, for example to show a bar.
+             */
+            isLoading() {
+                const current = screen();
+                return isPreparing() || (current !== null && getLazyParts(current).some(part => part.isDownloading()));
+            },
+
             /** The current path, such as "/users/5". */
             path: () => path(),
 
@@ -441,6 +583,7 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
 
             /** Stops following the address. */
             stop() {
+                cancelNavigation();
                 announcer.remove();
                 stopRedirects();
                 stopListening();
@@ -480,6 +623,11 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
         const { pathname, search, hash } = new URL(`http://app${to}`);
         const path = pathname.replace(/\/{2,}/g, "/").replace(/(.)\/$/, "$1");
         return { url: path + search + hash, path, search, hash };
+    }
+
+    /** @returns {Record<string, string>} */
+    function readQuery(search) {
+        return Object.fromEntries(new URLSearchParams(search));
     }
 
     function splitPath(path) {
@@ -529,10 +677,14 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
         }
     }
 
-    return { createRouter };
+    return { createRouter, lazy };
 }
 
 if (!globalThis.hui) throw new Error("hui: load hui.js before hui-router.js");
 if (!globalThis.hui.createRouter) Object.assign(globalThis.hui, createHuiRouter(globalThis.hui));
 
 var { createRouter } = /** @type {ReturnType<typeof createHuiRouter>} */ (globalThis.hui);
+
+// Not declared with var, so that existing scripts can still use this name for themselves
+/** @type {ReturnType<typeof createHuiRouter>["lazy"]} */
+globalThis.lazy = globalThis.hui.lazy;
