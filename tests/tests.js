@@ -556,7 +556,7 @@ test("render: explains how to migrate", () => {
 });
 
 test("module: shares its signals with the script", async () => {
-    const files = ["../src/hui.module.js", "../src/hui-data.module.js", "../src/hui-router.module.js", "../src/hui-forms.module.js"];
+    const files = ["../src/hui.module.js", "../src/hui-data.module.js", "../src/hui-router.module.js", "../src/hui-forms.module.js", "../src/hui-list.module.js"];
     const modules = Object.assign({}, ...await Promise.all(files.map(file => import(file))));
     const missing = Object.keys(hui).filter(name => modules[name] !== hui[name]);
     equal(missing, ["render"]);
@@ -1458,6 +1458,98 @@ test("form: the error of a field waits until the click that leaves it ends", asy
     document.dispatchEvent(new Event("pointerup"));
     await settle(5);
     equal(find("#mail-error").textContent, "Invalid email");
+});
+
+// --- hui-list ---
+
+const createItems = (count) => Array.from({ length: count }, (_, id) => ({ id, name: `row ${id}` }));
+const showItem = (item) => div(input(), span(() => item().name));
+
+function scrollList(top) {
+    const list = find("[role=list]");
+    list.scrollTop = top;
+    list.dispatchEvent(new Event("scroll"));
+    return list;
+}
+
+// The rows that should be visible and are not in their place
+function findGaps() {
+    const list = find("[role=list]");
+    const top = list.getBoundingClientRect().top;
+    const missing = [];
+    for (let index = Math.floor(list.scrollTop / 40); index * 40 < list.scrollTop + 400; index++) {
+        const row = find(`[aria-posinset="${index + 1}"]`);
+        const position = row && Math.round(row.getBoundingClientRect().top - top + list.scrollTop);
+        if (position !== index * 40 || !row.textContent.endsWith(`row ${index}`)) missing.push([index, position]);
+    }
+    return missing;
+}
+
+test("virtualList: 20,000 rows are created in less than 50 ms, and scroll without gaps", async () => {
+    const items = createItems(20000);
+    const start = performance.now();
+    mount(() => virtualList(items, item => item.id, showItem, { rowHeight: 40, height: "400px" }));
+    const time = performance.now() - start;
+    equal(time < 50 || time, true);
+    await settle(50);
+
+    for (const top of [0, 37, 380, 4000, 4390, 400000, 799600, 5, 200020]) {
+        const list = scrollList(top);
+        equal([list.scrollTop, findGaps()], [top, []]);
+        equal(sandbox.querySelectorAll("[role=listitem]").length <= 33, true);
+    }
+    equal([find("[role=listitem]").getAttribute("aria-setsize"), find("[role=list]").scrollHeight], ["20000", 800000]);
+});
+
+test("virtualList: keeps the near rows, and follows the changes of its items", async () => {
+    const items = signal(createItems(1000));
+    mount(() => virtualList(items, item => item.id, showItem, { rowHeight: 40, height: "400px" }));
+    await settle(50);
+    const field = find('[aria-posinset="8"] input');
+    field.value = "draft";
+    scrollList(200);
+    equal(find('[aria-posinset="8"] input') === field, true);
+
+    items.update(list => list.map(item => item.id === 7 ? { ...item, name: "changed" } : item));
+    flushUpdates();
+    equal([find('[aria-posinset="8"]').textContent, field.value], ["changed", "draft"]);
+
+    items.update(list => list.slice(2));
+    flushUpdates();
+    equal([find('[aria-posinset="6"] input') === field, find("[role=listitem]").getAttribute("aria-setsize")], [true, "998"]);
+
+    scrollList(30000);
+    items.set(createItems(3)); // For example, after a search
+    flushUpdates();
+    equal(sandbox.textContent, "row 0row 1row 2");
+    items.set([]);
+    flushUpdates();
+    equal(sandbox.querySelectorAll("[role=listitem]").length, 0);
+});
+
+test("virtualList: the keyboard continues in the list when the row with the focus is removed", async () => {
+    mount(() => virtualList(createItems(1000), item => item.id, showItem, { rowHeight: 40, height: "400px" }));
+    await settle(50);
+    find("[role=listitem] input").focus();
+    const list = scrollList(20000);
+    equal(document.activeElement === list, true);
+});
+
+test("virtualList: measures itself when it is shown or its size changes", async () => {
+    const isHidden = signal(true);
+    mount(() => div(virtualList(createItems(1000), item => item.id, showItem, { rowHeight: 40, height: "100%" }))
+        .$style("display", () => isHidden() ? "none" : "block")
+        .$style("height", "400px"));
+    await settle(50);
+    isHidden.set(false);
+    await settle(50);
+    equal([findGaps(), sandbox.querySelectorAll("[role=listitem]").length], [[], 33]);
+});
+
+test("virtualList: explains what is missing", () => {
+    const create = (options) => () => virtualList([], item => item, showItem, options);
+    throws(create({ height: "400px" }), "rowHeight");
+    throws(create({ rowHeight: 40, height: 400 }), "unit");
 });
 
 // --- Performance ---
