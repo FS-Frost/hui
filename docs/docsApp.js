@@ -222,7 +222,6 @@ const NAV_GROUPS = [
             { id: "testing", text: "Testing Your App" },
             { id: "debugging", text: "Finding Mistakes" },
             { id: "internals", text: "How hui Works Inside" },
-            { id: "migration", text: "Migrating from v1" },
             { id: "built-with-hui", text: "Built with hui" }
         ]
     },
@@ -1375,7 +1374,7 @@ function pageHeader() {
                     span({ class: "px-2.5 py-1 text-xs font-black tracking-widest bg-indigo-600 text-white rounded-md shadow-sm" }, "hui"),
                     span({ class: "text-lg font-extrabold text-slate-900 dark:text-white tracking-tight" }, "Docs")
                 ),
-                span({ class: "px-2 py-0.5 text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/80 rounded-full hidden sm:inline-block" }, "v2.1 • zero-build"),
+                span({ class: "px-2 py-0.5 text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/80 rounded-full hidden sm:inline-block" }, "zero-build"),
                 div({ class: "hidden lg:block" }, builtWithBadge())
             ),
             div({ class: "flex items-center gap-1.5 sm:gap-3" },
@@ -1909,29 +1908,6 @@ function internals() {
     );
 }
 
-function migration() {
-    return docsSection("migration", sectionTitle("Upgrading", "Migrating from v1"),
-        lead(withCode("v2 replaces `render()` with signals, so v1 apps need changes. To keep an app as it is, load `hui-v1.js` instead of `hui.js`.", INLINE_CODE)),
-        codeBlock(`// v1
-let count = 0;
-p(\`Count: \${count}\`);
-count++;
-render();
-
-// v2
-const count = signal(0);
-p("Count: ", count);
-count.update(n => n + 1);`),
-        ul({ class: "mt-4 list-disc list-inside space-y-1.5 text-sm text-slate-600 dark:text-slate-300" },
-            li(withCode("Turn each state variable into a `signal()`, and values calculated in the component into a `computed()`.")),
-            li(withCode("Wrap texts, classes, and values that change in a function: `{ class: () => ... }`.")),
-            li(withCode("Replace `list.map()` with `each()`, whose view receives a signal: `item().name`, not `item.name`. Replace conditions with `when()`.")),
-            li(withCode("Remove every `render()`, and code that reopened dialogs or restored focus after it.")),
-            li(withCode("Line breaks in a text no longer become `<br>`: use the CSS property `white-space: pre-line`. Booleans are now skipped."))
-        )
-    );
-}
-
 function builtWithHui() {
     const link = (text, url) => a({
         href: url,
@@ -2001,7 +1977,6 @@ function docsApp() {
                     testing(),
                     debugging(),
                     internals(),
-                    migration(),
                     builtWithHui(),
                     apiReference(),
                     cookbook()

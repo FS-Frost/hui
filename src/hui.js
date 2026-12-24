@@ -1,4 +1,4 @@
-// hui v2: reactive HTML UI without a build step.
+// hui: reactive HTML UI without a build step.
 // Load it with <script src="./hui.js"></script>, or import from "./hui.module.js".
 
 // ---------------------------------------------------------------------------
@@ -1879,21 +1879,13 @@ function createHui() {
         return unmount;
     }
 
-    /**
-     * Removed in v2.
-     * @deprecated Use signals.
-     */
-    function render() {
-        throw new Error("hui: render() was removed in v2. Keep your state in signal() and the page updates itself, or load hui-v1.js instead. See docs.html#migration");
-    }
-
     const publicNames = {
         signal, computed, effect, onCleanup, untracked, flushUpdates, each, when, newApp,
         tag, guard,
         div, header, nav, main, section, aside, footer, ul, ol,
         li, pre, code, strong, span, h1, h2, h3, h4,
         p, a, img, button, form, label, input, textarea, select,
-        option, table, thead, tbody, tr, th, td, dialog, render
+        option, table, thead, tbody, tr, th, td, dialog
     };
 
     // Only for hui-dev.js and for the optional files that report to it, so they are not listed with the public names
@@ -1911,9 +1903,9 @@ var {
     div, header, nav, main, section, aside, footer, ul, ol,
     li, pre, code, strong, span, h1, h2, h3, h4,
     p, a, img, button, form, label, input, textarea, select,
-    option, table, thead, tbody, tr, th, td, dialog, render
+    option, table, thead, tbody, tr, th, td, dialog
 } = /** @type {ReturnType<typeof createHui>} */ (globalThis.hui);
 
-// Added in v2.1. Unlike var, this lets a script written for v2.0 declare its own "guard"
+// Unlike var, this lets a script declare its own "guard"
 /** @type {ReturnType<typeof createHui>["guard"]} */
 globalThis.guard = globalThis.hui.guard;

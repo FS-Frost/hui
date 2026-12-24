@@ -551,15 +551,11 @@ test("onCleanup: explains where it can be used", () => {
     throws(() => onCleanup(() => {}), "inside a component or an effect");
 });
 
-test("render: explains how to migrate", () => {
-    throws(render, "removed in v2");
-});
-
 test("module: shares its signals with the script", async () => {
     const files = ["../src/hui.module.js", "../src/hui-data.module.js", "../src/hui-router.module.js", "../src/hui-forms.module.js", "../src/hui-list.module.js", "../src/hui-dialog.module.js", "../src/hui-test.module.js"];
     const modules = Object.assign({}, ...await Promise.all(files.map(file => import(file))));
     const missing = Object.keys(hui).filter(name => modules[name] !== hui[name]);
-    equal(missing, ["render"]);
+    equal(missing, []);
 });
 
 // --- hui-data ---
@@ -822,7 +818,7 @@ test("router: an address never leaves the app", async () => {
     });
 });
 
-// --- Added in v2.1 ---
+// --- Usual mistakes, retries and cache ---
 
 test("signal: used as text, shows its value and warns once", () => {
     const n = signal(1);
@@ -886,7 +882,7 @@ test("guard: includes the rows of a list", () => {
     equal(sandbox.textContent, "row");
 });
 
-test("scripts of v2.0 can use the new names for themselves", async () => {
+test("scripts can declare names such as guard or refresh for themselves", async () => {
     const frame = document.createElement("iframe");
     const isLoaded = new Promise(resolve => frame.addEventListener("load", resolve));
     frame.srcdoc = `<script src="../src/hui.js"></script><script src="../src/hui-data.js"></script>
@@ -2766,7 +2762,7 @@ test("documentation: every public name appears in docs/docsApp.js", async () => 
     screen.remove();
 
     const names = [
-        ...Object.keys(hui).filter(name => name !== "render"),
+        ...Object.keys(hui),
         ...elements.flatMap(element => Object.keys(element).filter(name => name.startsWith("$"))),
         ...[router, contact, data, pages, action(() => {}), screen].flatMap(object => Object.keys(object)).filter(name => name !== "toString"),
         ...Object.keys(signal(0))

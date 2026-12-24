@@ -19,7 +19,6 @@ Reactive HTML UI framework for simple web applications.
 - `src/hui-test.js`: Optional. `mountTest()`, to test components as a person would use them.
 - `src/hui-dev.js`: Only for development. A panel with what changes in the page. It only shows what happens: it never changes how the app behaves. The core and the optional files report to it through `setInspector()`, without new public names, and must cost nothing without it.
 - `src/hui-*.module.js`: ES modules of the optional files.
-- `src/hui-v1.js`: Previous version with `render()`. Not maintained.
 - `tests/`: Tests that run in the browser. Open `tests/index.html`, or run `node tests/run.js`. GitHub runs them before publishing (`.github/workflows/deploy.yml`). `tests/dev.html` is the page for the tests of `hui-dev.js`.
 - `404.html`: Must stay at the root. On GitHub Pages, sends inner URLs to their app. List each app folder that uses the router in `APPS`. It also redirects the old `/backoffice/` URLs.
 - `dev-server.js`: Optional local server that imitates GitHub Pages (`node dev-server.js`).
@@ -45,7 +44,7 @@ Reactive HTML UI framework for simple web applications.
 - Maintain JSDoc annotations for element builder functions in `hui.js`.
 - Every function in `src/` has a `/** */` comment, and every public name appears in `docs/docsApp.js`: a test checks it. The documentation shows those comments.
 - Element builders follow the fluent interface pattern (`element.$method(...)` returning `element`).
-- Classes and attributes go first, in an optional object: `div({ class: "p-4", "aria-label": "Menu" }, ...children)`. `$class()` and `$attr()` are for v2 code and for adding something to an element already created.
+- Classes and attributes go first, in an optional object: `div({ class: "p-4", "aria-label": "Menu" }, ...children)`. `$class()` and `$attr()` are for adding something to an element already created.
 - That object only accepts classes and attributes. Events, values, fields, styles and animations are `$` methods, and putting events or field values in the object throws an error that names the method to use.
 - To remove nodes from a region of the page, use `removeNodes()`, not `remove()`: it waits for `$animate()`. Nodes in `leavingNodes` are still in the page, but are not content.
 - Avoid adding third-party build tooling or heavy external dependencies unless explicitly requested.
@@ -53,8 +52,8 @@ Reactive HTML UI framework for simple web applications.
 - App routes are clean URLs (History API), never `#` routes, and must work on GitHub Pages without a build step.
 - The view of `each()` receives a signal: read `item().name` inside a function.
 - State held in a signal is replaced with `set()`/`update()`, never mutated in place.
-- The next version will be v3.0.0, because the library moved to `src/`. Do not tag it or write that number anywhere until the user asks to release it.
-- Even so, code written for v2 must keep working except for the file paths and for repeated handlers (`$onClick` twice runs both). Existing tests must pass unchanged.
+- hui has no versions: the current one is always the one in `main`. Do not create tags or write version numbers.
+- Changes that break existing code are allowed when they improve hui. Say which code breaks, and update the tests, demos and documentation with them.
 - hui includes no validation rules: `validate` is a function of the app.
 - hui includes no texts or designs of its own, such as a ready-made confirmation or "Loading…": the app writes them.
 - The name is always written "hui", in lower case, also in titles and logos.

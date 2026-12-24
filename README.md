@@ -180,10 +180,6 @@ Two rules to remember:
 
 The types are JSDoc comments, so the editor suggests names and values without any setup. To see mistakes underlined in VS Code too, start the file with `// @ts-check`. If it uses the global functions instead of importing them, add `/// <reference path="./hui.js" />` below.
 
-## Migrating from v1
-
-v2 replaces `render()` with signals. See the [migration guide](https://fs-frost.github.io/hui/docs.html#migration), or load `hui-v1.js` to keep an app as it is.
-
 ## Running Locally
 
 Clone the repository and serve the files with any local HTTP server:

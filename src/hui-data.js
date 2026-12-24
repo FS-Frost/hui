@@ -928,7 +928,7 @@ if (!globalThis.hui.resource) Object.assign(globalThis.hui, createHuiData(global
 
 var { resource, action } = /** @type {ReturnType<typeof createHuiData>} */ (globalThis.hui);
 
-// Added in v2.1. Unlike var, this lets a script written for v2.0 declare its own names
+// Unlike var, this lets a script declare its own names
 /** @type {ReturnType<typeof createHuiData>["refresh"]} */
 globalThis.refresh = globalThis.hui.refresh;
 /** @type {ReturnType<typeof createHuiData>["clearCache"]} */
