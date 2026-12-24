@@ -86,8 +86,7 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
      */
     function lazy(load, name) {
         /** @typedef {(...args: any[]) => Child} Component - Of the app, so it receives whatever the app passes. */
-        /** @type {Signal<{ component?: Component, error?: unknown } | null>} */
-        const result = signal(null); // Null while it is downloading
+        const result = signal(/** @type {{ component?: Component, error?: unknown } | null} */ (null)); // Null while it is downloading
         /** @type {Promise<void> | null} */
         let request = null;
         let isErrorShown = false; // Then, the next use downloads it again
@@ -133,7 +132,8 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
             return () => {
                 const current = result();
                 if (!current) return null;
-                if (current.component) return untracked(() => current.component(...args));
+                const view = current.component;
+                if (view) return untracked(() => view(...args));
                 isErrorShown = true;
                 throw current.error;
             };
@@ -158,7 +158,7 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
      * @returns {LazyPart[]}
      */
     function getLazyParts({ component, layouts }) {
-        return [...layouts.map(({ layout }) => layout), component].map(part => part.huiLazy).filter(Boolean);
+        return [...layouts.map(({ layout }) => layout), component].flatMap(part => part.huiLazy ?? []);
     }
 
     /**
@@ -275,7 +275,7 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
          */
         function readVisit() {
             try {
-                return JSON.parse(sessionStorage.getItem(storageKey));
+                return JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
             } catch {
                 return null;
             }
@@ -303,7 +303,7 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
                 const params = matchSegments(segments, parts);
                 if (params) return { path, route, params, component, layouts: layouts.map(group => openLayout(group, parts)) };
             }
-            return { path, route: null, params: { path }, component: notFound, layouts: [] };
+            return { path, route: null, params: { path }, component: /** @type {ScreenComponent} */ (notFound), layouts: [] };
         }
 
         /**
@@ -314,7 +314,7 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
          */
         function openLayout({ route, segments, layout }, parts) {
             const ownParts = parts.slice(0, segments.length);
-            return { layout, params: matchSegments(segments, ownParts), key: `layout ${route} ${ownParts.join("/")}` };
+            return { layout, params: matchSegments(segments, ownParts) ?? {}, key: `layout ${route} ${ownParts.join("/")}` };
         }
 
         // --- Navigation ---
@@ -372,7 +372,7 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
          */
         function findDestination(target) {
             /** @type {ScreenParts} */
-            const nothing = { component: notFound, layouts: [] };
+            const nothing = { component: /** @type {ScreenComponent} */ (notFound), layouts: [] };
             if (compiledRoutes.every(route => getLazyParts(route).length === 0)) return nothing;
 
             try {
@@ -420,7 +420,11 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
                 const current = screen();
                 return current && (current.layouts[depth]?.key ?? `screen ${current.path}`);
             });
-            return () => key() && untracked(() => showLevel(screen.peek(), depth));
+            return () => {
+                key();
+                const current = screen.peek();
+                return current && untracked(() => showLevel(current, depth));
+            };
         }
 
         /**
@@ -479,7 +483,8 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
                     && end.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_PRECEDING);
 
             const heading = [...area.querySelectorAll("h1")].find(isInScreen);
-            const hasOwnFocus = document.activeElement !== document.body && isInScreen(document.activeElement);
+            const { activeElement } = document;
+            const hasOwnFocus = activeElement !== null && activeElement !== document.body && isInScreen(activeElement);
             if (!hasOwnFocus) focusOnce(heading ?? area);
 
             // The focused heading is already read aloud
@@ -880,11 +885,12 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
     return { createRouter, lazy };
 }
 
-if (!globalThis.hui) throw new Error("hui: load hui.js before hui-router.js");
-if (!globalThis.hui.createRouter) Object.assign(globalThis.hui, createHuiRouter(globalThis.hui));
+{
+    const page = /** @type {any} */ (globalThis);
+    if (!page.hui) throw new Error("hui: load hui.js before hui-router.js");
+    if (!page.hui.createRouter) Object.assign(page.hui, createHuiRouter(page.hui));
+    page.lazy = page.hui.lazy; // Not var, so that a script can declare that name for itself
+}
 
-var { createRouter } = /** @type {ReturnType<typeof createHuiRouter>} */ (globalThis.hui);
-
-// Not declared with var, so that existing scripts can still use this name for themselves
-/** @type {ReturnType<typeof createHuiRouter>["lazy"]} */
-globalThis.lazy = globalThis.hui.lazy;
+// eslint-disable-next-line no-unused-vars -- global, for the scripts of the page
+var { createRouter } = /** @type {ReturnType<typeof createHuiRouter>} */ (/** @type {any} */ (globalThis).hui);

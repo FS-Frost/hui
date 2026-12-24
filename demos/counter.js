@@ -17,6 +17,7 @@ function counter() {
     );
 }
 
+// eslint-disable-next-line no-unused-vars -- index.html uses it
 function huiCounter(selector) {
     newApp(counter, selector);
 }

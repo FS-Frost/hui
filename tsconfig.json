@@ -1,0 +1,15 @@
+{
+    // Types come from the JSDoc comments of src/. Nothing is compiled: "bun check" only reads them
+    "compilerOptions": {
+        "allowJs": true,
+        "checkJs": true,
+        "noEmit": true,
+        "strict": true,
+        "target": "esnext",
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "lib": ["esnext", "dom", "dom.iterable"],
+        "types": []
+    },
+    "include": ["src"]
+}

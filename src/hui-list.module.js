@@ -2,4 +2,4 @@
 import "./hui.js";
 import "./hui-list.js";
 
-export const { virtualList } = /** @type {ReturnType<typeof createHuiList>} */ (globalThis.hui);
+export const { virtualList } = /** @type {ReturnType<typeof createHuiList>} */ (/** @type {any} */ (globalThis).hui);

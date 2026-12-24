@@ -1,0 +1,12 @@
+{
+    "name": "hui",
+    "description": "Only for developing hui: using it never needs this file, nor installing anything.",
+    "private": true,
+    "type": "module",
+    "packageManager": "bun@1.5.0",
+    "engines": { "bun": ">=1.5.0" },
+    "scripts": {
+        "dev": "bun tools/dev.js",
+        "build": "bun tools/build.js"
+    }
+}

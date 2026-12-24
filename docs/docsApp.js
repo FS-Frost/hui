@@ -1603,7 +1603,8 @@ export function usersPage() {
 /// <reference path="./hui.js" />
 
 button("Save").$onClik(save); // Property '$onClik' does not exist. Did you mean '$onClick'?`)),
-        note(withCode("Keep `hui.js` next to `hui.module.js`. Browsers only load modules over HTTP, so use a local server instead of opening the file directly."))
+        note(withCode("Keep `hui.js` next to `hui.module.js`. Browsers only load modules over HTTP, so use a local server instead of opening the file directly.")),
+        note(withCode("For a smaller download, the published site has compressed files: `dist/hui.min.js` for a plain `<script>`, and `dist/hui.module.min.js` to import everything from one file. Both include the optional files, except `hui-test.js` and `hui-dev.js`. `dist/hui-core.min.js` only has `hui.js`. They are optional: the normal files work without any build."))
     );
 }
 
@@ -1760,7 +1761,7 @@ app.use((request, response) => response.sendFile(INDEX_HTML)); // 3. everything 
         note(withCode("There is only one `404.html` per site, so it sends each address to its app: `/backoffice/users/5` goes to `/backoffice/?hui-route=/users/5`, and the router restores the original address. Copy the `404.html` of hui and write your folders in `APPS`. This is how the backoffice demo works.")),
 
         title("On your computer"),
-        note(withCode("`node dev-server.js` serves the folder like GitHub Pages, with its `404.html`. It is optional and has nothing to install. Other simple servers work too, but reloading an inner address may show their error page.")),
+        note(withCode("In the repository of hui, `bun dev` serves the folder like GitHub Pages, with its `404.html`, and reloads the open pages when you save a file. It needs Bun, and it is optional: other simple servers work too, but reloading an inner address may show their error page.")),
         note(withCode("On GitHub Pages, inner addresses answer with status 404 before opening the app. People do not notice, but search engines may not index them."))
     );
 }
@@ -1789,7 +1790,7 @@ function testing() {
             note(withCode("Find things by what people see, such as the text of a button or the label of a field. The test then keeps working when the classes or the structure change.")),
             note(withCode("If a component fails, the next action of the test fails with the same error.")),
             note(withCode("Pass to the component what it needs from outside, such as `save`, so that the test can use its own instead of the server.")),
-            note(withCode("To run them on their own, for example before publishing, open that page with a hidden browser. hui does it with `tests/run.js`, which you can copy: `node tests/run.js`."))
+            note(withCode("To run them on their own, for example before publishing, open that page with a hidden browser. hui does it with Bun, in `tests/browser.test.js`, which you can adapt: `bun test`."))
         )
     );
 }

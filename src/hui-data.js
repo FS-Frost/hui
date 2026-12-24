@@ -184,7 +184,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
         const previews = signal(/** @type {{ change: (data: T) => T, confirmedAt: number }[]} */ ([]));
         const shownData = computed(() => {
             if (data() === undefined) return undefined;
-            return previews().reduce((current, { change }) => change(current), data());
+            return previews().reduce((current, { change }) => change(current), /** @type {T} */ (data()));
         });
         const isLoading = signal(false);
         const isRetrying = signal(false);
@@ -272,9 +272,9 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
                 for (const { showRetry } of request.listeners) showRetry();
             };
             const run = (/** @type {AbortSignal} */ signal) => load(currentSource, { signal });
-            request.promise = runWithRetries(run, { retries, shouldRetry, timeout }, controller.signal, announceRetry);
-            reportEnd(request.report, request.promise, controller.signal);
-            request.promise.catch(async (reason) => {
+            const promise = request.promise = runWithRetries(run, { retries, shouldRetry, timeout }, controller.signal, announceRetry);
+            reportEnd(request.report, promise, controller.signal);
+            promise.catch(async (reason) => {
                 if (controller.signal.aborted) return; // Nobody needs it
                 await null; // First, the parts of the page that wait for it show the error
                 announceError(reason);
@@ -286,7 +286,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
          * Waits for the request of a source, which may be shared with other resources.
          * @param {Exclude<S, null | undefined | false>} currentSource
          * @param {Store | null} store - Null without a cache name.
-         * @param {string | null} key
+         * @param {string} key - Of the source. Empty without a cache name.
          * @param {boolean} isQuiet - The page does not show that it is trying again.
          * @returns {() => void} Stops waiting, and cancels the request if nobody else needs it.
          */
@@ -305,7 +305,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
             request.listeners.add(listener);
             if (request.isRetrying) listener.showRetry();
 
-            request.promise.then(
+            /** @type {Promise<T>} */ (request.promise).then(
                 (result) => {
                     if (!isNeeded) return;
                     isWaiting = false;
@@ -364,8 +364,8 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
 
             // If the cache is cleared meanwhile, this answer goes to the old store, which nobody reads
             const store = cache === undefined ? null : getStore(cache);
-            const key = store && getKey(currentSource);
-            if (store) {
+            const key = store ? getKey(currentSource) : "";
+            if (cache !== undefined) {
                 const user = { cache, reload };
                 cachedResources.add(user);
                 onCleanup(() => cachedResources.delete(user));
@@ -537,14 +537,14 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
 
         // Without a view for the errors nobody reads them, so they go to the console
         const failure = error && computed(() => loads.map(load => load.error()).find(reason => reason !== null) ?? null);
-        return [
+        return /** @type {Node[]} */ ([
             failure && when(() => failure() !== null, () => /** @type {any} */ (() => {
                 const reason = failure();
                 return untracked(() => error(reason, retry));
             })),
             content,
             retrying && when(() => loads.some(load => load.isRetrying()), retrying)
-        ].filter(Boolean);
+        ].filter(Boolean));
     }
 
     /**
@@ -759,7 +759,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
     const storedSignals = new Map(); // By storage and key, so that all the parts of the page share the same signal
 
     window.addEventListener("storage", ({ storageArea, key }) => {
-        for (const [signalKey, { reload }] of storedSignals.get(storageArea) ?? []) {
+        for (const [signalKey, { reload }] of (storageArea && storedSignals.get(storageArea)) ?? []) {
             if (key === null || key === signalKey) reload(); // null: everything was removed
         }
     });
@@ -774,8 +774,8 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
      * @returns {Signal<T>}
      */
     function storedSignal(key, initialValue, { storage = window.localStorage } = {}) {
-        if (!storedSignals.has(storage)) storedSignals.set(storage, new Map());
-        const signals = storedSignals.get(storage);
+        const signals = storedSignals.get(storage) ?? new Map();
+        storedSignals.set(storage, signals);
         if (signals.has(key)) return signals.get(key).value;
 
         /** @returns {T} */
@@ -816,8 +816,9 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
      * @returns {Store}
      */
     function getStore(name) {
-        if (!caches.has(name)) caches.set(name, { data: new Map(), requests: new Map() });
-        return caches.get(name);
+        const store = caches.get(name) ?? { data: new Map(), requests: new Map() };
+        caches.set(name, store);
+        return store;
     }
 
     /**
@@ -837,7 +838,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
     function remember(data, key, value) {
         data.delete(key); // The most recent goes last
         data.set(key, value);
-        if (data.size > MAX_CACHED_SOURCES) data.delete(data.keys().next().value);
+        if (data.size > MAX_CACHED_SOURCES) data.delete([...data.keys()][0]);
     }
 
     /**
@@ -923,23 +924,13 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
     return { resource, action, refresh, clearCache, pagedResource, storedSignal, liveSignal, whenLoaded, onRequestError };
 }
 
-if (!globalThis.hui) throw new Error("hui: load hui.js before hui-data.js");
-if (!globalThis.hui.resource) Object.assign(globalThis.hui, createHuiData(globalThis.hui));
+{
+    const page = /** @type {any} */ (globalThis);
+    if (!page.hui) throw new Error("hui: load hui.js before hui-data.js");
+    if (!page.hui.resource) Object.assign(page.hui, createHuiData(page.hui));
+    // Not var, so that a script can declare those names for itself
+    for (const name of ["refresh", "clearCache", "pagedResource", "storedSignal", "liveSignal", "whenLoaded", "onRequestError"]) page[name] = page.hui[name];
+}
 
-var { resource, action } = /** @type {ReturnType<typeof createHuiData>} */ (globalThis.hui);
-
-// Unlike var, this lets a script declare its own names
-/** @type {ReturnType<typeof createHuiData>["refresh"]} */
-globalThis.refresh = globalThis.hui.refresh;
-/** @type {ReturnType<typeof createHuiData>["clearCache"]} */
-globalThis.clearCache = globalThis.hui.clearCache;
-/** @type {ReturnType<typeof createHuiData>["pagedResource"]} */
-globalThis.pagedResource = globalThis.hui.pagedResource;
-/** @type {ReturnType<typeof createHuiData>["storedSignal"]} */
-globalThis.storedSignal = globalThis.hui.storedSignal;
-/** @type {ReturnType<typeof createHuiData>["liveSignal"]} */
-globalThis.liveSignal = globalThis.hui.liveSignal;
-/** @type {ReturnType<typeof createHuiData>["whenLoaded"]} */
-globalThis.whenLoaded = globalThis.hui.whenLoaded;
-/** @type {ReturnType<typeof createHuiData>["onRequestError"]} */
-globalThis.onRequestError = globalThis.hui.onRequestError;
+// eslint-disable-next-line no-unused-vars -- global, for the scripts of the page
+var { resource, action } = /** @type {ReturnType<typeof createHuiData>} */ (/** @type {any} */ (globalThis).hui);

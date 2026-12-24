@@ -2,4 +2,4 @@
 import "./hui.js";
 import "./hui-dialog.js";
 
-export const { openDialog } = /** @type {ReturnType<typeof createHuiDialog>} */ (globalThis.hui);
+export const { openDialog } = /** @type {ReturnType<typeof createHuiDialog>} */ (/** @type {any} */ (globalThis).hui);

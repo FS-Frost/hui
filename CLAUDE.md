@@ -19,9 +19,11 @@ Reactive HTML UI framework for simple web applications.
 - `src/hui-test.js`: Optional. `mountTest()`, to test components as a person would use them.
 - `src/hui-dev.js`: Only for development. A panel with what changes in the page. It only shows what happens: it never changes how the app behaves. The core and the optional files report to it through `setInspector()`, without new public names, and must cost nothing without it.
 - `src/hui-*.module.js`: ES modules of the optional files.
-- `tests/`: Tests that run in the browser. Open `tests/index.html`, or run `node tests/run.js`. GitHub runs them before publishing (`.github/workflows/deploy.yml`). `tests/dev.html` is the page for the tests of `hui-dev.js`.
+- `tests/`: Tests that run in the browser. Open `tests/index.html`, or run `bun test` (`tests/browser.test.js`), which repeats them with the compressed files. GitHub runs them, `bun check` and `bun lint` before publishing (`.github/workflows/deploy.yml`). `tests/dev.html` is the page for the tests of `hui-dev.js`.
 - `404.html`: Must stay at the root. On GitHub Pages, sends inner URLs to their app. List each app folder that uses the router in `APPS`. It also redirects the old `/backoffice/` URLs.
-- `dev-server.js`: Optional local server that imitates GitHub Pages (`node dev-server.js`).
+- `src/hui-globals.d.ts`: Types of the global functions of the optional files, for editors. Add every new public name of those files to it: a test checks it.
+- `tools/`: Tools for developing hui, with Bun. `server.js` imitates GitHub Pages; `dev.js` (`bun dev`) uses it and reloads the open pages on save; `build.js` (`bun run build`) generates `dist/`.
+- `package.json`, `tsconfig.json`, `bunfig.toml`: Configuration of Bun, the types, the tests and lint. Without dependencies.
 - `demos/backoffice/`: Multi-screen demo in ES modules, with a simulated API (`api.js`).
 - `index.html`: Main demo page with tabbed showcase and integrated source code viewer.
 - `docs.html`: Shell of the documentation page (root element, theme setup, scripts).
@@ -31,8 +33,9 @@ Reactive HTML UI framework for simple web applications.
 - `demos/counter.js`: Minimal quick start counter example.
 
 ## Development & Testing
-- Pure client-side JavaScript. No build step or package manager required.
-- To test changes, open `index.html` in a web browser or serve via any static HTTP server (e.g. `node dev-server.js`, `npx serve`, `python -m http.server 8000`, or Node.js).
+- Pure client-side JavaScript. Using hui requires no build step or package manager.
+- Before a commit, run `bun check`, `bun lint` and `bun test`.
+- To test changes, open `index.html` in a web browser or serve via any static HTTP server (e.g. `bun dev`, `npx serve` or `python -m http.server 8000`).
 - For automated testing / remote debugging with Microsoft Edge via DevTools Protocol (CDP), always in headless mode (`--headless=new`):
   ```bash
   msedge.exe --headless=new --remote-debugging-port=9222 --user-data-dir="C:\temp\edge-cdp-profile" "http://localhost:8000"
@@ -47,7 +50,10 @@ Reactive HTML UI framework for simple web applications.
 - Classes and attributes go first, in an optional object: `div({ class: "p-4", "aria-label": "Menu" }, ...children)`. `$class()` and `$attr()` are for adding something to an element already created.
 - That object only accepts classes and attributes. Events, values, fields, styles and animations are `$` methods, and putting events or field values in the object throws an error that names the method to use.
 - To remove nodes from a region of the page, use `removeNodes()`, not `remove()`: it waits for `$animate()`. Nodes in `leavingNodes` are still in the page, but are not content.
-- Avoid adding third-party build tooling or heavy external dependencies unless explicitly requested.
+- Bun is only for developing hui: server, tests, types and lint. It is the only tool, without npm dependencies or Node.js. Using hui never needs it: the files of `src/` run in the browser as they are, with a plain `<script>`.
+- Modern code such as `import`, top-level `await` and `await using` goes in the tools. The files of `src/` must keep loading with a plain `<script>`.
+- The compressed files (`dist/`) are optional, generated when publishing, and never stored in git. hui is not published in npm.
+- The types of `src/` are checked in strict mode. Do not format the code with `bun fmt`: it would rewrite almost every line.
 - Keep `hui.js` a small core that works with a plain `<script>`. App-level pieces (router, data loading) go in optional files.
 - App routes are clean URLs (History API), never `#` routes, and must work on GitHub Pages without a build step.
 - The view of `each()` receives a signal: read `item().name` inside a function.

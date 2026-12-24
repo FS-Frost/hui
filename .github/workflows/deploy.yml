@@ -18,15 +18,20 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 26
+      # Installs the version written in package.json
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Check the types
+        run: bun check
+
+      - name: Look for common mistakes
+        run: bun lint
 
       - name: Run the tests in Chrome
-        run: node tests/run.js --allow-slow
+        run: bun test
 
-  # Nothing is published if a test fails
+  # Nothing is published if a check or a test fails
   deploy:
     needs: test
     if: github.event_name != 'pull_request'
@@ -50,6 +55,12 @@ jobs:
           SHORT_SHA=$(git rev-parse --short HEAD)
           echo "Injecting short SHA: $SHORT_SHA into index.html and docs.html"
           sed -i "s/__BUILD_HASH__/${SHORT_SHA}/g" index.html docs.html
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Build the compressed files
+        run: bun run build
 
       - name: Setup Pages
         uses: actions/configure-pages@v6

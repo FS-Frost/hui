@@ -109,7 +109,7 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
          */
         function field(name) {
             const byLabel = findAll("label", name).map(label => /** @type {HTMLLabelElement} */ (label).control);
-            const byAttribute = findAll("[aria-label]").filter(element => element.getAttribute("aria-label").includes(name));
+            const byAttribute = findAll("[aria-label]").filter(element => element.getAttribute("aria-label")?.includes(name));
             const element = [...byLabel, ...byAttribute].find(Boolean);
             if (element) return element;
             throw new Error(`hui-test: there is no field "${name}" in: ${readAll()}`);
@@ -274,8 +274,9 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
     return { mountTest };
 }
 
-if (!globalThis.hui) throw new Error("hui: load hui.js before hui-test.js");
-if (!globalThis.hui.mountTest) Object.assign(globalThis.hui, createHuiTest(globalThis.hui));
-
-/** @type {ReturnType<typeof createHuiTest>["mountTest"]} */
-globalThis.mountTest = globalThis.hui.mountTest;
+{
+    const page = /** @type {any} */ (globalThis);
+    if (!page.hui) throw new Error("hui: load hui.js before hui-test.js");
+    if (!page.hui.mountTest) Object.assign(page.hui, createHuiTest(page.hui));
+    page.mountTest = page.hui.mountTest; // Not var, so that a script can declare that name for itself
+}

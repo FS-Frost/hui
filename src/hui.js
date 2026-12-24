@@ -528,7 +528,7 @@ function createHui() {
     function reportError(scope, reason) {
         console.error(reason);
         inspector?.failed(scope, reason);
-        for (let owner = scope; owner; owner = owner.owner) {
+        for (let owner = /** @type {Scope | null} */ (scope); owner; owner = owner.owner) {
             if (owner.handleError) {
                 owner.handleError(reason);
                 return;
@@ -671,7 +671,7 @@ function createHui() {
 
             runAs(null, listScope, () => {
                 const activeElement = /** @type {HTMLElement} */ (document.activeElement);
-                const parent = end.parentNode;
+                const parent = /** @type {ParentNode} */ (end.parentNode);
                 /** @type {typeof rows} */
                 const nextRows = new Map();
 
@@ -694,8 +694,8 @@ function createHui() {
 
                 let next = start.nextSibling;
                 for (const { element } of nextRows.values()) {
-                    while (leavingNodes.has(next)) next = next.nextSibling;
-                    if (element === next) next = next.nextSibling;
+                    while (next && leavingNodes.has(next)) next = next.nextSibling;
+                    if (next && element === next) next = next.nextSibling;
                     else parent.insertBefore(element, next);
                 }
 
@@ -772,13 +772,14 @@ function createHui() {
         const retry = () => failure.set(null);
 
         return createContent(() => {
+            const owner = /** @type {Scope} */ (currentOwner);
             const currentFailure = failure();
             if (currentFailure) {
-                currentOwner.handleError = null; // An error of the fallback belongs to the outer guard
+                owner.handleError = null; // An error of the fallback belongs to the outer guard
                 return untracked(() => fallback(currentFailure.reason, retry));
             }
 
-            currentOwner.handleError = (reason) => {
+            owner.handleError = (reason) => {
                 if (!failure.peek()) failure.set({ reason });
             };
             return untracked(view);
@@ -808,7 +809,7 @@ function createHui() {
         return createRegion((start, end) => {
             /** @type {ChildNode[]} */
             const nodes = [];
-            for (let node = start.nextSibling; node !== end; node = node.nextSibling) {
+            for (let node = start.nextSibling; node && node !== end; node = node.nextSibling) {
                 if (!leavingNodes.has(node)) nodes.push(node);
             }
 
@@ -864,8 +865,10 @@ function createHui() {
 
         /** @type {number[]} */
         const path = [];
-        for (let node = /** @type {Node} */ (active); node !== nodes[rootIndex]; node = node.parentNode) {
-            path.unshift([...node.parentNode.childNodes].indexOf(/** @type {ChildNode} */ (node)));
+        for (let node = /** @type {ChildNode} */ (active); node !== nodes[rootIndex];) {
+            const parent = /** @type {ParentNode & ChildNode} */ (node.parentNode);
+            path.unshift([...parent.childNodes].indexOf(node));
+            node = parent;
         }
 
         const isField = active.matches("input, select, textarea");
@@ -882,7 +885,7 @@ function createHui() {
 
             // Only text fields have a cursor position
             if (typeof selectionStart === "number") {
-                target.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+                target.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? undefined);
             }
         };
     }
@@ -975,7 +978,7 @@ function createHui() {
         const running = new Map(animated.map(/** @returns {[Element, Animation[]]} */ node => [node, []]));
         for (const animation of root.getAnimations()) {
             const { target, pseudoElement } = /** @type {KeyframeEffect} */ (animation.effect);
-            if (!pseudoElement && Number.isFinite(getEndTime(animation))) running.get(target)?.push(animation);
+            if (target && !pseudoElement && Number.isFinite(getEndTime(animation))) running.get(target)?.push(animation);
         }
         for (const [node, own] of running) removeAfter(node, own);
     }
@@ -1630,7 +1633,7 @@ function createHui() {
         const element = createParent("form", content);
 
         element.$onSubmit = (handler) => {
-            addHandler(element, "onsubmit", handler, event => event.preventDefault());
+            addHandler(element, "onsubmit", /** @type {Handler} */ (handler), event => event.preventDefault());
             return element;
         };
 
@@ -1847,11 +1850,12 @@ function createHui() {
      * @returns {() => void} Removes the app from the page.
      */
     function newApp(component, selector = "#app") {
-        const root = document.querySelector(selector);
-        if (!root) {
+        const found = document.querySelector(selector);
+        if (!found) {
             warn(`hui: root element "${selector}" not found`);
             return () => {};
         }
+        const root = found; // So that unmount() knows that it is not null
 
         mountedApps.get(root)?.();
 
@@ -1895,8 +1899,9 @@ function createHui() {
 }
 
 // If a page loads hui twice, the first copy wins: signals only work within the same copy
-globalThis.hui ??= createHui();
+/** @type {any} */ (globalThis).hui ??= createHui();
 
+/* eslint-disable no-unused-vars -- global, for the scripts of the page */
 var {
     signal, computed, effect, onCleanup, untracked, flushUpdates, each, when, newApp,
     tag,
@@ -1904,8 +1909,7 @@ var {
     li, pre, code, strong, span, h1, h2, h3, h4,
     p, a, img, button, form, label, input, textarea, select,
     option, table, thead, tbody, tr, th, td, dialog
-} = /** @type {ReturnType<typeof createHui>} */ (globalThis.hui);
+} = /** @type {ReturnType<typeof createHui>} */ (/** @type {any} */ (globalThis).hui);
 
-// Unlike var, this lets a script declare its own "guard"
-/** @type {ReturnType<typeof createHui>["guard"]} */
-globalThis.guard = globalThis.hui.guard;
+// Not var, so that a script can declare that name for itself
+/** @type {any} */ (globalThis).guard = /** @type {any} */ (globalThis).hui.guard;
