@@ -69,12 +69,13 @@ function createHuiList({ signal, computed, effect, onCleanup, untracked, flushUp
 
         /** Shows the rows of the new position. */
         function handleScroll() {
-            const hadFocus = content.contains(document.activeElement);
+            const hasFocus = () => content.contains(/** @type {Document | ShadowRoot} */ (content.getRootNode()).activeElement);
+            const hadFocus = hasFocus();
             scrollTop.set(list.scrollTop);
             flushUpdates(); // Before the browser paints
 
             // The row with the focus was removed: the keyboard continues in the list
-            if (hadFocus && !content.contains(document.activeElement)) list.focus({ preventScroll: true });
+            if (hadFocus && !hasFocus()) list.focus({ preventScroll: true });
         }
 
         effect(() => {

@@ -16,6 +16,7 @@ Reactive HTML UI framework for simple web applications.
 - `src/hui-forms.js`: Optional. `createForm()`, connected with `.$field(form, name)`: values, errors, saving, lists of rows and checks with the server.
 - `src/hui-list.js`: Optional. `virtualList()`, for lists of thousands of rows of the same height.
 - `src/hui-dialog.js`: Optional. `openDialog()`: opens a dialog and waits for its answer. `hui-router.js` sends the event `hui-navigate` to close it when the screen changes.
+- `src/hui-element.js`: Optional. `defineElement()`: turns a component into an HTML tag (web component) for any page.
 - `src/hui-test.js`: Optional. `mountTest()`, to test components as a person would use them.
 - `src/hui-dev.js`: Only for development. A panel with what changes in the page. It only shows what happens: it never changes how the app behaves. The core and the optional files report to it through `setInspector()`, without new public names, and must cost nothing without it.
 - `src/hui-*.module.js`: ES modules of the optional files.

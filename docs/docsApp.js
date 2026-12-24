@@ -34,6 +34,13 @@ const role = signal("design");
 const notes = signal("");
 const sentMessage = signal("");
 
+defineElement("like-button", { likes: 0, label: "Like" }, ({ likes, label }, host) =>
+    button({ class: "px-3 py-1.5 rounded-lg bg-rose-600 text-white" }, label, " · ", likes).$onClick(() => {
+        likes.update(n => n + 1);
+        host.dispatchEvent(new Event("change"));
+    })
+);
+
 const isUrgent = signal(false);
 const isLocked = signal(false);
 
@@ -251,6 +258,7 @@ const NAV_GROUPS = [
             { id: "api-form-rows", text: "Rows, radios, files & checks", terms: "list each add remove rows radio file upload check isChecking async validation server createForm hui-forms" },
             { id: "api-list", text: "virtualList()", terms: "virtualList hui-list long lists rows scroll performance" },
             { id: "api-open-dialog", text: "openDialog()", terms: "openDialog hui-dialog modal confirm ask answer escape" },
+            { id: "api-define-element", text: "defineElement()", terms: "defineElement hui-element web components custom elements tag shadow slot react wordpress embed" },
             { id: "api-lazy", text: "lazy()", terms: "lazy hui-router import download on demand isLoading" },
             { id: "api-test", text: "mountTest()", terms: "mountTest hui-test testing click type waitFor find field" },
             { id: "api-core", text: "newApp()", terms: "newApp core mount" },
@@ -740,6 +748,37 @@ const API_ITEMS = [
         }
     },
     {
+        id: "api-define-element",
+        title: "defineElement(name, properties, view, options)",
+        tag: "hui-element.js",
+        tagClasses: CORE_TAG,
+        borderClasses: CORE_BORDER,
+        intro: "Turns a component into an HTML tag, which works in any page: one written by hand, a WordPress site, or an app made with React. It does not need `newApp()`. Load `hui-element.js` after `hui.js` to use it.",
+        methodsTitle: "How to use it",
+        methods: [
+            ["`name`", "With a hyphen, as the browser asks: `\"like-button\"`."],
+            ["`properties`", "What the tag receives, with its first values. Texts, numbers, and booleans are also attributes: `userName` is written `user-name=\"Ana\"`. Objects and lists are only properties: `element.user = ana`, or `.$prop(\"user\", ana)` with hui."],
+            ["`view(properties, host)`", "The component. Each property is a signal, which changes when the page changes the tag. `host` is the tag itself."],
+            ["Its events", "`host.dispatchEvent(new CustomEvent(\"choose\", { detail: user }))`. The page listens to them with `addEventListener()`, or `.$on()` with hui."],
+            ["`value` and `\"change\"`", "If it has the property `value` and sends the event `change`, it also works with `.$bind()` and `.$field()`."],
+            ["Its styles", "The ones of the page, such as Tailwind, work inside. Its content replaces what was between its tags, and browsers show new tags as text in a line: change it with `like-button { display: block; }`."],
+            ["`{ shadow: true }`", "Isolates it: the styles of the page do not affect it, so it brings its own with `tag(\"style\", ...)`. What is between its tags appears in `tag(\"slot\")`."],
+            ["Moving and removing it", "Moving the tag keeps its state. Removing it runs its `onCleanup()`, and it starts again if it comes back."]
+        ],
+        example: {
+            setup: [`defineElement("like-button", { likes: 0, label: "Like" }, ({ likes, label }, host) =>
+    button({ class: "px-3 py-1.5 rounded-lg bg-rose-600 text-white" }, label, " · ", likes).$onClick(() => {
+        likes.update(n => n + 1);
+        host.dispatchEvent(new Event("change"));
+    })
+);
+
+// In any page: <like-button likes="12" label="I like it"></like-button>`],
+            view: () =>
+                tag("like-button", { likes: 12, label: "I like it" })
+        }
+    },
+    {
         id: "api-lazy",
         title: "lazy(load, name)",
         tag: "hui-router.js",
@@ -908,7 +947,7 @@ const API_ITEMS = [
         id: "api-web-components",
         title: "tag(\"my-element\").$prop(name, value)",
         tag: "Web components",
-        intro: "Web components are elements made by others, such as a date picker, that work in any page. Load the file of a library and use them with `tag()`: hui waits if it has not arrived yet.",
+        intro: "Web components are elements made by others, such as a date picker, that work in any page. Load the file of a library and use them with `tag()`: hui waits if it has not arrived yet. To make your own, see `defineElement()`.",
         methodsTitle: "How to use them",
         methods: [
             ["Texts, numbers, and yes or no", "They are attributes, as in any element: `tag(\"wa-rating\", { max: 5, readonly: isSaved })`."],
@@ -1860,7 +1899,7 @@ import { newApp } from "./hui.module.js";`, "main.js")),
     );
 }
 
-const SOURCE_FILES = ["hui.js", "hui-data.js", "hui-router.js", "hui-forms.js", "hui-list.js", "hui-dialog.js", "hui-test.js", "hui-dev.js"];
+const SOURCE_FILES = ["hui.js", "hui-data.js", "hui-router.js", "hui-forms.js", "hui-list.js", "hui-dialog.js", "hui-element.js", "hui-test.js", "hui-dev.js"];
 
 // The comment above each function of a file, without its @param and similar lines
 async function readFunctions(file) {

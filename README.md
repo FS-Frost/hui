@@ -14,7 +14,7 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 - **Fluent DOM Builder API**: Compose UIs declaratively with classes and attributes first, then the children, and chained methods for the rest (`.$onClick()`, `.$value()`, etc.).
 - **Signals**: Keep your state in `signal()` and only the parts of the page that read it change. Focus, scroll, and open dialogs are kept.
 - **Scripts or modules**: Load `hui.js` with a plain `<script>`, or import from `hui.module.js` in larger apps.
-- **Ready to grow**: Optional files add routes with clean addresses (`hui-router.js`), data loading (`hui-data.js`), forms (`hui-forms.js`), long lists (`hui-list.js`), and dialogs (`hui-dialog.js`), also on static hosts such as GitHub Pages.
+- **Ready to grow**: Optional files add routes with clean addresses (`hui-router.js`), data loading (`hui-data.js`), forms (`hui-forms.js`), long lists (`hui-list.js`), dialogs (`hui-dialog.js`), and your own HTML tags (`hui-element.js`), also on static hosts such as GitHub Pages.
 - **Tools included**: Test your components with `hui-test.js`, and see what changes in the page with the panel of `hui-dev.js`.
 - **Typed**: JSDoc types give autocompletion and error checking in the editor, without TypeScript files.
 - **Zero Dependencies**: Core framework has no external dependencies. Demos use Tailwind CSS (via Tailwind Play CDN) for styling.
@@ -77,6 +77,14 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 | Function | Description |
 |---|---|
 | `openDialog(view)` | Opens a dialog and waits for its answer: `if (await openDialog(close => ...)) remove.run(id)`. Escape, or leaving the screen, answers `undefined`. The texts and styles are yours. |
+
+### Web components (`hui-element.js`)
+
+| Function | Description |
+|---|---|
+| `defineElement("user-card", { name: "" }, view, options)` | Turns a component into an HTML tag that works in any page, also without hui: `<user-card name="Ana"></user-card>`. The view receives a signal for each property, and the tag itself. With `{ shadow: true }`, the styles of the page do not affect it. |
+
+To use the web components of a library, see `tag()` in [Builders](#builders).
 
 ### Routes (`hui-router.js`)
 

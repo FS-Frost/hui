@@ -601,6 +601,16 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
         }
 
         /**
+         * Finds the link of an event, which can be inside a web component or an SVG.
+         * @param {Event} event
+         * @returns {Element | null}
+         */
+        function findLink(event) {
+            const links = event.composedPath().filter(node => node instanceof Element && node.matches("a[href]"));
+            return /** @type {Element} */ (links[0]) ?? null;
+        }
+
+        /**
          * Opens the links of the app without loading the page again, and leaves the others to the browser.
          * @param {MouseEvent} event
          */
@@ -608,11 +618,11 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
             if (event.defaultPrevented || event.button !== 0) return;
             if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return; // New tab or download
 
-            const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
-            if (!(link instanceof HTMLAnchorElement)) return;
-            if ((link.target && link.target !== "_self") || link.hasAttribute("download")) return;
+            const link = findLink(event);
+            if (!link) return;
+            if (!["_self", "", null].includes(link.getAttribute("target")) || link.hasAttribute("download")) return;
 
-            const url = new URL(link.href);
+            const url = new URL(link.getAttribute("href") ?? "", document.baseURI);
             if (url.origin !== window.location.origin) return;
             if (url.pathname !== root && !url.pathname.startsWith(`${root}/`)) return;
 

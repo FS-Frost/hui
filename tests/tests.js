@@ -783,7 +783,7 @@ test("onCleanup: explains where it can be used", () => {
 });
 
 test("module: shares its signals with the script", async () => {
-    const files = ["../src/hui.module.js", "../src/hui-data.module.js", "../src/hui-router.module.js", "../src/hui-forms.module.js", "../src/hui-list.module.js", "../src/hui-dialog.module.js", "../src/hui-test.module.js"];
+    const files = ["../src/hui.module.js", "../src/hui-data.module.js", "../src/hui-router.module.js", "../src/hui-forms.module.js", "../src/hui-list.module.js", "../src/hui-dialog.module.js", "../src/hui-element.module.js", "../src/hui-test.module.js"];
     const modules = Object.assign({}, ...await Promise.all(files.map(file => import(file))));
     const missing = Object.keys(hui).filter(name => modules[name] !== hui[name]);
     equal(missing, []);
@@ -959,6 +959,19 @@ test("router: opens the links of the app, and leaves the others to the browser",
         });
         await settle();
         equal([isHandled, sandbox.firstChild.textContent, address()], [[true, false, false], "user 5", "/users/5"]);
+    });
+});
+
+test("router: opens the links inside an isolated web component and an SVG", async () => {
+    await withRouter("/", { routes: screens }, async (router) => {
+        defineElement("test-link", { to: "" }, ({ to }) => a({ href: to }, span("x")), { shadow: true });
+        sandbox.append(tag("test-link", { to: router.href("/users/5") }), tag("svg", tag("svg:a", { href: router.href("/users") }, tag("circle"))));
+        find("svg a circle").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+        await settle();
+        equal(address(), "/users");
+        find("test-link").shadowRoot.querySelector("span").click();
+        await settle();
+        equal(address(), "/users/5");
     });
 });
 
@@ -2507,6 +2520,108 @@ test("mountTest: does not find what is leaving", async () => {
     });
 });
 
+// --- hui-element ---
+
+test("defineElement: a tag in the HTML shows its component, and follows its attributes and properties", () => {
+    defineElement("test-card", { userName: "nobody", age: 0, active: false, user: null }, ({ userName, age, active, user }) =>
+        p(userName, " ", () => age() + 1, " ", () => String(active()), " ", when(user, current => span(current.mail))));
+    sandbox.innerHTML = '<test-card user-name="Ana" age="30" active>old</test-card>';
+    const card = find("test-card");
+    equal([card.innerHTML.includes("old"), card.textContent, card.userName, card.age, card.active], [false, "Ana 31 true ", "Ana", 30, true]);
+    card.removeAttribute("user-name");
+    card.setAttribute("active", "false");
+    card.age = 40;
+    card.user = { mail: "ana@example.com" };
+    flushUpdates();
+    equal(card.textContent, "nobody 41 false ana@example.com");
+});
+
+test("defineElement: keeps what the page gave to the tag before its code arrived", () => {
+    sandbox.innerHTML = "<test-early></test-early>";
+    find("test-early").items = [1, 2];
+    defineElement("test-early", { items: [] }, ({ items }) => p(() => items().join()));
+    equal(find("test-early").textContent, "1,2");
+    find("test-early").items = [3];
+    flushUpdates();
+    equal(find("test-early").textContent, "3");
+});
+
+test("defineElement: moving the tag keeps its state, and removing it runs the cleanups", async () => {
+    const log = [];
+    defineElement("test-moved", { value: 0 }, ({ value }) => {
+        const count = signal(0);
+        effect(() => { log.push(value()); });
+        onCleanup(() => log.push("removed"));
+        return button("Count ", count).$onClick(() => count.update(n => n + 1));
+    });
+    sandbox.innerHTML = "<div></div><test-moved></test-moved>";
+    const moved = find("test-moved");
+    find("button").click();
+    find("div").append(moved);
+    await settle();
+    equal([moved.textContent, log], ["Count 1", [0]]);
+    moved.remove();
+    await settle();
+    moved.value = 5;
+    flushUpdates();
+    equal(log, [0, "removed"]);
+    sandbox.append(moved);
+    equal([moved.textContent, log], ["Count 0", [0, "removed", 5]]);
+});
+
+test("defineElement: works inside a hui app, with $prop(), $bind() and its events", async () => {
+    defineElement("test-counter", { value: 0, step: 1 }, ({ value, step }, host) =>
+        button("Add").$onClick(() => {
+            value.update(n => n + step());
+            host.dispatchEvent(new Event("change"));
+        }));
+    const count = signal(5);
+    const isShown = signal(true);
+    mount(() => div(when(isShown, () => tag("test-counter").$prop("step", 2).$bind(count)), p(count)));
+    find("button").click();
+    flushUpdates();
+    equal([count(), find("p").textContent], [7, "7"]);
+    count.set(0);
+    flushUpdates();
+    equal(find("test-counter").value, 0);
+    isShown.set(false);
+    await settle();
+    equal(find("test-counter"), null);
+});
+
+test("defineElement: an isolated one has its styles, content between its tags, and keeps the cursor", () => {
+    const text = signal("abcd");
+    defineElement("test-isolated", {}, () => [tag("style", "p { color: rgb(1, 2, 3); }"), p(tag("slot")), input().$bind(text)], { shadow: true });
+    sandbox.innerHTML = "<p>outside</p><test-isolated>inside</test-isolated>";
+    const { shadowRoot } = find("test-isolated");
+    const color = (element) => getComputedStyle(element).color;
+    equal([find("test-isolated").textContent, color(shadowRoot.querySelector("p")), color(find("p")) === "rgb(1, 2, 3)"], ["inside", "rgb(1, 2, 3)", false]);
+
+    const field = shadowRoot.querySelector("input");
+    field.focus();
+    field.setSelectionRange(2, 2);
+    text.set("abXcd");
+    flushUpdates();
+    equal([field.value, field.selectionStart], ["abXcd", 2]);
+});
+
+test("defineElement: moving rows keeps the focus inside an isolated one", () => {
+    const rows = signal([{ id: 1 }, { id: 2 }]);
+    defineElement("test-rows", {}, () => div(each(rows, "id", row => input({ id: () => `row-${row().id}` }))), { shadow: true });
+    sandbox.innerHTML = "<test-rows></test-rows>";
+    const { shadowRoot } = find("test-rows");
+    for (const id of ["row-1", "row-2"]) {
+        shadowRoot.getElementById(id).focus();
+        rows.update(list => [...list].reverse());
+        flushUpdates();
+        equal(shadowRoot.activeElement?.id, id);
+    }
+});
+
+test("defineElement: a name that all the tags have is an error", () => {
+    throws(() => defineElement("test-wrong", { title: "" }, () => null), 'cannot have a property "title"');
+});
+
 // --- hui-dialog ---
 
 const getDialog = () => document.querySelector("body > dialog");
@@ -3021,7 +3136,7 @@ test("types: hui-globals.d.ts declares every global function", async () => {
 
 // --- Documentation ---
 
-const SOURCE_FILES = ["hui.js", "hui-data.js", "hui-router.js", "hui-forms.js", "hui-list.js", "hui-dialog.js", "hui-test.js", "hui-dev.js"];
+const SOURCE_FILES = ["hui.js", "hui-data.js", "hui-router.js", "hui-forms.js", "hui-list.js", "hui-dialog.js", "hui-element.js", "hui-test.js", "hui-dev.js"];
 const readFile = async (path) => (await fetch(path)).text();
 
 test("documentation: every function and method of the source has an explanation", async () => {

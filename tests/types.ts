@@ -68,6 +68,20 @@ tag("typed-chart").$prop("point", [1]);
 // @ts-expect-error -- only web components and fields can be connected
 tag("fieldset").$bind(signal(""));
 
+const Card = defineElement("user-card", { name: "", age: 0, user: null }, ({ name, age, user }, host) => {
+    age.update(n => n + 1);
+    name.set(host.localName);
+    return div(name, () => user()?.anything);
+});
+new Card().age.toFixed();
+
+// @ts-expect-error -- a tag needs a hyphen
+defineElement("card", {}, () => null);
+// @ts-expect-error -- a wrong name
+defineElement("user-row", { name: "" }, ({ nmae }) => p(nmae));
+// @ts-expect-error -- a number
+defineElement("user-row", { age: 0 }, ({ age }) => p(age.set("1")));
+
 // --- Forms ---
 
 const member = createForm({

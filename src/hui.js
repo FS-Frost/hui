@@ -849,8 +849,8 @@ function createHui() {
             const list = typeof items === "function" ? items() : items;
 
             runAs(null, listScope, () => {
-                const activeElement = /** @type {HTMLElement} */ (document.activeElement);
                 const parent = /** @type {ParentNode} */ (end.parentNode);
+                const activeElement = getActiveElement(parent);
                 /** @type {typeof rows} */
                 const nextRows = new Map();
 
@@ -881,7 +881,7 @@ function createHui() {
                 rows = nextRows;
 
                 // Moving an element takes the focus away from it
-                if (activeElement !== document.activeElement && parent.contains(activeElement)) {
+                if (activeElement && activeElement !== getActiveElement(parent) && parent.contains(activeElement)) {
                     activeElement.focus({ preventScroll: true });
                 }
             });
@@ -1075,6 +1075,15 @@ function createHui() {
     }
 
     /**
+     * The element with the focus, among the ones next to a node. Outside a shadow DOM, the document only sees the tag that has it.
+     * @param {Node | undefined} node
+     * @returns {HTMLElement | null}
+     */
+    function getActiveElement(node) {
+        return /** @type {any} */ (node?.getRootNode())?.activeElement ?? null; // A root out of the page has none
+    }
+
+    /**
      * Remembers the focused element inside some nodes that are about to be replaced.
      * The returned function focuses its equivalent in the new nodes: the one in the same position.
      * @param {Node[]} nodes
@@ -1082,9 +1091,9 @@ function createHui() {
      */
     function captureFocus(nodes) {
         // It can be any element, but only the ones with text have a selection
-        const active = /** @type {HTMLInputElement} */ (document.activeElement);
+        const active = /** @type {HTMLInputElement | null} */ (getActiveElement(nodes[0]));
         const rootIndex = nodes.findIndex(node => node.contains(active));
-        if (rootIndex === -1) return null;
+        if (rootIndex === -1 || !active) return null;
 
         /** @type {number[]} */
         const path = [];
@@ -1167,7 +1176,8 @@ function createHui() {
 
     /** Removes the entering classes, except from the elements that still have another animation: they will end later. */
     function finishEntries() {
-        const running = document.getAnimations().filter(({ playState }) => playState === "running");
+        const roots = new Set([...endedEntries.keys()].filter(element => element.isConnected).map(element => /** @type {Document | ShadowRoot} */ (element.getRootNode())));
+        const running = [...roots].flatMap(root => root.getAnimations()).filter(({ playState }) => playState === "running");
         const busy = new Set(running.map(({ effect }) => /** @type {KeyframeEffect} */ (effect).target));
         for (const [element, finish] of endedEntries) {
             if (!busy.has(element)) finish();
@@ -1683,7 +1693,7 @@ function createHui() {
         if (element.value === text) return; // Setting the same text would move the cursor
 
         // While a number is being typed, "-" or "1.0" are not mistakes to correct
-        if (element.type === "number" && document.activeElement === element) {
+        if (element.type === "number" && getActiveElement(element) === element) {
             const isSameNumber = element.value !== "" && text !== "" && Number(element.value) === Number(text);
             if (isSameNumber || element.validity.badInput) return;
         }
@@ -1692,7 +1702,7 @@ function createHui() {
         const removedLength = element.value.length - text.length;
         element.value = text;
 
-        if (typeof selectionStart === "number" && document.activeElement === element) {
+        if (typeof selectionStart === "number" && getActiveElement(element) === element) {
             const position = Math.max(0, selectionStart - Math.max(0, removedLength));
             element.setSelectionRange(position, position);
         }
@@ -2081,8 +2091,8 @@ function createHui() {
     // Apps
     // ---------------------------------------------------------------------------
 
-    /** @type {Map<Element, () => void>} */
-    const mountedApps = new Map();
+    /** @type {WeakMap<Element | ShadowRoot, () => void>} */
+    const mountedApps = new WeakMap();
 
     /**
      * Mounts a component in the page. The component runs only once: use signals to change what it shows.
@@ -2096,8 +2106,16 @@ function createHui() {
             warn(`hui: root element "${selector}" not found`);
             return () => {};
         }
-        const root = found; // So that unmount() knows that it is not null
+        return mountApp(found, component);
+    }
 
+    /**
+     * Mounts a component in an element. Also used by hui-element.js.
+     * @param {Element | ShadowRoot} root
+     * @param {() => Child} component
+     * @returns {() => void} Removes it.
+     */
+    function mountApp(root, component) {
         mountedApps.get(root)?.();
 
         const scope = runAs(null, null, createScope);
@@ -2137,6 +2155,7 @@ function createHui() {
     Object.defineProperty(publicNames, "setInspector", { value: (/** @type {Inspector | null} */ nextInspector) => { inspector = nextInspector; } });
     Object.defineProperty(publicNames, "getInspector", { value: () => inspector });
     Object.defineProperty(publicNames, "connectField", { value: connectField });
+    Object.defineProperty(publicNames, "mountApp", { value: mountApp });
     Object.defineProperty(publicNames, "readField", { value: readField });
     Object.defineProperty(publicNames, "createItem", { value: createItem });
     Object.defineProperty(publicNames, "createKeyReader", { value: createKeyReader });
