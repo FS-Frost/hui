@@ -59,6 +59,24 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
         function remove() {
             removeApp();
             root.remove();
+            for (const dialog of getDialogs()) dialog.close();
+        }
+
+        /**
+         * The dialogs of openDialog() that are open, from the first to the last.
+         * @returns {HTMLDialogElement[]}
+         */
+        function getDialogs() {
+            const dialogs = /** @type {NodeListOf<HTMLDialogElement>} */ (document.querySelectorAll("body > dialog"));
+            return [...dialogs].filter(dialog => dialog.open);
+        }
+
+        /**
+         * The text of the component and of its open dialogs.
+         * @returns {string}
+         */
+        function readAll() {
+            return [root, ...getDialogs()].map(readText).filter(Boolean).join(" ");
         }
 
         /**
@@ -69,7 +87,7 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
          */
         function findAll(selector, text = "") {
             update();
-            return [...root.querySelectorAll(selector)].filter(element => readText(element).includes(text));
+            return [root, ...getDialogs()].flatMap(area => [...area.querySelectorAll(selector)]).filter(element => readText(element).includes(text));
         }
 
         /**
@@ -81,7 +99,7 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
         function find(selector, text = "") {
             const [element] = findAll(selector, text);
             if (element) return element;
-            throw new Error(`hui-test: there is no "${selector}"${text && ` with "${text}"`} in: ${readText(root)}`);
+            throw new Error(`hui-test: there is no "${selector}"${text && ` with "${text}"`} in: ${readAll()}`);
         }
 
         /**
@@ -94,7 +112,7 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
             const byAttribute = findAll("[aria-label]").filter(element => element.getAttribute("aria-label").includes(name));
             const element = [...byLabel, ...byAttribute].find(Boolean);
             if (element) return element;
-            throw new Error(`hui-test: there is no field "${name}" in: ${readText(root)}`);
+            throw new Error(`hui-test: there is no field "${name}" in: ${readAll()}`);
         }
 
         /**
@@ -152,8 +170,19 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
             const isAllowed = element.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
             const isSending = key === "Enter" && element instanceof HTMLInputElement;
             if (isAllowed && isSending) element.form?.requestSubmit();
+            if (isAllowed && key === "Escape") await closeLastDialog();
             element.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true }));
             await settle();
+        }
+
+        /** What the browser does with Escape: closes the dialog in front, unless it prevents it. */
+        async function closeLastDialog() {
+            const dialog = getDialogs().at(-1);
+            if (!dialog?.dispatchEvent(new Event("cancel", { cancelable: true }))) return;
+
+            const isClosed = new Promise(resolve => dialog.addEventListener("close", resolve, { once: true }));
+            dialog.close();
+            await isClosed; // The browser sends this event a little later
         }
 
         /** Takes the focus away, as when the user leaves the field. */
@@ -184,7 +213,7 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
                 }
                 if (result) return result;
                 if (Date.now() - start >= timeout) {
-                    throw reason ?? new Error(`hui-test: it did not happen in ${timeout} ms: ${check}. The page shows: ${readText(root)}`);
+                    throw reason ?? new Error(`hui-test: it did not happen in ${timeout} ms: ${check}. The page shows: ${readAll()}`);
                 }
                 await new Promise(resolve => setTimeout(resolve, 10));
             }
@@ -192,7 +221,7 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
 
         const text = () => {
             update();
-            return readText(root);
+            return readAll();
         };
 
         try {

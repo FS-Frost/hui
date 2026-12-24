@@ -1,5 +1,6 @@
 // Pieces shared by several screens
-import { a, button, div, h1, label, onCleanup, p, signal, span, when } from "../../src/hui.module.js";
+import { a, button, dialog, div, h1, h2, label, onCleanup, p, signal, span, when } from "../../src/hui.module.js";
+import { openDialog } from "../../src/hui-dialog.module.js";
 import { router } from "./router.js";
 
 const LOADING_DELAY = 200; // Milliseconds
@@ -46,6 +47,24 @@ export function errorMessage(getError, ...actions) {
         p(() => getError()?.message).$attr("role", "alert"),
         ...actions
     ).$class("flex flex-wrap items-center justify-between gap-3 mb-4 px-4 py-3 text-sm rounded-lg text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50"));
+}
+
+// Asks before something that cannot be undone. Returns true if the user accepts
+export function confirmDialog(title, text, acceptText) {
+    return openDialog(close => dialog(
+        h2(title).$id("dialog-title").$class("mb-2 text-lg font-bold"),
+        p(text).$class(`${mutedClass} mb-6`),
+        div(
+            secondaryButton("Cancel").$onClick(() => close(false)),
+            button(acceptText).$class(`${buttonClass} bg-rose-600 hover:bg-rose-700 text-white`).$onClick(() => close(true))
+        ).$class("flex justify-end gap-2")
+    ).$attr("aria-labelledby", "dialog-title")
+        .$class("m-auto w-[calc(100%-2rem)] max-w-sm p-6 rounded-xl bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 backdrop:bg-slate-900/50"));
+}
+
+// Asks before leaving a screen whose form has unsaved changes
+export function confirmLeave(form) {
+    router.confirmLeave(form.isDirty, () => confirmDialog("Unsaved changes", "If you leave this page, you will lose them.", "Leave"));
 }
 
 // A field of a form made with createForm(), with its error below

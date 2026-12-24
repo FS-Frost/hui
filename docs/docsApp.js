@@ -73,6 +73,18 @@ function deleteConfirmed() {
     deletions.update(n => n + 1);
 }
 
+const lastAnswer = signal("none");
+
+async function askToDelete() {
+    const answer = await openDialog(close => dialog(
+        p("Delete the report?").$class("mb-4"),
+        button("Cancel").$class("mr-2 px-3 py-1.5").$onClick(() => close("cancel")),
+        button("Delete").$class("px-3 py-1.5 rounded-lg bg-rose-600 text-white").$onClick(() => close("delete"))
+    ).$attr("aria-label", "Delete the report").$class("m-auto rounded-xl p-6 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 backdrop:bg-slate-900/50"));
+
+    lastAnswer.set(answer ?? "closed with Escape");
+}
+
 const isActive = signal(false);
 
 const radius = signal(20);
@@ -164,6 +176,7 @@ const NAV_GROUPS = [
             { id: "api-stored", text: "storedSignal()", terms: "storedSignal hui-data localStorage sessionStorage persist tabs" },
             { id: "api-forms", text: "createForm(), $field()", terms: "createForm $field hui-forms validate errors submit reset isDirty isSaving form" },
             { id: "api-list", text: "virtualList()", terms: "virtualList hui-list long lists rows scroll performance" },
+            { id: "api-open-dialog", text: "openDialog()", terms: "openDialog hui-dialog modal confirm ask answer escape" },
             { id: "api-lazy", text: "lazy()", terms: "lazy hui-router import download on demand isLoading" },
             { id: "api-test", text: "mountTest()", terms: "mountTest hui-test testing click type waitFor find field" },
             { id: "api-core", text: "newApp()", terms: "newApp core mount" },
@@ -500,6 +513,30 @@ const API_ITEMS = [
             view: () =>
                 virtualList(rows, row => row.id, row => p(() => `Row ${row().id}`), { rowHeight: 28, height: "140px" })
                     .$attr("aria-label", "Rows")
+        }
+    },
+    {
+        id: "api-open-dialog",
+        title: "openDialog(view)",
+        tag: "hui-dialog.js",
+        tagClasses: CORE_TAG,
+        borderClasses: CORE_BORDER,
+        intro: "Opens a dialog from the code and waits for its answer, without looking for it by its ID. hui adds no texts or styles: they are yours. Load `hui-dialog.js` after `hui.js` to use it.",
+        methodsTitle: "How to use it",
+        methods: [
+            ["`view(close)`", "Returns the content, or a `dialog()` with its classes. Call `close(answer)` in its buttons."],
+            ["`await openDialog(view)`", "The answer. It is `undefined` if the dialog was closed with Escape, or because the screen of the router changed."],
+            ["The focus", "It goes into the dialog and, when it closes, back to where it was. To choose where it starts: `button(\"Cancel\").$attr(\"autofocus\", true)`."],
+            ["Its name", "Screen readers announce it: `dialog(...).$attr(\"aria-label\", \"Delete the report\")`."],
+            ["Before leaving a screen", "`router.confirmLeave(isDirty, () => openDialog(...))` replaces the question of the browser."]
+        ],
+        example: {
+            setup: ["const lastAnswer = signal(\"none\");", askToDelete],
+            view: () =>
+                div(
+                    button("Delete").$class("px-3 py-1.5 rounded-lg bg-rose-600 text-white").$onClick(askToDelete),
+                    p("Last answer: ", lastAnswer).$class("mt-2")
+                )
         }
     },
     {
@@ -979,7 +1016,7 @@ const PATTERNS = [
     {
         id: "pattern-modals",
         title: "Native HTML5 Dialogs",
-        intro: "Leverage `dialog()` and the browser's built-in `.showModal()` and `.close()` methods:",
+        intro: "Leverage `dialog()` and the browser's built-in `.showModal()` and `.close()` methods. To wait for an answer, use `openDialog()`:",
         example: {
             setup: ["const deletions = signal(0);", openModal, closeModal, deleteConfirmed],
             view: () =>
@@ -1371,7 +1408,7 @@ newApp(() => div(
             li(withCode("`router.path()`, `router.query()`, `router.isActive(address)` — Read the current address, and update what reads them. `/users` is also active in `/users/5`, except with `{ exact: true }`.")),
             li(withCode("`router.isLoading()` — True while a screen made with `lazy()` is downloading, for example to show a bar.")),
             li(withCode("`router.setQuery({ q: \"ana\" })` — Changes `?q=ana` and keeps the screen: useful for searches and pages.")),
-            li(withCode("`router.confirmLeave(isDirty)` — Inside a component, asks before leaving it while `isDirty()` is true.")),
+            li(withCode("`router.confirmLeave(isDirty)` — Inside a component, asks before leaving it while `isDirty()` is true. To ask with your own dialog, pass a second function that returns `true` to leave: see `openDialog()`.")),
             li(withCode("`router.setTitle(title)` — Inside a component, sets the title of the page. With a function, it follows its data: `() => user()?.name ?? \"User\"`.")),
             li(withCode("`router.stop()` — Stops following the address."))
         ).$class("mt-4 mb-4 list-disc list-inside space-y-1.5 text-sm text-slate-600 dark:text-slate-300"),
@@ -1483,7 +1520,7 @@ import { newApp } from "./hui.module.js";`, "main.js")).$class("mt-4"),
     );
 }
 
-const SOURCE_FILES = ["hui.js", "hui-data.js", "hui-router.js", "hui-forms.js", "hui-list.js", "hui-test.js", "hui-dev.js"];
+const SOURCE_FILES = ["hui.js", "hui-data.js", "hui-router.js", "hui-forms.js", "hui-list.js", "hui-dialog.js", "hui-test.js", "hui-dev.js"];
 
 // The comment above each function of a file, without its @param and similar lines
 async function readFunctions(file) {
@@ -1766,7 +1803,7 @@ function highlightCode(raw) {
         { type: 'tag',  regex: /<!DOCTYPE\s+\w+>|<\/?[a-zA-Z][\w-]*(?:\s+[^>]*?)?\/?>/ },
         { type: 'kw',   regex: /\b(?:function|return|let|const|var|if|else|for|typeof|new|async|await|import|export|from)\b/ },
         { type: 'num',  regex: /\b\d+\b/ },
-        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup|tag|resource|action|createRouter|guard|refresh|clearCache|createForm|virtualList|lazy|pagedResource|storedSignal|mountTest)\b|\$(?:class|append|style|attr|on|id|src|alt|onClick|onSubmit|onInput|onChange|onKeyDown|field|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
+        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup|tag|resource|action|createRouter|guard|refresh|clearCache|createForm|virtualList|openDialog|lazy|pagedResource|storedSignal|mountTest)\b|\$(?:class|append|style|attr|on|id|src|alt|onClick|onSubmit|onInput|onChange|onKeyDown|field|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
     ];
 
     const masterRegex = new RegExp(tokens.map(t => "(" + t.regex.source + ")").join("|"), "g");

@@ -14,7 +14,7 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 - **Fluent DOM Builder API**: Compose UIs declaratively using chained methods (`.$class()`, `.$append()`, `.$onClick()`, etc.).
 - **Signals**: Keep your state in `signal()` and only the parts of the page that read it change. Focus, scroll, and open dialogs are kept.
 - **Scripts or modules**: Load `hui.js` with a plain `<script>`, or import from `hui.module.js` in larger apps.
-- **Ready to grow**: Optional files add routes with clean addresses (`hui-router.js`), data loading (`hui-data.js`), forms (`hui-forms.js`), and long lists (`hui-list.js`), also on static hosts such as GitHub Pages.
+- **Ready to grow**: Optional files add routes with clean addresses (`hui-router.js`), data loading (`hui-data.js`), forms (`hui-forms.js`), long lists (`hui-list.js`), and dialogs (`hui-dialog.js`), also on static hosts such as GitHub Pages.
 - **Tools included**: Test your components with `hui-test.js`, and see what changes in the page with the panel of `hui-dev.js`.
 - **Typed**: JSDoc types give autocompletion and error checking in the editor, without TypeScript files.
 - **Zero Dependencies**: Core framework has no external dependencies. Demos use Tailwind CSS (via Tailwind Play CDN) for styling.
@@ -64,6 +64,12 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 | Function | Description |
 |---|---|
 | `virtualList(items, getKey, view, { rowHeight, height })` | Like `each()`, for thousands of rows of the same height: only the ones near the visible part exist. `onEnd` loads more, and `resetOn` goes back to the top. |
+
+### Dialogs (`hui-dialog.js`)
+
+| Function | Description |
+|---|---|
+| `openDialog(view)` | Opens a dialog and waits for its answer: `if (await openDialog(close => ...)) remove.run(id)`. Escape, or leaving the screen, answers `undefined`. The texts and styles are yours. |
 
 ### Routes (`hui-router.js`)
 

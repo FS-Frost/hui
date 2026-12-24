@@ -556,7 +556,7 @@ test("render: explains how to migrate", () => {
 });
 
 test("module: shares its signals with the script", async () => {
-    const files = ["../src/hui.module.js", "../src/hui-data.module.js", "../src/hui-router.module.js", "../src/hui-forms.module.js", "../src/hui-list.module.js", "../src/hui-test.module.js"];
+    const files = ["../src/hui.module.js", "../src/hui-data.module.js", "../src/hui-router.module.js", "../src/hui-forms.module.js", "../src/hui-list.module.js", "../src/hui-dialog.module.js", "../src/hui-test.module.js"];
     const modules = Object.assign({}, ...await Promise.all(files.map(file => import(file))));
     const missing = Object.keys(hui).filter(name => modules[name] !== hui[name]);
     equal(missing, ["render"]);
@@ -1671,6 +1671,113 @@ test("form: a click on Cancel does not show the error of the field that it leave
     equal(testForm.error("mail")(), null);
 });
 
+// --- hui-dialog ---
+
+const getDialog = () => document.querySelector("body > dialog");
+
+test("openDialog: waits for the answer, and gives the focus back", async () => {
+    const opener = button("Delete");
+    document.body.append(opener);
+    opener.focus();
+    let cleanupCount = 0;
+    const answer = openDialog(close => {
+        onCleanup(() => cleanupCount++);
+        return [p("Delete it?"), button("Yes").$onClick(() => close(true))];
+    });
+    equal([getDialog().matches(":modal"), getDialog().contains(document.activeElement)], [true, true]);
+    getDialog().querySelector("button").click();
+    equal([await answer, getDialog(), cleanupCount, document.activeElement === opener], [true, null, 1, true]);
+    opener.remove();
+});
+
+test("openDialog: accepts a dialog() with its own classes, and its content is reactive", async () => {
+    const name = signal("Ana");
+    const answer = openDialog(close => dialog(p("Hi ", name), button("Ok").$onClick(() => close("ok"))).$class("box"));
+    name.set("Luis");
+    flushUpdates();
+    equal([getDialog().className, getDialog().firstChild.textContent], ["box", "Hi Luis"]);
+    getDialog().querySelector("button").click();
+    equal(await answer, "ok");
+});
+
+test("openDialog: closing it without an answer returns undefined", async () => {
+    const answer = openDialog(() => p("Wait"));
+    getDialog().close(); // What Escape does
+    equal([await answer === undefined, getDialog()], [true, null]);
+    equal(await openDialog(close => { close(5); return null; }), 5);
+    equal(getDialog(), null);
+});
+
+test("openDialog: closes with the component that opened it", async () => {
+    let answer;
+    const unmount = mount(() => {
+        answer = openDialog(() => p("Welcome"));
+        return p("Page");
+    });
+    equal(getDialog() !== null, true);
+    unmount();
+    equal([await answer === undefined, getDialog()], [true, null]);
+});
+
+test("openDialog: rejects if the view fails, and leaves nothing open", async () => {
+    let message;
+    await openDialog(() => { throw new Error("broken"); }).catch(error => { message = error.message; });
+    equal([message, getDialog()], ["broken", null]);
+});
+
+test("openDialog: closes when the screen changes, but not with the query", async () => {
+    await withRouter("/", { routes: { "/": () => p("Home"), "/users": () => p("Users") } }, async (router) => {
+        const answer = openDialog(() => p("Wait"));
+        router.setQuery({ q: "a" });
+        flushUpdates();
+        equal(getDialog() !== null, true);
+        await router.navigate("/users");
+        equal([await answer === undefined, getDialog()], [true, null]);
+    });
+});
+
+test("openDialog: can ask before leaving a screen", async () => {
+    const ask = () => openDialog(close => [
+        button("Stay").$onClick(() => close(false)),
+        button("Leave").$onClick(() => close(true))
+    ]);
+    let router;
+    const formPage = () => {
+        router.confirmLeave(() => true, ask);
+        return p("Form");
+    };
+    await withRouter("/", { routes: { "/": () => p("Home"), "/form": formPage } }, async (current) => {
+        router = current;
+        await router.navigate("/form");
+        const leave = async (choice) => {
+            const hasLeft = router.navigate("/");
+            await settle();
+            getDialog().querySelectorAll("button")[choice].click();
+            return [await hasLeft, router.path(), getDialog()];
+        };
+        equal(await leave(0), [false, "/form", null]);
+        equal(await leave(1), [true, "/", null]);
+    });
+});
+
+test("mountTest: uses the dialogs that a component opens", async () => {
+    const answers = signal([]);
+    const screen = mountTest(() => div(
+        button("Ask").$onClick(async () => {
+            const answer = await openDialog(close => [p("Sure?"), button("Yes").$onClick(() => close("yes"))]);
+            answers.update(list => [...list, answer ?? "nothing"]);
+        }),
+        p(() => answers().join())
+    ));
+    await screen.click(screen.find("button", "Ask"));
+    equal(screen.text(), "Ask Sure?Yes");
+    await screen.click(screen.find("button", "Yes"));
+    await screen.click(screen.find("button", "Ask"));
+    await screen.press("Escape");
+    equal(screen.text(), "Askyes,nothing");
+    screen.remove();
+});
+
 // --- hui-list ---
 
 const createItems = (count) => Array.from({ length: count }, (_, id) => ({ id, name: `row ${id}` }));
@@ -1872,7 +1979,7 @@ test("hui-dev: tells which component has an error, and names what is inside a re
 
 // --- Documentation ---
 
-const SOURCE_FILES = ["hui.js", "hui-data.js", "hui-router.js", "hui-forms.js", "hui-list.js", "hui-test.js", "hui-dev.js"];
+const SOURCE_FILES = ["hui.js", "hui-data.js", "hui-router.js", "hui-forms.js", "hui-list.js", "hui-dialog.js", "hui-test.js", "hui-dev.js"];
 const readFile = async (path) => (await fetch(path)).text();
 
 test("documentation: every function and method of the source has an explanation", async () => {

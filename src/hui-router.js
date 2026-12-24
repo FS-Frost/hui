@@ -213,6 +213,14 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
         // It only changes with the path, so a new query keeps the screen
         const screen = computed(() => permission() === true ? match() : null);
 
+        // Open dialogs belong to the previous screen, so hui-dialog.js closes them
+        let shownPath = path.peek();
+        const stopAnnouncing = effect(() => {
+            if (path() === shownPath) return;
+            shownPath = path();
+            untracked(() => document.dispatchEvent(new Event("hui-navigate")));
+        });
+
         const stopRedirects = effect(() => {
             const answer = permission();
             if (answer === true) return;
@@ -737,6 +745,7 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
                 cancelNavigation();
                 announcer.remove();
                 stopRedirects();
+                stopAnnouncing();
                 stopListening();
             }
         };

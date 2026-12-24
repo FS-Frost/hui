@@ -15,6 +15,7 @@ Reactive HTML UI framework for simple web applications.
 - `src/hui-router.js`: Optional. `createRouter()`: screens with clean URLs and nested routes. `lazy()`: components downloaded when needed. Adds its names to `globalThis.hui`.
 - `src/hui-forms.js`: Optional. `createForm()`, connected with `.$field(form, name)`: values, errors and saving.
 - `src/hui-list.js`: Optional. `virtualList()`, for lists of thousands of rows of the same height.
+- `src/hui-dialog.js`: Optional. `openDialog()`: opens a dialog and waits for its answer. `hui-router.js` sends the event `hui-navigate` to close it when the screen changes.
 - `src/hui-test.js`: Optional. `mountTest()`, to test components as a person would use them.
 - `src/hui-dev.js`: Only for development. A panel with what changes in the page. The core reports to it through `setInspector()`, and must cost nothing without it.
 - `src/hui-*.module.js`: ES modules of the optional files.
@@ -52,6 +53,8 @@ Reactive HTML UI framework for simple web applications.
 - The next version will be v3.0.0, because the library moved to `src/`. Do not tag it or write that number anywhere until the user asks to release it.
 - Even so, code written for v2 must keep working except for the file paths and for repeated handlers (`$onClick` twice runs both). Existing tests must pass unchanged.
 - hui includes no validation rules: `validate` is a function of the app.
+- hui includes no texts or designs of its own, such as a ready-made confirmation: the app writes them.
+- Reloading data on its own and animations are opt-in, for each `resource()` or element. Animations are CSS classes of the app.
 - Only reads may retry on their own (`resource()`). Never retry a save automatically: it could be stored twice.
 - Pass signals or functions to builders (`p(count)`), not their values (`p(count())`), when they must update.
 

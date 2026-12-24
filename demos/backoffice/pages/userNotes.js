@@ -2,8 +2,7 @@ import { createForm } from "../../../src/hui-forms.module.js";
 import { action, refresh, resource } from "../../../src/hui-data.module.js";
 import { button, div, each, form, li, p, span, textarea, ul, when } from "../../../src/hui.module.js";
 import { addNote, deleteNote, getNotes, isTemporary } from "../api.js";
-import { card, errorMessage, formField, loaded, mutedClass, primaryButton } from "../components.js";
-import { router } from "../router.js";
+import { card, confirmDialog, confirmLeave, errorMessage, formField, loaded, mutedClass, primaryButton } from "../components.js";
 import { canEdit } from "../session.js";
 
 function noteForm(userId) {
@@ -12,7 +11,7 @@ function noteForm(userId) {
         validate: ({ text }) => ({ text: !text.trim() && "Write a note" }),
         save: ({ text }) => addNote(userId, text.trim())
     });
-    router.confirmLeave(note.isDirty);
+    confirmLeave(note);
 
     async function submit() {
         if (!await note.submit()) return;
@@ -50,14 +49,15 @@ export function userNotes({ id }) {
         preview: id => notes.preview(list => list.filter(note => note.id !== id))
     });
 
-    async function removeNote(id) {
+    async function removeNote({ id, text }) {
+        if (!await confirmDialog("Delete the note?", text, "Delete")) return;
         if (await remove.run(id)) refresh("notes");
     }
 
     return card(
         errorMessage(remove.error),
         loaded(notes, () => div(
-            ul(each(notes, note => note.id, note => noteItem(note, () => removeNote(note().id)))).$class("divide-y divide-slate-200 dark:divide-slate-800"),
+            ul(each(notes, note => note.id, note => noteItem(note, () => removeNote(note())))).$class("divide-y divide-slate-200 dark:divide-slate-800"),
             p(() => notes().length === 0 && "There are no notes.").$class(mutedClass)
         )),
         when(canEdit, () => noteForm(id))
