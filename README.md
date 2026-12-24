@@ -96,7 +96,7 @@ The server must answer inner addresses with the app. See [how to publish it](htt
 | File | Description |
 |---|---|
 | `hui-test.js` | `mountTest(component)` shows a component so that a test can click, type, and wait for data. See [the guide](https://fs-frost.github.io/hui/docs.html#testing). |
-| `hui-dev.js` | A panel that tells which signals change, what they update, and which component fails. Try it in the [backoffice](https://fs-frost.github.io/hui/demos/backoffice/?dev). |
+| `hui-dev.js` | A panel that tells which signals change, what they update, and which component fails. Try it with the "Show what changes" button of the [demos](https://fs-frost.github.io/hui/) and the [backoffice](https://fs-frost.github.io/hui/demos/backoffice/?dev). |
 
 ### Builders
 

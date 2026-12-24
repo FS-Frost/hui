@@ -12,9 +12,9 @@
             document.documentElement.classList.toggle("dark", theme === "dark" || (theme === "system" && prefersDark));
         </script>
         <script type="module">
-            // Open the demo with ?dev to see the panel of hui-dev.js, until the tab is closed
-            if (new URLSearchParams(location.search).has("dev")) sessionStorage.setItem("hui_backoffice_dev", "on");
-            if (sessionStorage.getItem("hui_backoffice_dev")) await import("../../src/hui-dev.module.js");
+            // The panel of hui-dev.js is only for this demo: its button is in the top bar
+            await import("../devMode.js");
+            if (globalThis.devMode.isOn) await import("../../src/hui-dev.module.js");
             import("./main.js");
         </script>
         <style>

@@ -1662,9 +1662,12 @@ import { newApp } from "./hui.module.js";`, "main.js")),
             note("If too many parts are updated, a signal is probably read too far out: move the function that reads it closer to the text or class that needs it."),
             note("Do not publish it: it slows the page down and shows your data."),
             note("Try it in the ", a({
+                href: "index.html?tab=app-todo&dev",
+                class: "font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+            }, "demos"), " or the ", a({
                 href: "demos/backoffice/?dev",
                 class: "font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
-            }, "backoffice with the panel"), ".")
+            }, "backoffice"), " with the panel. They also have a button to show it.")
         ),
         h3({ class: "mt-6 text-lg font-bold text-slate-900 dark:text-white mb-2" }, "Warnings in the console"),
         note(withCode("Without the panel, hui already warns about the usual mistakes:")),

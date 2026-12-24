@@ -16,6 +16,11 @@
             window.HUI_BUILD_HASH = "__BUILD_HASH__";
         </script>
         <script src="./src/hui.js?v=__BUILD_HASH__"></script>
+        <script src="./demos/devMode.js?v=__BUILD_HASH__"></script>
+        <script>
+            // The panel goes after hui.js and before everything that uses it
+            if (devMode.isOn) document.write('<script src="./src/hui-dev.js?v=__BUILD_HASH__"><\/script>');
+        </script>
         <script src="./src/hui-data.js?v=__BUILD_HASH__"></script>
         <script src="./src/hui-forms.js?v=__BUILD_HASH__"></script>
         <script src="./demos/todoApp.js?v=__BUILD_HASH__"></script>
@@ -127,6 +132,7 @@
                                 Source Code
                             </button>
                         </div>
+                        <button id="dev-mode-btn" class="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition shadow-sm cursor-pointer" title="A panel lists each signal that changes, and a box marks what it updates. It reloads the page."></button>
                         <button id="copy-code-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition shadow-sm cursor-pointer">
                             <svg class="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
                             <span id="copy-btn-text">Copy Code</span>
@@ -225,17 +231,20 @@
                     "app-todo": {
                         title: "Task Manager",
                         desc: "Interactive todo list demonstrating collections, filter criteria, and localStorage persistence.",
-                        filename: "demos/todoApp.js"
+                        filename: "demos/todoApp.js",
+                        hasDevMode: true
                     },
                     "app-table": {
                         title: "User Directory",
                         desc: "Dynamic management table with real-time search, status badges, and forms with an error for each field.",
-                        filename: "demos/userTable.js"
+                        filename: "demos/userTable.js",
+                        hasDevMode: true
                     },
                     "app-counter": {
                         title: "Counter",
                         desc: "Minimal example: a signal, a component function, and newApp().",
-                        filename: "demos/counter.js"
+                        filename: "demos/counter.js",
+                        hasDevMode: true
                     },
                     "app-backoffice": {
                         title: "Backoffice",
@@ -263,6 +272,7 @@
                 const codePanel = document.getElementById('code-panel');
                 const copyBtn = document.getElementById('copy-code-btn');
                 const copyBtnText = document.getElementById('copy-btn-text');
+                const devModeBtn = document.getElementById('dev-mode-btn');
                 const modeBtns = document.querySelectorAll('.view-mode-btn');
 
                 // Simple syntax highlighter for clean reading
@@ -391,6 +401,7 @@
 
                     titleEl.textContent = meta.title;
                     descEl.textContent = meta.desc;
+                    devModeBtn.classList.toggle('hidden', !meta.hasDevMode);
                     updateCodeView(targetId);
                 }
 
@@ -410,6 +421,9 @@
                         setViewMode(btn.getAttribute('data-mode'));
                     });
                 });
+
+                devModeBtn.textContent = devMode.buttonText;
+                devModeBtn.addEventListener('click', devMode.toggle);
 
                 // Copy Code functionality
                 copyBtn.addEventListener('click', async () => {

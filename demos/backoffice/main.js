@@ -1,6 +1,7 @@
 // A small system with several screens, built with hui and its optional files. Its API is simulated in api.js.
 import { a, button, div, header, main, nav, newApp, span, strong, when } from "../../src/hui.module.js";
 import { loadingBar } from "./components.js";
+import { devModeButton } from "./devModeButton.js";
 import { router } from "./router.js";
 import { logOut, session } from "./session.js";
 
@@ -26,6 +27,7 @@ function topBar() {
             nav({ class: "flex flex-wrap gap-x-4 gap-y-2" }, navLink("Home", "/"), navLink("Users", "/users"), navLink("Orders", "/orders"), navLink("Activity", "/activity"), demosLink())
         ),
         div({ class: "flex flex-wrap items-center gap-x-4 gap-y-2" },
+            devModeButton(linkClass),
             span({ class: "text-sm font-medium" }, () => session()?.name),
             button({ class: `${linkClass} cursor-pointer text-slate-500 dark:text-slate-400` }, "Log out").$onClick(logOut)
         )
