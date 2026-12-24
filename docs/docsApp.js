@@ -6,7 +6,7 @@ const count = signal(0);
 
 function counter() {
     return div(
-        h1("HUI Counter"),
+        h1("hui counter"),
         p("Current count: ", count),
         button("+ Add 1").$onClick(() => count.update(n => n + 1))
     );
@@ -1289,7 +1289,7 @@ function pageHeader() {
         div({ class: `${PAGE_WIDTH} h-16 flex items-center justify-between gap-4` },
             div({ class: "flex items-center gap-3" },
                 a({ href: "docs.html", class: "flex items-center gap-2.5" },
-                    span({ class: "px-2.5 py-1 text-xs font-black tracking-widest uppercase bg-indigo-600 text-white rounded-md shadow-sm" }, "hui"),
+                    span({ class: "px-2.5 py-1 text-xs font-black tracking-widest bg-indigo-600 text-white rounded-md shadow-sm" }, "hui"),
                     span({ class: "text-lg font-extrabold text-slate-900 dark:text-white tracking-tight" }, "Docs")
                 ),
                 span({ class: "px-2 py-0.5 text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/80 rounded-full hidden sm:inline-block" }, "v2.1 • zero-build"),
@@ -1446,14 +1446,14 @@ function introduction() {
         div({ class: "grid grid-cols-1 md:grid-cols-3 gap-4 mb-8" },
             featureCard("⚡ Zero Build Steps", "No Webpack, Vite, Babel, or npm required. Import with a single standard `<script src=\"hui.js\">` tag and start coding instantly."),
             featureCard("🔗 Fluent Builder API", "Pure JavaScript composition instead of JSX or template strings. Classes and attributes go first, then the children, and events are chained: `.$onClick()`."),
-            featureCard("🎯 Deterministic Updates", "A crystal-clear reactivity model: keep your state in signals, and HUI updates only the parts of the page that read them.")
+            featureCard("🎯 Deterministic Updates", "A crystal-clear reactivity model: keep your state in signals, and hui updates only the parts of the page that read them.")
         )
     );
 }
 
 function quickStart() {
     return docsSection("quick-start", sectionTitle("Getting Started", "Quick Start Guide"),
-        lead(withCode("Getting started with HUI takes less than a minute. Create a basic HTML file, include `hui.js`, and register your first reactive component:", INLINE_CODE)),
+        lead(withCode("Getting started with hui takes less than a minute. Create a basic HTML file, include `hui.js`, and register your first reactive component:", INLINE_CODE)),
         codeBlock(quickStartSource(), "index.html"),
         // This example has no classes, so give it the look of an unstyled page
         div({ class: "[&_h1]:text-2xl [&_h1]:font-bold [&_button]:mt-2 [&_button]:px-2 [&_button]:py-0.5 [&_button]:border [&_button]:border-slate-400 [&_button]:rounded" }, liveResult(counter()))
@@ -1475,7 +1475,7 @@ function reactivityModel() {
             " has no virtual DOM. Components run once and create real elements; signals then update only what reads them:"
         ),
         div({ class: "p-5 bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/50 rounded-xl mb-6" },
-            h4({ class: "font-bold text-indigo-900 dark:text-indigo-200 text-sm mb-2" }, "The HUI Reactivity Cycle"),
+            h4({ class: "font-bold text-indigo-900 dark:text-indigo-200 text-sm mb-2" }, "The hui Reactivity Cycle"),
             ol({ class: "list-decimal list-inside space-y-1.5 text-xs text-indigo-800 dark:text-indigo-300" },
                 step("Application Registration", call("newApp(component, selector)"), " runs the component once and mounts it to the DOM."),
                 step("State Modification", "Event handlers replace the value of a signal with ", call("set()"), " or ", call("update()"), "."),
@@ -1909,7 +1909,7 @@ function quickStartSource() {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>My First HUI App</title>
+    <title>My First hui App</title>
     <script src="./hui.js"></script>
 </head>
 <body>
@@ -1956,7 +1956,7 @@ function escapeHtml(text) {
     return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-// Syntax highlighter for HTML, JS and HUI
+// Syntax highlighter for HTML, JS and hui
 function highlightCode(raw) {
     const tokens = [
         { type: 'comm', regex: /\/\/[^\n]*/ },

@@ -629,7 +629,7 @@ function dialog(...children) {
 let apps = [];
 
 /**
- * Creates a new HUI application.
+ * Creates a new hui application.
  * @param {() => HTMLElement} component - The root component function.
  * @param {string} selector - The CSS selector for the root element. Defaults to "#app".
  */
@@ -679,13 +679,13 @@ function captureFocus(root) {
 }
 
 /**
- * Re-renders all registered HUI applications, keeping the focus and cursor of the active input.
+ * Re-renders all registered hui applications, keeping the focus and cursor of the active input.
  */
 function render() {
     for (const app of apps) {
         const root = document.querySelector(app.selector);
         if (root == null) {
-            console.warn(`HUI Warning: Root element "${app.selector}" not found`);
+            console.warn(`hui Warning: Root element "${app.selector}" not found`);
             continue;
         }
 

@@ -56,9 +56,11 @@ Reactive HTML UI framework for simple web applications.
 - The next version will be v3.0.0, because the library moved to `src/`. Do not tag it or write that number anywhere until the user asks to release it.
 - Even so, code written for v2 must keep working except for the file paths and for repeated handlers (`$onClick` twice runs both). Existing tests must pass unchanged.
 - hui includes no validation rules: `validate` is a function of the app.
-- hui includes no texts or designs of its own, such as a ready-made confirmation: the app writes them.
+- hui includes no texts or designs of its own, such as a ready-made confirmation or "Loading…": the app writes them.
+- The name is always written "hui", in lower case, also in titles and logos.
 - Reloading data on its own and animations are opt-in, for each `resource()` or element. Animations are CSS classes of the app.
 - Only reads may retry on their own (`resource()`). Never retry a save automatically: it could be stored twice.
+- Options that change how requests behave, such as `timeout` or `cancelable`, are off by default. A save that was cancelled or ran out of time may have been stored anyway: say so in the documentation.
 - Pass signals or functions to builders (`p(count)`), not their values (`p(count())`), when they must update.
 
 ## Assistant Rules
