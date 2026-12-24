@@ -1,5 +1,5 @@
-import { computed, div, input, p, span } from "../../../src/hui.module.js";
-import { resource } from "../../../src/hui-data.module.js";
+import { div, input, p, span } from "../../../src/hui.module.js";
+import { pagedResource } from "../../../src/hui-data.module.js";
 import { virtualList } from "../../../src/hui-list.module.js";
 import { getActivity, isTemporary } from "../api.js";
 import { fieldClass, loaded, mutedClass, pageTitle } from "../components.js";
@@ -14,18 +14,20 @@ function activityRow(entry) {
     ).$class("flex items-center justify-between gap-4 h-full px-4 text-sm border-b border-slate-200 dark:border-slate-800");
 }
 
-// 5,000 entries, but only the ones near the visible part are in the page
+// There are 5,000 entries. They are loaded in pages, and only the ones near the visible part are drawn
 export function activityPage() {
     const search = () => router.query().q ?? "";
-    const activity = resource(() => "all", (_, { signal }) => getActivity(signal), {
-        cache: "activity",
+    const activity = pagedResource(search, (text, { cursor, signal }) => getActivity(text, cursor, signal), {
+        keepPrevious: true,
+        delay: 300,
         retries: 2,
         shouldRetry: isTemporary
     });
-    const found = computed(() => {
-        const text = search().trim().toLowerCase();
-        return (activity() ?? []).filter(({ person, action }) => `${person} ${action}`.toLowerCase().includes(text));
-    });
+
+    const status = () => {
+        if (activity().length === 0) return "No entries found.";
+        return `${activity().length.toLocaleString("en")} entries${activity.hasMore() ? ". Scroll down to load more" : ""}`;
+    };
 
     return [
         pageTitle("Activity"),
@@ -37,10 +39,10 @@ export function activityPage() {
             .$value(search)
             .$onInput(e => router.setQuery({ q: e.target.value })),
         loaded(activity, () => div(
-            virtualList(found, entry => entry.id, activityRow, { rowHeight: 44, height: "60vh" })
+            virtualList(() => activity() ?? [], entry => entry.id, activityRow, { rowHeight: 44, height: "60vh", resetOn: search, onEnd: activity.loadMore })
                 .$attr("aria-label", "Activity")
                 .$class("bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800"),
-            p(() => `${found().length.toLocaleString("en")} entries`).$class(`${mutedClass} mt-3`)
-        ))
+            p(() => activity.isLoadingMore() ? "Loading more…" : status()).$class(`${mutedClass} mt-3`)
+        ).$class(() => activity.isLoading() ? "opacity-60" : ""), activity.loadMore)
     ];
 }

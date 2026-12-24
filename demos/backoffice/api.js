@@ -2,6 +2,7 @@
 // The changes last until the page is loaded again. In a real app, send() would call fetch().
 const DELAY = 400; // Milliseconds
 const FAILURE_RATE = 0.3;
+const PAGE_SIZE = 100;
 class UnavailableError extends Error {}
 
 // Trying again may help if the server did not answer, but not if a user does not exist
@@ -89,12 +90,25 @@ export function getNotes(userId, abortSignal) {
 
 export function addNote(userId, text) {
     return send(() => {
-        const note = { id: notes.length + 1, userId: Number(userId), text };
+        const note = { id: Math.max(0, ...notes.map(({ id }) => id)) + 1, userId: Number(userId), text };
         notes = [...notes, note];
         return note;
     });
 }
 
-export function getActivity(abortSignal) {
-    return send(() => activity, abortSignal);
+export function deleteNote(id) {
+    return send(() => {
+        notes = notes.filter(note => note.id !== id);
+        return id;
+    });
+}
+
+// Returns a page of entries. "next" is the ID to continue from, so new entries do not repeat or skip others
+export function getActivity(text, lastId = Infinity, abortSignal) {
+    const query = text.trim().toLowerCase();
+    return send(() => {
+        const found = activity.filter(({ id, person, action }) => id < lastId && `${person} ${action}`.toLowerCase().includes(query));
+        const items = found.slice(0, PAGE_SIZE);
+        return { items, next: found.length > PAGE_SIZE ? items.at(-1).id : null };
+    }, abortSignal);
 }

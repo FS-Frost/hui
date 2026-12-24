@@ -1,7 +1,7 @@
 import { createForm } from "../../../src/hui-forms.module.js";
-import { refresh, resource } from "../../../src/hui-data.module.js";
-import { div, each, form, li, p, textarea, ul, when } from "../../../src/hui.module.js";
-import { addNote, getNotes, isTemporary } from "../api.js";
+import { action, refresh, resource } from "../../../src/hui-data.module.js";
+import { button, div, each, form, li, p, span, textarea, ul, when } from "../../../src/hui.module.js";
+import { addNote, deleteNote, getNotes, isTemporary } from "../api.js";
 import { card, errorMessage, formField, loaded, mutedClass, primaryButton } from "../components.js";
 import { router } from "../router.js";
 import { canEdit } from "../session.js";
@@ -27,6 +27,16 @@ function noteForm(userId) {
     ).$class("mt-6 space-y-3").$onSubmit(submit);
 }
 
+function noteItem(note, onDelete) {
+    return li(
+        span(() => note().text),
+        when(canEdit, () => button("Delete")
+            .$attr("aria-label", () => `Delete the note: ${note().text}`)
+            .$class("shrink-0 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer")
+            .$onClick(onDelete))
+    ).$class("flex justify-between gap-4 py-2 text-sm");
+}
+
 export function userNotes({ id }) {
     const notes = resource(() => id, (id, { signal }) => getNotes(id, signal), {
         cache: "notes",
@@ -34,9 +44,20 @@ export function userNotes({ id }) {
         shouldRetry: isTemporary
     });
 
+    // The note disappears at once. If the server fails, it comes back with the error
+    const remove = action(deleteNote, {
+        parallel: true, // Several notes can be deleted without waiting
+        preview: id => notes.preview(list => list.filter(note => note.id !== id))
+    });
+
+    async function removeNote(id) {
+        if (await remove.run(id)) refresh("notes");
+    }
+
     return card(
+        errorMessage(remove.error),
         loaded(notes, () => div(
-            ul(each(notes, note => note.id, note => li(() => note().text))).$class("space-y-2 list-disc pl-5 text-sm"),
+            ul(each(notes, note => note.id, note => noteItem(note, () => removeNote(note().id)))).$class("divide-y divide-slate-200 dark:divide-slate-800"),
             p(() => notes().length === 0 && "There are no notes.").$class(mutedClass)
         )),
         when(canEdit, () => noteForm(id))

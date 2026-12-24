@@ -20,6 +20,7 @@ export function usersPage() {
     const search = () => router.query().q ?? "";
     const users = resource(search, (text, { signal }) => searchUsers(text, signal), {
         cache: "users",
+        delay: 300, // Milliseconds without typing before searching
         keepPrevious: true,
         retries: 2,
         shouldRetry: isTemporary

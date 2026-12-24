@@ -5,10 +5,12 @@
  * @typedef {Object} VirtualListOptions
  * @property {number} rowHeight - The height of every row, in pixels. What does not fit is hidden.
  * @property {string} height - The height of the list, with its unit: "400px", "60vh".
+ * @property {() => unknown} [resetOn] - Goes back to the first row when its value changes, for example a search.
+ * @property {() => void} [onEnd] - Runs when the last rows are near, for example to load more: pagedResource().loadMore.
  */
 
 /** @param {ReturnType<typeof createHui>} hui */
-function createHuiList({ signal, computed, effect, onCleanup, flushUpdates, each, div }) {
+function createHuiList({ signal, computed, effect, onCleanup, untracked, flushUpdates, each, div }) {
     /**
      * Shows a list of thousands of rows in a box with its own scroll. It works like each(), but only the rows
      * near the visible part exist: one that moves far away is removed, along with what the user wrote in it.
@@ -18,7 +20,7 @@ function createHuiList({ signal, computed, effect, onCleanup, flushUpdates, each
      * @param {(item: ReadonlySignal<T>) => Element} view - Returns the element of an item.
      * @param {VirtualListOptions} options
      */
-    function virtualList(items, getKey, view, { rowHeight, height }) {
+    function virtualList(items, getKey, view, { rowHeight, height, resetOn, onEnd }) {
         if (!(rowHeight > 0)) throw new Error("hui: virtualList() needs the height of its rows in pixels, such as { rowHeight: 40 }");
         if (typeof height !== "string") throw new Error('hui: virtualList() needs its height with a unit, such as { height: "400px" }');
 
@@ -58,6 +60,7 @@ function createHuiList({ signal, computed, effect, onCleanup, flushUpdates, each
             .$style("overflow-y", "auto")
             .$style("overflow-anchor", "none");
 
+        /** Shows the rows of the new position. */
         function handleScroll() {
             const hadFocus = content.contains(document.activeElement);
             scrollTop.set(list.scrollTop);
@@ -79,6 +82,22 @@ function createHuiList({ signal, computed, effect, onCleanup, flushUpdates, each
                 observer.disconnect();
                 list.removeEventListener("scroll", handleScroll);
             });
+        });
+
+        if (resetOn) {
+            const reason = computed(resetOn);
+            let isFirstRun = true;
+            effect(() => {
+                reason();
+                if (!isFirstRun) list.scrollTop = 0;
+                isFirstRun = false;
+                scrollTop.set(0); // The scroll event arrives later
+            });
+        }
+
+        effect(() => {
+            getItems(); // Runs again with other items, even if there are as many
+            if (onEnd && count() > 0 && last() === count()) untracked(onEnd);
         });
 
         return list;

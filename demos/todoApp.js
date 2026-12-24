@@ -1,32 +1,11 @@
-// Load initial tasks from localStorage or provide sensible defaults
-const STORAGE_KEY = "hui_tasks_data";
-
-function loadTasks() {
-    try {
-        const stored = localStorage.getItem(STORAGE_KEY);
-        if (stored) return JSON.parse(stored);
-    } catch (e) {
-        console.warn("Could not read from localStorage", e);
-    }
-    return [
-        { id: 1, text: "Explore hui fluent builders", completed: true },
-        { id: 2, text: "Build a reactive application", completed: false },
-        { id: 3, text: "Deploy without any build step", completed: false }
-    ];
-}
-
-const tasks = signal(loadTasks());
+// Kept in the browser, and shared with the other tabs that show this page
+const tasks = storedSignal("hui_tasks_data", [
+    { id: 1, text: "Explore hui fluent builders", completed: true },
+    { id: 2, text: "Build a reactive application", completed: false },
+    { id: 3, text: "Deploy without any build step", completed: false }
+]);
 const currentFilter = signal("all"); // 'all' | 'active' | 'completed'
 const newTodoInput = signal("");
-let nextTaskId = Math.max(0, ...tasks().map(t => t.id)) + 1;
-
-function saveTasks() {
-    try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks()));
-    } catch (e) {
-        console.warn("Could not save to localStorage", e);
-    }
-}
 
 function filterButton(text, filter) {
     return button(text)
@@ -69,14 +48,12 @@ function todoApp() {
         return tasks();
     });
 
-    // Runs now and every time the tasks change
-    effect(saveTasks);
-
     function addTask() {
         const text = newTodoInput().trim();
         if (!text) return;
 
-        tasks.update(list => [...list, { id: nextTaskId++, text, completed: false }]);
+        // Another tab may have added tasks, so the ID depends on the current ones
+        tasks.update(list => [...list, { id: Math.max(0, ...list.map(t => t.id)) + 1, text, completed: false }]);
         newTodoInput.set("");
     }
 

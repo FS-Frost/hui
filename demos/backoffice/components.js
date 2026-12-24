@@ -90,9 +90,9 @@ function retryMessage() {
 }
 
 // Shows a resource: its error with a button to try again, "Loading…", or its data
-export function loaded(resource, view) {
+export function loaded(resource, view, tryAgain = resource.reload) {
     return div(
-        errorMessage(resource.error, secondaryButton("Try again").$onClick(resource.reload)),
+        errorMessage(resource.error, secondaryButton("Try again").$onClick(() => resource() ? tryAgain() : resource.reload())),
         when(
             () => resource() !== undefined,
             view,

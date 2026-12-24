@@ -1358,6 +1358,189 @@ test("lazy: the real files of the browser", async () => {
     equal(sandbox.textContent, "hello");
 });
 
+// --- Waiting, previews, pages and stored signals ---
+
+// Requests that the test answers one by one
+function createServer() {
+    const requests = [];
+    const load = (source, options) => new Promise((resolve, reject) => {
+        requests.push({ source, ...options, resolve: async (value) => { resolve(value); await settle(); }, reject: async (error) => { reject(error); await settle(); } });
+    });
+    return { requests, load };
+}
+
+test("resource: delay waits until the source stops changing, but not in the first load", async () => {
+    const search = signal("");
+    const { requests, load } = createServer();
+    const users = resource(search, load, { delay: 60, keepPrevious: true });
+    equal(requests.length, 1);
+    await requests[0].resolve(["all"]);
+    for (const text of ["a", "an", "ana"]) {
+        search.set(text);
+        await settle(10);
+    }
+    equal([requests.length, users(), users.isLoading()], [1, ["all"], true]);
+    await settle(90);
+    equal(requests.slice(1).map(request => request.source), ["ana"]);
+    await requests[1].resolve(["Ana"]);
+    equal([users(), users.isLoading()], [["Ana"], false]);
+    search.set("x");
+    await settle();
+    users.reload(); // Reloading does not wait
+    await settle();
+    equal(requests.length, 3);
+});
+
+test("action: a preview is shown at once, and undone if saving fails", async () => {
+    const reads = createServer();
+    const saves = createServer();
+    const notes = resource(() => 1, reads.load);
+    await reads.requests[0].resolve(["a", "b", "c"]);
+    const remove = (note) => action(saves.load, { preview: note => notes.preview(list => list.filter(other => other !== note)) }).run(note);
+
+    const isFirstDone = remove("a");
+    const isSecondDone = remove("b");
+    equal(notes(), ["c"]);
+    await saves.requests[0].reject(new Error("offline"));
+    equal([await isFirstDone, notes()], [false, ["a", "c"]]); // The other change is kept
+
+    notes.reload(); // Started before the change is confirmed: its answer can be old
+    await settle();
+    await saves.requests[1].resolve();
+    equal(await isSecondDone, true);
+    await reads.requests[1].resolve(["a", "b", "c"]);
+    equal(notes(), ["a", "c"]);
+
+    notes.reload();
+    await settle();
+    await reads.requests[2].resolve(["a", "b", "d"]); // Newer data wins
+    equal(notes(), ["a", "b", "d"]);
+});
+
+test("action: runs in parallel only if it is allowed", async () => {
+    const { requests, load } = createServer();
+    const save = action(load, { parallel: true });
+    const runs = [save.run(1), save.run(2)];
+    equal([requests.length, save.isRunning()], [2, true]);
+    await requests[0].resolve("one");
+    equal(save.isRunning(), true);
+    await requests[1].resolve("two");
+    equal([await Promise.all(runs), save.isRunning(), save.result()], [[true, true], false, "two"]);
+});
+
+test("action: the previews of a source are not applied to another", async () => {
+    const id = signal(1);
+    const { requests, load } = createServer();
+    const user = resource(id, load);
+    user.preview(({ name }) => ({ name: `${name}!` }));
+    equal(user(), undefined);
+    await requests[0].resolve({ name: "Ana" });
+    equal(user(), { name: "Ana!" });
+    id.set(2);
+    await settle();
+    await requests[1].resolve({ name: "Bruno" });
+    equal(user(), { name: "Bruno" });
+});
+
+test("pagedResource: adds pages, and starts again when the source changes", async () => {
+    const search = signal("a");
+    const { requests, load } = createServer();
+    const list = pagedResource(search, load);
+    equal([list(), list.isLoading(), list.hasMore(), await list.loadMore()], [undefined, true, false, false]);
+    await requests[0].resolve({ items: [1, 2], next: "p2" });
+    equal([requests[0].cursor, list(), list.hasMore()], [undefined, [1, 2], true]);
+
+    const isAdded = list.loadMore();
+    equal([await list.loadMore(), list.isLoadingMore(), requests.length], [false, true, 2]);
+    await requests[1].resolve({ items: [3], next: null });
+    equal([requests[1].cursor, await isAdded, list(), list.hasMore(), list.isLoadingMore()], ["p2", true, [1, 2, 3], false, false]);
+
+    search.set("b");
+    await settle();
+    await requests[2].resolve({ items: [7], next: 1 });
+    equal(list(), [7]);
+    const isLateAdded = list.loadMore();
+    search.set("c");
+    await settle();
+    equal([requests[3].signal.aborted, list.isLoadingMore()], [true, false]);
+    await requests[3].resolve({ items: [8] });
+    await requests[4].resolve({ items: [9] });
+    equal([await isLateAdded, list(), list.hasMore()], [false, [9], false]);
+});
+
+test("pagedResource: an error keeps what was loaded, and can be tried again", async () => {
+    const { requests, load } = createServer();
+    const list = pagedResource(() => 1, load);
+    list.error();
+    await requests[0].resolve({ items: [1], next: 2 });
+    const isAdded = list.loadMore();
+    await requests[1].reject(new Error("offline"));
+    equal([await isAdded, list(), list.error().message, list.hasMore(), list.isLoadingMore()], [false, [1], "offline", true, false]);
+    list.loadMore();
+    equal(list.error(), null);
+    await requests[2].resolve({ items: [2] });
+    equal(list(), [1, 2]);
+
+    const wrong = pagedResource(() => 1, () => /** @type {any} */ ([1, 2]));
+    wrong.error();
+    await settle();
+    equal(wrong.error().message.includes("loadPage() must return"), true);
+});
+
+test("pagedResource: fills a virtualList while the user scrolls", async () => {
+    const calls = [];
+    const load = async (source, { cursor = 0 }) => {
+        calls.push(cursor);
+        return { items: createItems(1000).slice(cursor, cursor + 100), next: cursor + 100 < 1000 ? cursor + 100 : null };
+    };
+    let list;
+    mount(() => {
+        list = pagedResource(() => 1, load);
+        return virtualList(() => list() ?? [], item => item.id, showItem, { rowHeight: 40, height: "400px", onEnd: list.loadMore });
+    });
+    await settle(60);
+    equal([calls, list().length], [[0], 100]);
+    scrollList(3500);
+    await settle(30);
+    equal([calls, list().length], [[0, 100], 200]);
+    for (let top = 4000; top < 40000; top += 1000) {
+        scrollList(top);
+        await settle();
+    }
+    await settle(30);
+    equal([calls.length, list().length, list.hasMore(), findGaps()], [10, 1000, false, []]);
+});
+
+test("storedSignal: is kept in the browser, and follows the other tabs", async () => {
+    localStorage.removeItem("hui-test");
+    const tasks = storedSignal("hui-test", ["first"]);
+    equal([tasks(), localStorage.getItem("hui-test")], [["first"], null]);
+    tasks.update(list => [...list, "second"]);
+    equal([localStorage.getItem("hui-test"), storedSignal("hui-test", []) === tasks], ['["first","second"]', true]);
+
+    const seen = [];
+    effect(() => { seen.push(tasks().length); });
+    const changeOutside = (text) => {
+        if (text === null) localStorage.removeItem("hui-test");
+        else localStorage.setItem("hui-test", text);
+        window.dispatchEvent(new StorageEvent("storage", { key: "hui-test", storageArea: localStorage }));
+        flushUpdates();
+    };
+    changeOutside("[1,2,3]");
+    changeOutside(null);
+    equal([seen, tasks()], [[2, 3, 1], ["first"]]);
+    changeOutside("{broken");
+    equal([tasks(), loggedWarnings.length], [["first"], 1]);
+    localStorage.removeItem("hui-test");
+});
+
+test("storedSignal: still works if the browser cannot store it", () => {
+    const storage = /** @type {any} */ ({ getItem: () => null, setItem: () => { throw new Error("full"); } });
+    const name = storedSignal("name", "Ana", { storage });
+    name.set("Bruno");
+    equal([name(), loggedWarnings.length], ["Bruno", 1]);
+});
+
 // --- hui-forms ---
 
 function createTestForm(options = {}) {
@@ -1577,6 +1760,16 @@ test("virtualList: measures itself when it is shown or its size changes", async 
     isHidden.set(false);
     await settle(50);
     equal([findGaps(), sandbox.querySelectorAll("[role=listitem]").length], [[], 33]);
+});
+
+test("virtualList: resetOn goes back to the first row", async () => {
+    const search = signal("");
+    mount(() => virtualList(createItems(1000), item => item.id, showItem, { rowHeight: 40, height: "400px", resetOn: search }));
+    await settle(50);
+    scrollList(20000);
+    search.set("a");
+    flushUpdates();
+    equal([find("[role=list]").scrollTop, findGaps()], [0, []]);
 });
 
 test("virtualList: explains what is missing", () => {
