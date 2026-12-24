@@ -12,8 +12,15 @@
  */
 
 /**
+ * A component, or a group of routes. The layout of a group shows what its screens share, and stays while the user moves between them.
+ * @typedef {((params: any) => Child) | { layout?: (params: any, view: () => Child) => Child, routes: Routes }} Route
+ */
+
+/** @typedef {{ [route: string]: Route }} Routes */
+
+/**
  * @typedef {Object} RouterOptions
- * @property {Record<string, (params: any) => Child>} routes - A component for each route, such as "/users/:id". It receives the params.
+ * @property {Routes} routes - A component for each route, such as "/users/:id". It receives the params.
  * @property {string} [base] - The folder of the app. By default, the folder of the page or its <base href>.
  * @property {(to: RouteLocation) => true | string} [canEnter] - Returns true, or the address to go to instead. It runs again when the signals it reads change.
  * @property {(params: { path: string }) => Child} [notFound] - Shown when no route matches.
@@ -23,6 +30,7 @@
 /** @param {ReturnType<typeof createHui>} hui */
 function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flushUpdates, guard, p }) {
     const RESTORED_ROUTE = "hui-route"; // 404.html passes the requested route in this query parameter
+    const MAX_SCROLL_WAIT = 3000; // Milliseconds that the data of a screen can take to restore its position
     const LEAVE_MESSAGE = "You have unsaved changes. Leave this page?";
 
     /**
@@ -39,14 +47,25 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
         let isUndoingBack = false;
 
         const defaultTitle = document.title;
+        const titles = []; // The ones set by the screen and its layouts, from the outside in
         const announcer = createAnnouncer();
         let isFirstScreen = true;
+        let isFocusPending = false;
 
         // --- Current address ---
 
-        restoreRoute();
-        let historyIndex = history.state?.huiIndex ?? 0;
+        const storageKey = `hui-router ${root}`;
+        const previousVisit = readVisit();
+        const isRestored = restoreRoute();
+        const currentUrl = window.location.href;
+
+        // After reloading through 404.html, the browser no longer has the state of this step of the history
+        const isReloaded = isRestored && previousVisit?.url === currentUrl;
+        let historyIndex = history.state?.huiIndex ?? (isReloaded ? previousVisit.index : 0);
         history.replaceState({ ...history.state, huiIndex: historyIndex }, "");
+
+        const scrollPositions = new Map(previousVisit?.positions); // By step of the history
+        let stopScrolling = () => {};
 
         const location = signal(readLocation());
         const path = computed(() => location().path);
@@ -85,17 +104,43 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
         // A static host such as GitHub Pages answers /app/users/5 with 404.html, which goes to /app/?hui-route=/users/5
         function restoreRoute() {
             const route = new URLSearchParams(window.location.search).get(RESTORED_ROUTE);
-            if (route?.startsWith("/")) history.replaceState(history.state, "", root + parse(route + window.location.hash).url);
+            if (!route?.startsWith("/")) return false;
+            history.replaceState(history.state, "", root + parse(route + window.location.hash).url);
+            return true;
         }
 
-        /** @returns {{ route: string | null, params: Record<string, string>, component: (params: any) => Child }} */
+        // Kept in the tab, to continue after reloading or coming back from another site
+        function readVisit() {
+            try {
+                return JSON.parse(sessionStorage.getItem(storageKey));
+            } catch {
+                return null;
+            }
+        }
+
+        function saveVisit() {
+            scrollPositions.set(historyIndex, window.scrollY);
+            try {
+                const visit = { url: window.location.href, index: historyIndex, positions: [...scrollPositions] };
+                sessionStorage.setItem(storageKey, JSON.stringify(visit));
+            } catch {
+                // Without storage, only the position is lost
+            }
+        }
+
         function findRoute(path) {
             const parts = splitPath(path);
-            for (const { route, segments, component } of compiledRoutes) {
+            for (const { route, segments, component, layouts } of compiledRoutes) {
                 const params = matchSegments(segments, parts);
-                if (params) return { route, params, component };
+                if (params) return { path, route, params, component, layouts: layouts.map(group => openLayout(group, parts)) };
             }
-            return { route: null, params: { path }, component: notFound };
+            return { path, route: null, params: { path }, component: notFound, layouts: [] };
+        }
+
+        // The key changes with the params of the layout, but not with the ones of its screens
+        function openLayout({ route, segments, layout }, parts) {
+            const ownParts = parts.slice(0, segments.length);
+            return { layout, params: matchSegments(segments, ownParts), key: `layout ${route} ${ownParts.join("/")}` };
         }
 
         // --- Navigation ---
@@ -103,6 +148,8 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
         // Changes the address without asking anything
         function open(target, mustReplace) {
             const isSameAddress = target.url === location.peek().url;
+            stopScrolling();
+            scrollPositions.set(historyIndex, window.scrollY);
             if (!mustReplace && !isSameAddress) historyIndex++;
             history[mustReplace || isSameAddress ? "replaceState" : "pushState"]({ huiIndex: historyIndex }, "", root + target.url);
             if (!isSameAddress) location.set(target);
@@ -125,15 +172,35 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
             }
         }
 
-        function showScreen({ component, params }) {
-            const buildScreen = () => component(params);
+        // Level 0 is the outermost layout, and the last one is the screen
+        function createLevelView(depth) {
+            const key = computed(() => {
+                const current = screen();
+                return current && (current.layouts[depth]?.key ?? `screen ${current.path}`);
+            });
+            return () => key() && untracked(() => showLevel(screen.peek(), depth));
+        }
+
+        function showLevel({ component, params, layouts }, depth) {
+            const group = layouts[depth];
+            const build = () => group ? group.layout(group.params, createLevelView(depth + 1)) : component(params);
             const start = document.createComment("");
             const end = document.createComment("");
-            const content = onError ? guard(buildScreen, onError) : buildScreen();
+            moveFocus(start, end);
+            return [start, onError ? guard(build, onError) : build(), end];
+        }
 
-            if (isFirstScreen) isFirstScreen = false;
-            else queueMicrotask(() => focusScreen(start, end)); // Once it is in the page
-            return [start, content, end];
+        // Several levels can change at once: the outermost, which is the first one, contains the others
+        function moveFocus(start, end) {
+            if (isFocusPending) return;
+            isFocusPending = true;
+            const isFirst = isFirstScreen;
+            isFirstScreen = false;
+
+            queueMicrotask(() => { // Once it is in the page
+                isFocusPending = false;
+                if (!isFirst) focusScreen(start, end);
+            });
         }
 
         // Without this, the keyboard and screen readers would stay in a link that may no longer exist
@@ -190,6 +257,29 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
             else if (target.path !== previousPath) window.scrollTo(0, 0);
         }
 
+        // The page may be too short until its data arrives, so it keeps trying, unless the user moves first
+        function restoreScroll(position = 0) {
+            stopScrolling();
+            const userEvents = ["wheel", "touchstart", "pointerdown", "keydown"];
+            const startTime = Date.now();
+            let timer;
+
+            stopScrolling = () => {
+                clearTimeout(timer);
+                for (const event of userEvents) window.removeEventListener(event, stopScrolling);
+                stopScrolling = () => {};
+            };
+            for (const event of userEvents) window.addEventListener(event, stopScrolling);
+
+            const tryAgain = () => {
+                window.scrollTo({ top: position, behavior: "instant" });
+                const isDone = Math.abs(window.scrollY - position) < 2 || Date.now() - startTime > MAX_SCROLL_WAIT;
+                if (isDone) stopScrolling();
+                else timer = setTimeout(tryAgain, 50);
+            };
+            tryAgain();
+        }
+
         // Back and Forward: the browser has already changed the address
         async function handlePopState() {
             if (isUndoingBack) {
@@ -204,9 +294,13 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
             }
 
             if (await canLeave(readLocation())) {
+                stopScrolling();
+                scrollPositions.set(historyIndex, window.scrollY);
                 historyIndex = history.state?.huiIndex ?? historyIndex;
                 const current = readLocation();
                 if (current.url !== location.peek().url) location.set(current);
+                flushUpdates();
+                restoreScroll(scrollPositions.get(historyIndex));
                 return;
             }
 
@@ -244,14 +338,28 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
         const stopListening = effect(() => {
             window.addEventListener("popstate", handlePopState);
             window.addEventListener("beforeunload", handleBeforeUnload);
+            window.addEventListener("pagehide", saveVisit);
             document.addEventListener("click", handleClick);
 
+            // The browser would restore the position before the screen is ready
+            const { scrollRestoration } = history;
+            history.scrollRestoration = "manual";
+
             onCleanup(() => {
+                stopScrolling();
+                history.scrollRestoration = scrollRestoration;
+                window.removeEventListener("pagehide", saveVisit);
                 window.removeEventListener("popstate", handlePopState);
                 window.removeEventListener("beforeunload", handleBeforeUnload);
                 document.removeEventListener("click", handleClick);
             });
         });
+
+        const [visit] = performance.getEntriesByType("navigation");
+        const isReturning = isReloaded || /** @type {PerformanceNavigationTiming} */ (visit)?.type !== "navigate";
+        if (isReturning && previousVisit?.url === currentUrl) {
+            queueMicrotask(() => restoreScroll(scrollPositions.get(historyIndex))); // Once the app is mounted
+        }
 
         return {
             navigate,
@@ -261,10 +369,7 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
              * The place where the screens are shown: main(router.view()).
              * @returns {() => Child}
              */
-            view: () => () => {
-                const current = screen();
-                return current && untracked(() => showScreen(current));
-            },
+            view: () => createLevelView(0),
 
             /**
              * The address of a link: a("Ana").$href(router.href("/users/5")).
@@ -297,10 +402,11 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
             /**
              * Tells if an address, or one inside it, is open: "/users" is active in "/users/5".
              * @param {string} to
+             * @param {{ exact?: boolean }} [options] - exact: only the address itself, for example in the first tab of a section.
              */
-            isActive(to) {
+            isActive(to, { exact = false } = {}) {
                 const target = parse(to).path;
-                return path() === target || (target !== "/" && path().startsWith(`${target}/`));
+                return path() === target || (!exact && target !== "/" && path().startsWith(`${target}/`));
             },
 
             /**
@@ -316,11 +422,21 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
 
             /**
              * Sets the title of the page while the current screen is shown. Call it inside a component.
+             * The one of a screen wins over the one of its layout.
              * @param {string | (() => string)} title - A function keeps it up to date: () => user()?.name ?? "User".
              */
             setTitle(title) {
-                onCleanup(() => { document.title = defaultTitle; });
-                effect(() => { document.title = typeof title === "function" ? title() : title; });
+                const entry = { text: "" };
+                const show = () => { document.title = titles.at(-1)?.text ?? defaultTitle; };
+                titles.push(entry);
+                onCleanup(() => {
+                    titles.splice(titles.indexOf(entry), 1);
+                    show();
+                });
+                effect(() => {
+                    entry.text = typeof title === "function" ? title() : title;
+                    show();
+                });
             },
 
             /** Stops following the address. */
@@ -371,14 +487,23 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
     }
 
     function compileRoutes(routes) {
-        const compiled = Object.entries(routes).map(([route, component]) => {
-            if (!route.startsWith("/")) throw new Error(`hui: the route "${route}" must start with "/"`);
-            return { route, component, segments: splitPath(route) };
-        });
-
         // Fixed parts go first: /users/new wins over /users/:id
         const getOrder = ({ segments }) => segments.map(segment => segment.startsWith(":") ? "1" : "0").join("");
-        return compiled.sort((a, b) => getOrder(a).localeCompare(getOrder(b)));
+        return flattenRoutes(routes, "", []).sort((a, b) => getOrder(a).localeCompare(getOrder(b)));
+    }
+
+    // Returns each screen with its complete route and the layouts around it
+    function flattenRoutes(routes, parentRoute, layouts) {
+        return Object.entries(routes).flatMap(([ownRoute, value]) => {
+            if (!ownRoute.startsWith("/")) throw new Error(`hui: the route "${ownRoute}" must start with "/"`);
+            const segments = splitPath(parentRoute + ownRoute);
+            const route = `/${segments.join("/")}`;
+            if (typeof value === "function") return { route, segments, component: value, layouts };
+
+            if (!value?.routes) throw new Error(`hui: the route "${route}" needs a component, or { layout, routes }`);
+            const { layout, routes } = value;
+            return flattenRoutes(routes, route, layout ? [...layouts, { route, segments, layout }] : layouts);
+        });
     }
 
     // Returns the params, or null if the path is another one

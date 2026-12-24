@@ -1089,6 +1089,125 @@ test("router: navigateFromHere() does nothing once its screen is closed", async 
     });
 });
 
+// --- hui-router: sections and scroll ---
+
+function sectionRoutes(log = []) {
+    return {
+        "/": () => p("home"),
+        "/users/new": () => p("new"),
+        "/users/:id": {
+            layout: ({ id }, view) => {
+                log.push(`layout ${id}`);
+                onCleanup(() => log.push(`closed ${id}`));
+                return div(input(), div(view));
+            },
+            routes: {
+                "/": ({ id }) => { log.push("details"); return p(`details ${id}`); },
+                "/notes": () => p("notes"),
+                "/files": {
+                    layout: (params, view) => section("files: ", view),
+                    routes: { "/": () => "all", "/:file": ({ id, file }) => `${file} of ${id}` }
+                }
+            }
+        }
+    };
+}
+
+test("sections: the shared part is kept between its screens", async () => {
+    const log = [];
+    await withRouter("/users/5", { routes: sectionRoutes(log) }, async (router) => {
+        equal(sandbox.textContent, "details 5");
+        find("input").value = "draft";
+        await router.navigate("/users/5/notes");
+        equal([sandbox.textContent, find("input").value, log], ["notes", "draft", ["layout 5", "details"]]);
+        await goBack();
+        equal([sandbox.textContent, find("input").value], ["details 5", "draft"]);
+        await router.navigate("/users/6/notes");
+        equal([sandbox.textContent, find("input").value, log.slice(3)], ["notes", "", ["closed 5", "layout 6"]]);
+        await router.navigate("/users/new");
+        equal([sandbox.textContent, find("input")], ["new", null]);
+    });
+});
+
+test("sections: can be nested, and receive only their params", async () => {
+    await withRouter("/users/5/files", { routes: sectionRoutes() }, async (router) => {
+        equal(sandbox.textContent, "files: all");
+        const inner = find("section");
+        await router.navigate("/users/5/files/a.txt");
+        equal([sandbox.textContent, find("section") === inner], ["files: a.txt of 5", true]);
+        equal([router.isActive("/users/5"), router.isActive("/users/5", { exact: true }), router.isActive("/users/5/files/a.txt", { exact: true })], [true, false, true]);
+        await router.navigate("/users/5/other");
+        equal(sandbox.textContent, "Page not found");
+    });
+});
+
+test("sections: an error of a screen keeps the shared part, and the session still protects it", async () => {
+    const session = signal({ name: "Ana" });
+    const routes = {
+        "/login": () => p("login"),
+        "/users": { layout: (params, view) => div(strong("menu "), view), routes: { "/": () => p(() => session().name), "/broken": () => { throw new Error("boom"); } } }
+    };
+    const canEnter = to => to.route === "/login" || session() ? true : "/login";
+    await withRouter("/users/broken", { routes, canEnter, onError: () => p("failed") }, async (router) => {
+        flushUpdates();
+        equal(sandbox.textContent, "menu failed");
+        await router.navigate("/users");
+        equal(sandbox.textContent, "menu Ana");
+        loggedErrors = [];
+        session.set(null);
+        flushUpdates();
+        equal([sandbox.textContent, loggedErrors.length], ["login", 0]);
+    });
+});
+
+test("sections: the title of a screen wins over the one of its section", async () => {
+    let router;
+    const routes = {
+        "/": () => p("home"),
+        "/a": { layout: (params, view) => { router.setTitle("Section"); return div(view); }, routes: { "/": () => p("x"), "/b": () => { router.setTitle("Screen"); return p("y"); } } }
+    };
+    await withRouter("/", { routes }, async (current) => {
+        router = current;
+        const titles = [];
+        for (const to of ["/a", "/a/b", "/a"]) {
+            await router.navigate(to);
+            titles.push(document.title);
+        }
+        equal(titles, ["Section", "Screen", "Section"]);
+    });
+});
+
+test("router: Back returns to the same position, even if the data arrives later", async () => {
+    const routes = {
+        "/": () => {
+            const timer = setTimeout(() => { document.body.style.height = "9000px"; }, 60);
+            onCleanup(() => {
+                clearTimeout(timer);
+                document.body.style.height = "";
+            });
+            return p("long");
+        },
+        "/short": () => p("short")
+    };
+    await withRouter("/", { routes }, async (router) => {
+        await settle(90);
+        window.scrollTo(0, 3000);
+        equal(window.scrollY, 3000);
+        await router.navigate("/short");
+        equal(window.scrollY < 3000, true);
+        await goBack();
+        await settle(250);
+        equal(Math.round(window.scrollY), 3000);
+
+        await router.navigate("/short");
+        await goBack();
+        window.dispatchEvent(new Event("wheel")); // The user is already moving
+        await settle(250);
+        equal(window.scrollY < 3000, true);
+    });
+    window.scrollTo(0, 0);
+});
+
 // --- hui-forms ---
 
 function createTestForm(options = {}) {
