@@ -1,10 +1,16 @@
-// A simulated API: it takes a while to answer, and fails while "Simulate errors" is checked.
-// The changes last until the page is loaded again. In a real app, these functions would call fetch().
+// A simulated API: it takes a while to answer and sometimes fails, so each request is tried up to three times.
+// The changes last until the page is loaded again. In a real app, sendOnce() would call fetch().
 import { signal } from "../hui.module.js";
 
-const DELAY = 400;
+const DELAY = 400; // Milliseconds
+const FAILURE_RATE = 0.3;
+const MAX_ATTEMPTS = 3;
+const RETRY_DELAY = 500; // It grows with each attempt, to give the server time to recover
 
-export const isOffline = signal(false);
+class UnavailableError extends Error {}
+
+const retryingRequests = signal(0);
+export const isRetrying = () => retryingRequests() > 0;
 
 let users = [
     { id: 1, name: "Ana Torres", mail: "ana.torres@example.com", role: "Developer" },
@@ -20,9 +26,9 @@ let users = [
 export const ROLES = ["Designer", "Developer", "Manager", "Support"];
 
 // Like fetch(), it stops when the request is cancelled
-function wait(abortSignal) {
+function wait(time, abortSignal) {
     return new Promise((resolve, reject) => {
-        const timer = setTimeout(resolve, DELAY);
+        const timer = setTimeout(resolve, time);
         abortSignal?.addEventListener("abort", () => {
             clearTimeout(timer);
             reject(abortSignal.reason);
@@ -30,19 +36,38 @@ function wait(abortSignal) {
     });
 }
 
-async function answer(getResult, abortSignal) {
-    await wait(abortSignal);
-    if (isOffline.peek()) throw new Error("The server did not answer. Try again.");
+async function sendOnce(getResult, abortSignal) {
+    await wait(DELAY, abortSignal);
+    if (Math.random() < FAILURE_RATE) throw new UnavailableError("The server did not answer.");
     return structuredClone(getResult());
+}
+
+// Only tries again if the server did not process the request: a repeated email would fail every time,
+// and repeating a request that was processed could save it twice
+async function send(getResult, abortSignal) {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return await sendOnce(getResult, abortSignal);
+        } catch (error) {
+            if (!(error instanceof UnavailableError) || attempt === MAX_ATTEMPTS) throw error;
+        }
+
+        retryingRequests.update(count => count + 1);
+        try {
+            await wait(RETRY_DELAY * attempt, abortSignal);
+        } finally {
+            retryingRequests.update(count => count - 1);
+        }
+    }
 }
 
 export function searchUsers(text, abortSignal) {
     const query = text.trim().toLowerCase();
-    return answer(() => users.filter(({ name, mail }) => `${name} ${mail}`.toLowerCase().includes(query)), abortSignal);
+    return send(() => users.filter(({ name, mail }) => `${name} ${mail}`.toLowerCase().includes(query)), abortSignal);
 }
 
 export function getUser(id, abortSignal) {
-    return answer(() => {
+    return send(() => {
         const user = users.find(user => String(user.id) === id);
         if (!user) throw new Error(`There is no user ${id}.`);
         return user;
@@ -51,7 +76,7 @@ export function getUser(id, abortSignal) {
 
 // Creates the user if it has no ID
 export function saveUser(user) {
-    return answer(() => {
+    return send(() => {
         const isMailTaken = users.some(other => other.id !== user.id && other.mail === user.mail);
         if (isMailTaken) throw new Error("Another user has this email.");
 

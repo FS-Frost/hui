@@ -1,5 +1,7 @@
 // Pieces shared by several screens
-import { a, button, div, h1, p, when } from "../hui.module.js";
+import { a, button, div, h1, onCleanup, p, signal, when } from "../hui.module.js";
+
+const LOADING_DELAY = 200; // Milliseconds
 
 const buttonClass = "inline-block px-4 py-2 text-sm font-medium rounded-lg transition cursor-pointer disabled:opacity-50 disabled:cursor-default";
 const primaryClass = `${buttonClass} bg-indigo-600 hover:bg-indigo-700 text-white`;
@@ -42,6 +44,15 @@ export function errorMessage(getError, ...actions) {
     ).$class("flex flex-wrap items-center justify-between gap-3 mb-4 px-4 py-3 text-sm rounded-lg text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50"));
 }
 
+// Appears only if the wait is noticeable, so that fast answers do not make the page flicker
+function loadingMessage() {
+    const isVisible = signal(false);
+    const timer = setTimeout(() => isVisible.set(true), LOADING_DELAY);
+    onCleanup(() => clearTimeout(timer));
+
+    return when(isVisible, () => p("Loading…").$class(mutedClass));
+}
+
 // Shows a resource: its error with a button to try again, "Loading…", or its data
 export function loaded(resource, view) {
     return div(
@@ -49,7 +60,7 @@ export function loaded(resource, view) {
         when(
             () => resource() !== undefined,
             view,
-            () => when(resource.isLoading, () => p("Loading…").$class(mutedClass))
+            () => when(resource.isLoading, loadingMessage)
         )
     );
 }
