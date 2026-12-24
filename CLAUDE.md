@@ -59,7 +59,7 @@ Reactive HTML UI framework for simple web applications.
 - Keep `hui.js` a small core that works with a plain `<script>`. App-level pieces (router, data loading) go in optional files.
 - App routes are clean URLs (History API), never `#` routes, and must work on GitHub Pages without a build step.
 - The views of `each()`, `when()` and `whenLoaded()` receive an item: `item.name` is a function that reads a field and updates the page, and `item()` the whole value. Without parentheses, `if (item.name)` is always true.
-- State held in a signal is replaced with `set()`/`update()`, never mutated in place.
+- State held in a signal is never mutated in place. `set()`/`update()` replace it, and `change()` modifies a draft, for a field inside an object or a list: the original stays the same.
 - hui has no versions: the current one is always the one in `main`. Do not create tags or write version numbers.
 - Changes that break existing code are allowed when they improve hui. Say which code breaks, and update the tests, demos and documentation with them.
 - hui includes no validation rules: `validate` is a function of the app.
@@ -69,6 +69,8 @@ Reactive HTML UI framework for simple web applications.
 - Only reads may retry on their own (`resource()`). Never retry a save automatically: it could be stored twice.
 - Options that change how requests behave, such as `timeout` or `cancelable`, are off by default. `setRequestDefaults()` only changes reads. A save that was cancelled or ran out of time may have been stored anyway: say so in the documentation.
 - Pass signals or functions to builders (`p(count)`), not their values (`p(count())`), when they must update.
+- Web components: attributes go in the object, as in any element, and objects and lists go with `$prop(name, value)`. The ones created with hui (`defineElement()`, in the optional `src/hui-element.js`) use the styles of the page, unless they ask for `{ shadow: true }`.
+- Types check the params of the routes, but not the addresses of `router.href()` and `router.navigate()`, which are plain text.
 
 ## Assistant Rules
 - NEVER scan `node_modules`, `build` or `.git`.

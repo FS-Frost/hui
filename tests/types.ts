@@ -52,6 +52,22 @@ input().$bind(computed(() => 1));
 // @ts-expect-error -- it is an attribute: a({ href: "/" })
 a("Home").$href("/");
 
+// --- Web components ---
+
+// eslint-disable-next-line no-unused-vars, @typescript-eslint/no-unused-vars -- it adds a name to the one of the browser
+interface HTMLElementTagNameMap { "typed-chart": HTMLElement & { points: number[] } }
+tag("typed-chart", { class: "p-4" }).$prop("points", [1, 2]).$prop("points", () => [users().length]).$on("point-click", event => event.detail);
+tag("typed-switch").$bind(signal(true), { property: "isOn", event: "my-change" }).$prop("anything", { a: 1 }).$append("x").$bind(signal(""));
+tag("video").$prop("srcObject", null).$append("x").$prop("volume", 1);
+tag("svg:a", { href: "/" }, tag("svg:title", "Home")).$class("p-4");
+
+// @ts-expect-error -- a list of numbers
+tag("typed-chart").$prop("points", "1, 2");
+// @ts-expect-error -- a wrong name
+tag("typed-chart").$prop("point", [1]);
+// @ts-expect-error -- only web components and fields can be connected
+tag("fieldset").$bind(signal(""));
+
 // --- Forms ---
 
 const member = createForm({
@@ -60,7 +76,7 @@ const member = createForm({
     refresh: ["users"],
     onSaved: saved => saved.id.toFixed()
 });
-form(input().$field(member, "name")).$form(member);
+form(input().$field(member, "name"), tag("name-picker").$field(member, "name", { event: "pick" })).$form(member);
 setRequestDefaults({ retries: 2, shouldRetry: error => error.name === "TimeoutError" });
 
 // @ts-expect-error -- only what concerns requests

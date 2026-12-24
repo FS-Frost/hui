@@ -113,6 +113,7 @@
  * @property {(handler: (event: any) => void) => Built<E, M>} $onInput - Runs with each change of a field, while the user writes. In a container, with those of the fields inside.
  * @property {(handler: (event: any) => void) => Built<E, M>} $onChange - Runs when the user finishes changing the value of a field.
  * @property {(handler: (event: KeyboardEvent) => void) => Built<E, M>} $onKeyDown - Runs when a key is pressed in it.
+ * @property {<K extends keyof E & string>(name: K, value: Reactive<E[K]>) => Built<E, M>} $prop - Sets a property, for what does not fit in an attribute, such as the objects and lists that a web component receives. If the property is a function, write a function that returns it.
  * @property {ListenMethod<Built<E, M>>} $on - Listens to any event, such as "blur" or "scroll".
  * @property {(classes: AnimationClasses) => Built<E, M>} $animate - Animates it when it appears and when it leaves, with classes of your CSS.
  */
@@ -151,6 +152,56 @@
  */
 /** @typedef {{ $append: (...children: Child[]) => Container }} ContainerMethods */
 /** @typedef {Built<HTMLElement, ContainerMethods>} Container */
+
+/**
+ * How a web component shows its value and tells that it changed.
+ * @typedef {Object} CustomField
+ * @property {string} [property] - By default, "value", or "checked" if what it is connected with is true or false.
+ * @property {string} [event] - By default, "input" and "change".
+ */
+
+/**
+ * @template E
+ * @typedef {{ $append: (...children: Child[]) => Tagged<E> }} TaggedMethods
+ */
+
+/**
+ * An element of tag().
+ * @template E
+ * @typedef {Built<E, TaggedMethods<E>>} Tagged
+ */
+
+/**
+ * @template E
+ * @typedef {Object} CustomMethods
+ * @property {(...children: Child[]) => Custom<E>} $append - Adds children at the end.
+ * @property {(target: Writable, field?: CustomField) => Custom<E>} $bind - Connects it with a signal in both directions, as in input().
+ * @property {(form: FormConnection, name: string, field?: CustomField) => Custom<E>} $field - Connects it with a form of createForm().
+ */
+
+/**
+ * A web component. If its library adds its types to HTMLElementTagNameMap, its properties are known.
+ * @template E
+ * @typedef {Built<E, CustomMethods<E>>} Custom
+ */
+
+/** @typedef {Built<HTMLElement, UnknownCustomMethods>} UnknownCustom - A web component without types, whose properties can have any name. */
+
+/**
+ * @typedef {Object} UnknownCustomMethods
+ * @property {(name: string, value: any) => UnknownCustom} $prop - Sets a property, for what does not fit in an attribute, such as objects and lists. If the property is a function, write a function that returns it.
+ * @property {(...children: Child[]) => UnknownCustom} $append - Adds children at the end.
+ * @property {(target: Writable, field?: CustomField) => UnknownCustom} $bind - Connects it with a signal in both directions, as in input().
+ * @property {(form: FormConnection, name: string, field?: CustomField) => UnknownCustom} $field - Connects it with a form of createForm().
+ */
+
+/**
+ * What tag() returns for each name.
+ * @template {string} N
+ * @typedef {N extends keyof HTMLElementTagNameMap
+ *     ? N extends `${string}-${string}` ? Custom<HTMLElementTagNameMap[N]> : Tagged<HTMLElementTagNameMap[N]>
+ *     : N extends `${string}-${string}` ? UnknownCustom : Container} TagOf
+ */
 
 // The elements with methods of their own
 
@@ -1242,9 +1293,19 @@ function createHui() {
 
         built.$attr = (/** @type {string} */ name, /** @type {Reactive<string | number | boolean | null | undefined>} */ value) => {
             bind(element, value, (content) => {
+                if (Array.isArray(content) || String(content) === "[object Object]") {
+                    throw new Error(`hui: "${name}" of <${element.localName}> is an object, and attributes only hold text. Use .$prop("${name}", value) instead`);
+                }
                 if (content === null || content === undefined || content === false) element.removeAttribute(name);
                 else element.setAttribute(name, content === true ? "" : String(content));
             });
+            return element;
+        };
+
+        built.$prop = (/** @type {string} */ name, /** @type {Reactive<unknown>} */ value) => {
+            const correction = findCorrection(element.localName, name);
+            if (correction?.includes("().$")) throw new Error(`hui: ${correction} sets the "${name}" of <${element.localName}>, instead of $prop()`);
+            bind(element, value, content => setProperty(element, name, content));
             return element;
         };
 
@@ -1266,6 +1327,43 @@ function createHui() {
             };
         }
         return element;
+    }
+
+    /**
+     * If an element is a web component. The names of the others have no hyphen.
+     * @param {Element} element
+     */
+    function isCustom(element) {
+        return element.localName.includes("-");
+    }
+
+    /** @type {WeakMap<Element, Map<string, unknown>>} */
+    const waitingProperties = new WeakMap(); // Of the web components whose code has not arrived yet
+
+    /**
+     * Sets a property of an element. A web component receives it once its code is ready: before, it would hide the one of its class.
+     * @param {UnfinishedElement} element
+     * @param {string} name
+     * @param {unknown} value
+     */
+    function setProperty(element, name, value) {
+        const waiting = waitingProperties.get(element);
+        if (waiting) {
+            waiting.set(name, value);
+            return;
+        }
+        if (!isCustom(element) || customElements.get(element.localName)) {
+            untracked(() => { element[name] = value; }); // The component can run any code when it receives it
+            return;
+        }
+
+        const properties = new Map([[name, value]]);
+        waitingProperties.set(element, properties);
+        customElements.whenDefined(element.localName).then(() => {
+            waitingProperties.delete(element);
+            customElements.upgrade(element); // It may be out of the page
+            for (const [name, value] of properties) element[name] = value;
+        }).catch(globalThis.reportError);
     }
 
     /** @type {Record<string, string>} */
@@ -1414,6 +1512,9 @@ function createHui() {
         if (!(/** @type {InputEvent} */ (event).isComposing)) syncField(/** @type {HTMLElement} */ (event.currentTarget));
     }
 
+    /** @type {WeakMap<HTMLElement, CustomField>} */
+    const customFields = new WeakMap(); // Only matters in web components
+
     let bindCount = 0;
     /** @type {WeakMap<object, string>} */
     const radioGroups = new WeakMap(); // The name of the radios of each signal
@@ -1426,7 +1527,8 @@ function createHui() {
      */
     function addConnections(element) {
         const built = /** @type {UnfinishedElement} */ (element);
-        built.$bind = (/** @type {Writable} */ target) => {
+        built.$bind = (/** @type {Writable} */ target, /** @type {CustomField} */ field = {}) => {
+            customFields.set(element, field);
             if (typeof target?.set !== "function") {
                 throw new Error("hui: $bind() needs a signal that can be changed. To show any other value, use $value() or $checked()");
             }
@@ -1436,7 +1538,8 @@ function createHui() {
             return element;
         };
 
-        built.$field = (/** @type {FormConnection} */ form, /** @type {string} */ name) => {
+        built.$field = (/** @type {FormConnection} */ form, /** @type {string} */ name, /** @type {CustomField} */ field = {}) => {
+            customFields.set(element, field);
             form.connect(element, name);
             return element;
         };
@@ -1449,6 +1552,23 @@ function createHui() {
      * @param {FieldConnection} connection
      */
     function connectField(element, { first, read, write, group }) {
+        if (isCustom(element)) {
+            const { event } = customFields.get(element) ?? {};
+            const property = getFieldProperty(element, first);
+            bindField(element, read, (value) => {
+                // Setting the same value again could move the cursor
+                if (waitingProperties.has(element) || !Object.is(element[property], value)) setProperty(element, property, value);
+            });
+            for (const name of event ? [event] : ["input", "change"]) {
+                element.$on(name, (/** @type {Event} */ currentEvent) => {
+                    const value = readField(element, first);
+                    if (!Object.is(value, untracked(read))) write(value);
+                    showAgain(currentEvent);
+                });
+            }
+            return;
+        }
+
         if (element.type === "radio") {
             if (!element.hasAttribute("value")) {
                 throw new Error('hui: give a value to the radio before connecting it: input({ type: "radio" }).$value("a").$bind(size)');
@@ -1469,12 +1589,27 @@ function createHui() {
     }
 
     /**
+     * The property of a web component that has its value.
+     * @param {HTMLElement} element
+     * @param {unknown} first - The first value of what it is connected with.
+     */
+    function getFieldProperty(element, first) {
+        return customFields.get(element)?.property ?? (typeof first === "boolean" ? "checked" : "value");
+    }
+
+    /**
      * Reads what the user wrote or chose in a field.
      * @param {UnfinishedElement} element
      * @param {unknown} first - Its first value, whose type it keeps. If it was empty, the type of the field decides.
      * @returns {unknown}
      */
     function readField(element, first) {
+        if (isCustom(element)) {
+            const value = element[getFieldProperty(element, first)];
+            if (typeof first !== "number" || typeof value !== "string") return value;
+            return value === "" ? null : Number(value);
+        }
+
         const files = [...element.files ?? []];
         if (element.type === "file") return Array.isArray(first) ? files : files[0] ?? null;
         if (typeof first === "boolean") return element.checked;
@@ -1570,16 +1705,27 @@ function createHui() {
     const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
     /**
-     * Creates any element, including SVG and custom elements, for the ones without a builder.
-     * @param {string} name - For example "fieldset", "svg" or "my-element".
+     * Creates any element, including SVG and web components, for the ones without a builder.
+     * @template {string} N
+     * @param {N} name - For example "fieldset", "svg" or "my-element". For the SVG ones that are also HTML, "svg:a", "svg:title", "svg:style" or "svg:script".
      * @param {Content} content - Its classes and attributes, which are optional, and its children.
-     * @returns {Container}
+     * @returns {TagOf<N>}
      */
     function tag(name, ...content) {
+        const built = addSharedMethods(/** @type {UnfinishedElement} */ (createAny(name)));
+        if (isCustom(built)) addConnections(built);
+        return /** @type {any} */ (addContent(built, content));
+    }
+
+    /**
+     * Creates an element of HTML or SVG.
+     * @param {string} name
+     * @returns {Element}
+     */
+    function createAny(name) {
+        if (name.startsWith("svg:")) return document.createElementNS(SVG_NAMESPACE, name.slice(4));
         const element = document.createElement(name);
-        const isHtml = !(element instanceof HTMLUnknownElement);
-        const built = /** @type {Container} */ (isHtml ? element : document.createElementNS(SVG_NAMESPACE, name));
-        return addContent(addSharedMethods(built), content);
+        return element instanceof HTMLUnknownElement ? document.createElementNS(SVG_NAMESPACE, name) : element;
     }
 
     /**

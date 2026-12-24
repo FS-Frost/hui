@@ -331,7 +331,13 @@ function createHuiForms(hui) {
         function connectField(element, field) {
             elements.set(field.path, element);
             hui.connectField(element, { ...field, group: `hui-form-${formId}-${field.path}` });
-            element.$on("blur", createBlurHandler(field));
+            const handleBlur = createBlurHandler(field);
+            if (element.localName.includes("-")) {
+                // The focus of a web component may be in something inside it, which does not send "blur" to it
+                element.$on("focusout", (/** @type {FocusEvent} */ { relatedTarget }) => {
+                    if (!element.contains(/** @type {Node | null} */ (relatedTarget))) handleBlur();
+                });
+            } else element.$on("blur", handleBlur);
             element.$attr("aria-invalid", () => createErrorReader(field)() ? "true" : null);
         }
 

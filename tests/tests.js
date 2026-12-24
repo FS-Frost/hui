@@ -348,6 +348,113 @@ test("tag: creates any HTML, SVG or custom element", () => {
     );
 });
 
+// --- Web components ---
+
+/** A web component that remembers what it received. Its events are up to each test. */
+const createTestElement = () => class extends HTMLElement {
+    #data = null;
+    get data() { return this.#data; }
+    set data(value) { this.#data = value; }
+};
+
+customElements.define("test-field", class extends createTestElement() {
+    value = "";
+    checked = false;
+    choose(name, value, event) {
+        this[name] = value;
+        this.dispatchEvent(new Event(event, { bubbles: true }));
+    }
+});
+
+test("$prop: gives objects to a web component, and follows the signals", () => {
+    const points = signal([1, 2]);
+    mount(() => tag("test-field", { id: "chart" }).$prop("data", points));
+    const chart = find("#chart");
+    equal([chart.data, chart.hasAttribute("data")], [[1, 2], false]);
+    points.set([3]);
+    flushUpdates();
+    equal(chart.data, [3]);
+});
+
+test("$prop: waits for the web components whose code arrives later", async () => {
+    const points = signal([1]);
+    let detached;
+    mount(() => {
+        detached = tag("test-late").$prop("data", points);
+        return tag("test-late").$prop("data", points);
+    });
+    points.set([2]);
+    flushUpdates();
+    customElements.define("test-late", createTestElement());
+    await settle();
+    equal([find("test-late").data, Object.hasOwn(find("test-late"), "data"), detached.data], [[2], false, [2]]);
+    points.set([3]);
+    flushUpdates();
+    equal(find("test-late").data, [3]);
+});
+
+test("$prop: explains what to use for the value of a field", () => {
+    throws(() => input().$prop("value", "a"), "input().$value(value)");
+});
+
+test("attributes: an object or a list is an error that names $prop()", () => {
+    throws(() => tag("test-field", { data: [1] }), '.$prop("data", value)');
+    throws(() => tag("test-field").$attr("data", { a: 1 }), '.$prop("data", value)');
+});
+
+test("$bind: connects a web component in both directions", () => {
+    const text = signal("a");
+    const isOn = signal(true);
+    const amount = signal(1);
+    const day = signal(null);
+    mount(() => div(
+        tag("test-field", { id: "text" }).$bind(text),
+        tag("test-field", { id: "switch" }).$bind(isOn),
+        tag("test-field", { id: "amount" }).$bind(amount),
+        tag("test-field", { id: "day" }).$bind(day, { property: "data", event: "day-chosen" })
+    ));
+    equal([find("#text").value, find("#switch").checked, find("#amount").value, find("#day").data], ["a", true, 1, null]);
+    find("#text").choose("value", "b", "input");
+    find("#switch").choose("checked", false, "change");
+    find("#amount").choose("value", "25", "input");
+    find("#day").choose("data", { day: 1 }, "change");
+    equal([text(), isOn(), amount(), day()], ["b", false, 25, null]);
+    find("#day").choose("data", { day: 2 }, "day-chosen");
+    equal(day(), { day: 2 });
+    text.set("c");
+    flushUpdates();
+    equal(find("#text").value, "c");
+});
+
+test("$bind: a list that a web component sends twice is saved once, without warnings", () => {
+    const chosen = signal([]);
+    mount(() => tag("test-field").$bind(chosen));
+    const list = [1];
+    find("test-field").choose("value", list, "input");
+    find("test-field").choose("value", list, "change");
+    equal([chosen(), loggedWarnings.length], [[1], 0]);
+});
+
+test("$field: connects a web component with a form, with its errors", () => {
+    const contact = createForm({ initial: { name: "" }, validate: ({ name }) => name ? {} : { name: "Required" }, save: () => {} });
+    mount(() => div(tag("test-field", input({ id: "inside" })).$field(contact, "name"), input({ id: "other" })));
+    const field = find("test-field");
+    find("#inside").dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: field }));
+    flushUpdates();
+    equal(field.hasAttribute("aria-invalid"), false);
+    find("#inside").dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: find("#other") }));
+    flushUpdates();
+    equal([field.getAttribute("aria-invalid"), contact.error("name")()], ["true", "Required"]);
+    field.choose("value", "Ana", "input");
+    flushUpdates();
+    equal([contact.values(), field.hasAttribute("aria-invalid")], [{ name: "Ana" }, false]);
+});
+
+test("tag: creates the SVG version of the elements that are also HTML", () => {
+    mount(() => tag("svg", tag("svg:title", "Home"), tag("svg:a", { href: "/x" }, tag("circle"))));
+    equal([find("title") instanceof SVGTitleElement, find("a") instanceof SVGAElement, find("a").getAttribute("href")], [true, true, "/x"]);
+});
+
 // --- each and when ---
 
 const rowTexts = () => [...sandbox.querySelectorAll("li")].map(row => row.textContent).join("");

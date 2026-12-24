@@ -37,6 +37,12 @@ const sentMessage = signal("");
 const isUrgent = signal(false);
 const isLocked = signal(false);
 
+// The example of web components. Without a connection, their elements stay empty
+const LIBRARY = "https://cdn.jsdelivr.net/npm/@awesome.me/webawesome@3.16.0/dist-cdn/components";
+for (const file of ["rating/rating.js", "color-picker/color-picker.js"]) import(`${LIBRARY}/${file}`).catch(console.warn);
+const stars = signal(3);
+const color = signal("#4f46e5");
+
 const clicks = signal(0);
 
 function clicker() {
@@ -252,6 +258,7 @@ const NAV_GROUPS = [
             { id: "api-shared", text: "$class, $attr, $onClick...", terms: "$class $style $attr $on $onClick $onInput $onChange $onKeyDown events shared methods" },
             { id: "api-animate", text: "$animate()", terms: "$animate animation transition enter leave fade css motion" },
             { id: "api-tag", text: "tag(name, ...children)", terms: "tag svg fieldset custom elements any" },
+            { id: "api-web-components", text: "Web components, $prop()", terms: "$prop web components custom elements properties objects library $bind $field cdn" },
             { id: "api-div", text: "div(...children)", terms: "div" },
             { id: "api-containers", text: "section, header, nav...", terms: "section header nav main aside footer containers" },
             { id: "api-span", text: "span(content)", terms: "span" },
@@ -832,6 +839,7 @@ const API_ITEMS = [
             ["`.$class(classes)`", "Adds classes to an element already created, for example by a component. Otherwise, use the first argument."],
             ["`.$attr(name, value)`", "Sets any attribute of an element already created. `false`, `null`, and `undefined` remove it."],
             ["`.$style(property, value)`", "Sets an inline CSS property, including variables such as `--gap`."],
+            ["`.$prop(name, value)`", "Sets a property, for what is not text: `tag(\"video\").$prop(\"srcObject\", stream)`. Most of all, it gives objects and lists to web components."],
             ["`.$onClick(handler)`, `.$onInput(handler)`, `.$onChange(handler)`, `.$onKeyDown(handler)`", "Listen to the usual events. Repeating one, such as two `$onClick()`, runs all of them in order."],
             ["`.$on(event, handler)`", "Listens to any other event, such as `\"blur\"`."]
         ],
@@ -881,9 +889,10 @@ const API_ITEMS = [
         id: "api-tag",
         title: "tag(name, ...children)",
         tag: "Any element",
-        intro: "Creates any element without a builder of its own, including SVG and custom elements. It has the shared methods and `.$append()`.",
+        intro: "Creates any element without a builder of its own, including SVG and web components. It has the shared methods and `.$append()`.",
         methods: [
-            ["`tag(\"fieldset\", ...children)`", "Creates a `<fieldset>`. Its attributes go after the name: `tag(\"fieldset\", { disabled: true }, ...children)`."]
+            ["`tag(\"fieldset\", ...children)`", "Creates a `<fieldset>`. Its attributes go after the name: `tag(\"fieldset\", { disabled: true }, ...children)`."],
+            ["`tag(\"svg:a\", ...children)`", "Four elements exist in both HTML and SVG: `a`, `title`, `style`, and `script`. Inside an `<svg>`, write them with `svg:`."]
         ],
         example: {
             setup: ["const radius = signal(20);"],
@@ -892,6 +901,33 @@ const API_ITEMS = [
                     tag("legend", "Size"),
                     input({ type: "range", "aria-label": "Size", max: 40 }).$bind(radius),
                     tag("svg", { viewBox: "0 0 80 80", class: "w-20 h-20 fill-indigo-600" }, tag("circle", { cx: 40, cy: 40, r: radius }))
+                )
+        }
+    },
+    {
+        id: "api-web-components",
+        title: "tag(\"my-element\").$prop(name, value)",
+        tag: "Web components",
+        intro: "Web components are elements made by others, such as a date picker, that work in any page. Load the file of a library and use them with `tag()`: hui waits if it has not arrived yet.",
+        methodsTitle: "How to use them",
+        methods: [
+            ["Texts, numbers, and yes or no", "They are attributes, as in any element: `tag(\"wa-rating\", { max: 5, readonly: isSaved })`."],
+            ["`.$prop(name, value)`", "Objects and lists are properties. With a signal, the component always has its value. If the property is a function, write a function that returns it: `.$prop(\"format\", () => formatPrice)`."],
+            ["`.$on(event, handler)`", "Listens to its events: `.$on(\"day-chosen\", event => day.set(event.detail))`."],
+            ["`.$bind(signal)`, `.$field(form, name)`", "Connect it as an `input()`. They use its property `value`, or `checked` if the signal is true or false, and its events `input` and `change`."],
+            ["If it uses other names", "Say which ones: `.$bind(isOn, { property: \"selected\", event: \"my-change\" })`. `.$field(form, name, { ... })` too."],
+            ["Types", "If the library declares its elements in `HTMLElementTagNameMap`, the editor knows their properties. Otherwise, any name is accepted."]
+        ],
+        example: {
+            setup: ["// Web Awesome, from a CDN. Its styles are a <link> to dist-cdn/styles/themes/default.css\nconst LIBRARY = \"https://cdn.jsdelivr.net/npm/@awesome.me/webawesome@3.16.0/dist-cdn/components\";\nimport(`${LIBRARY}/rating/rating.js`);\nimport(`${LIBRARY}/color-picker/color-picker.js`);\n\nconst stars = signal(3);\nconst color = signal(\"#4f46e5\");"],
+            view: () =>
+                div({ class: "space-y-3" },
+                    tag("wa-rating", { label: "Your opinion" }).$bind(stars),
+                    tag("wa-color-picker", { label: "Color" })
+                        .$prop("swatches", ["#4f46e5", "#059669", "#e11d48"])
+                        .$bind(color),
+                    p({ class: "font-bold" }, stars, " of 5").$style("color", color),
+                    button({ class: "px-3 py-1.5 rounded-lg bg-indigo-600 text-white" }, "Reset").$onClick(() => { stars.set(0); color.set("#4f46e5"); })
                 )
         }
     },
