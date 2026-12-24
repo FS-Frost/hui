@@ -22,6 +22,8 @@ export function usersPage() {
         cache: "users",
         delay: 300, // Milliseconds without typing before searching
         keepPrevious: true,
+        keepFresh: true, // Shows the changes of others when coming back to the tab
+        refreshEvery: 60_000,
         retries: 2,
         shouldRetry: isTemporary
     });

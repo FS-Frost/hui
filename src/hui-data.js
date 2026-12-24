@@ -48,6 +48,14 @@
  */
 
 /**
+ * Loads the data again on its own, without anything changing on the page until it arrives: isLoading() stays false.
+ * If it fails, the data stays and error() tells why. Nothing is requested while the tab is hidden or without connection.
+ * @typedef {Object} FreshOptions
+ * @property {boolean} [keepFresh] - When the user comes back to the tab, or the connection comes back.
+ * @property {number} [refreshEvery] - Every so many milliseconds.
+ */
+
+/**
  * @template T
  * @template {any[]} A
  * @typedef {Object} Action
@@ -90,6 +98,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
      */
 
     const RETRY_DELAY = 500; // Milliseconds. It grows with each attempt, to give the server time to recover
+    const MIN_FRESH_TIME = 5000; // Milliseconds. Coming back to the tab sooner does not load the data again
     const MAX_CACHED_SOURCES = 50; // For each name: a search has a source for each text
 
     /** @type {Map<string, Store>} */
@@ -103,10 +112,10 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
      * @template S, T
      * @param {() => S} getSource - Reads the signals the data depends on. Nothing is loaded while it returns null, undefined or false.
      * @param {(source: Exclude<S, null | undefined | false>, options: { signal: AbortSignal }) => T | Promise<T>} load - Pass the AbortSignal to fetch() to cancel old requests.
-     * @param {ResourceOptions} [options]
+     * @param {ResourceOptions & FreshOptions} [options]
      * @returns {Resource<T>}
      */
-    function resource(getSource, load, { keepPrevious = false, retries = 0, shouldRetry = () => true, delay = 0, cache } = {}) {
+    function resource(getSource, load, { keepPrevious = false, retries = 0, shouldRetry = () => true, delay = 0, cache, keepFresh = false, refreshEvery = 0 } = {}) {
         const source = computed(getSource);
         const data = signal(/** @type {T | undefined} */ (undefined));
         const previews = signal(/** @type {{ change: (data: T) => T, confirmedAt: number }[]} */ ([]));
@@ -122,6 +131,9 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
         /** @type {S | undefined} */
         let previousSource;
         let isFirstRun = true;
+        let isQuietReload = false; // The next run was not asked by anyone, so the page must not notice it
+        let isWaiting = false; // For an answer
+        let answeredAt = 0;
 
         /** Loads the data again, keeping the current one meanwhile. */
         function reload() {
@@ -142,6 +154,17 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
             error.set(nextError, isErrorShown);
             isLoading.set(isStillLoading);
             isRetrying.set(false);
+        }
+
+        /**
+         * Loads the data again on its own, unless it is not needed: nothing was loaded, or a request is on its way.
+         * @param {number} minTime - Milliseconds that must have passed since the last answer. After an error, it does not wait.
+         */
+        function refreshQuietly(minTime) {
+            const isRecent = error.peek() === null && Date.now() - answeredAt < minTime;
+            if (document.hidden || !navigator.onLine || answeredAt === 0 || isWaiting || isRecent) return;
+            isQuietReload = true;
+            reloadCount.update(count => count + 1);
         }
 
         /**
@@ -192,9 +215,10 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
          * @param {Exclude<S, null | undefined | false>} currentSource
          * @param {Store | null} store - Null without a cache name.
          * @param {string | null} key
+         * @param {boolean} isQuiet - The page does not show that it is trying again.
          * @returns {() => void} Stops waiting, and cancels the request if nobody else needs it.
          */
-        function joinRequest(currentSource, store, key) {
+        function joinRequest(currentSource, store, key, isQuiet) {
             const request = /** @type {SharedRequest<T> | undefined} */ (store?.requests.get(key)) ?? untracked(() => startRequest(currentSource));
             store?.requests.set(key, request);
             const forgetRequest = () => {
@@ -202,13 +226,16 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
             };
 
             let isNeeded = true;
-            const listener = { showRetry: () => isRetrying.set(true), isErrorShown: error.isShown };
+            isWaiting = true;
+            const listener = { showRetry: () => isRetrying.set(!isQuiet), isErrorShown: error.isShown };
             request.listeners.add(listener);
             if (request.isRetrying) listener.showRetry();
 
             request.promise.then(
                 (result) => {
                     if (!isNeeded) return;
+                    isWaiting = false;
+                    answeredAt = Date.now();
                     // A newer request may have replaced this one
                     if (store?.requests.get(key) === request) remember(store.data, key, result);
                     forgetRequest();
@@ -217,6 +244,8 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
                 },
                 (reason) => {
                     if (!isNeeded) return;
+                    isWaiting = false;
+                    answeredAt = Date.now();
                     forgetRequest();
                     show(data.peek(), reason, false, [...request.listeners].some(({ isErrorShown }) => isErrorShown()));
                 }
@@ -224,6 +253,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
 
             return () => {
                 isNeeded = false;
+                isWaiting = false;
                 request.listeners.delete(listener);
                 if (request.listeners.size > 0) return;
                 forgetRequest();
@@ -236,6 +266,8 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
             previousReloadCount = reloadCount.peek();
             const mustWait = delay > 0 && !isFirstRun && !hasReloaded;
             isFirstRun = false;
+            const isAutomatic = isQuietReload;
+            isQuietReload = false;
 
             /** @type {S} */
             let currentSource;
@@ -247,6 +279,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
             }
 
             if (currentSource === null || currentSource === undefined || currentSource === false) {
+                answeredAt = 0;
                 show(undefined, null, false);
                 return;
             }
@@ -265,12 +298,13 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
             }
 
             const previousData = isSameSource || keepPrevious ? data.peek() : undefined;
-            show(!isSameSource && store?.data.has(key) ? /** @type {T} */ (store.data.get(key)) : previousData, null, true);
+            const isQuiet = isAutomatic && isSameSource && previousData !== undefined;
+            if (!isQuiet) show(!isSameSource && store?.data.has(key) ? /** @type {T} */ (store.data.get(key)) : previousData, null, true);
 
             const neededSource = /** @type {Exclude<S, null | undefined | false>} */ (currentSource);
             /** @type {(() => void) | undefined} */
             let leave;
-            const join = () => { leave = joinRequest(neededSource, store, key); };
+            const join = () => { leave = joinRequest(neededSource, store, key, isQuiet); };
             /** @type {number | undefined} */
             let timer;
             if (mustWait) timer = setTimeout(join, delay);
@@ -280,6 +314,20 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
                 leave?.();
             });
         });
+
+        if (keepFresh || refreshEvery > 0) {
+            effect(() => {
+                const handleReturn = () => refreshQuietly(keepFresh ? MIN_FRESH_TIME : refreshEvery);
+                const timer = refreshEvery > 0 ? setInterval(() => refreshQuietly(0), refreshEvery) : undefined;
+                document.addEventListener("visibilitychange", handleReturn);
+                window.addEventListener("online", handleReturn);
+                onCleanup(() => {
+                    clearInterval(timer);
+                    document.removeEventListener("visibilitychange", handleReturn);
+                    window.removeEventListener("online", handleReturn);
+                });
+            });
+        }
 
         return Object.assign(() => shownData(), {
             preview,
@@ -314,7 +362,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
 
     /**
      * Loads a long list in parts. It works like resource(), and loadMore() adds the next page.
-     * When the source changes or the list is reloaded, it goes back to the first page.
+     * When the source changes or the list is reloaded, it goes back to the first page. That is why it does not reload on its own.
      * @template S, I
      * @param {() => S} getSource - Reads the signals the list depends on. Nothing is loaded while it returns null, undefined or false.
      * @param {(source: Exclude<S, null | undefined | false>, options: { cursor: any, signal: AbortSignal }) => Promise<Page<I>> | Page<I>} loadPage - The cursor is undefined for the first page, and then the "next" of the previous one.
@@ -324,7 +372,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
     function pagedResource(getSource, loadPage, options = {}) {
         const { retries = 0, shouldRetry = () => true } = options;
         /** @type {Resource<Page<I>>} */
-        const firstPage = resource(getSource, (source, { signal }) => loadChecked(source, undefined, signal), options);
+        const firstPage = resource(getSource, (source, { signal }) => loadChecked(source, undefined, signal), { ...options, keepFresh: false, refreshEvery: 0 });
         const others = signal(/** @type {{ firstPage: Page<I> | undefined, pages: Page<I>[] }} */ ({ firstPage: undefined, pages: [] })); // The next pages, only valid after that first page
         const isLoadingMore = signal(false);
         const error = createErrorSignal();
@@ -565,7 +613,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
 
     /**
      * A signal for an error. If the page never shows it, it goes to the console, so that it does not go unnoticed.
-     * @returns {{ read: () => unknown, isShown: () => boolean, set: (reason: unknown, isShownElsewhere?: boolean) => void }}
+     * @returns {{ read: () => unknown, peek: () => unknown, isShown: () => boolean, set: (reason: unknown, isShownElsewhere?: boolean) => void }}
      */
     function createErrorSignal() {
         const error = signal(/** @type {unknown} */ (null));
@@ -576,6 +624,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
                 isShown = true;
                 return error();
             },
+            peek: error.peek,
             isShown: () => isShown,
             set: (reason, isShownElsewhere = false) => {
                 replace(error, reason);
@@ -594,7 +643,36 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked }) {
         if (!Object.is(target.peek(), value)) target.set(value);
     }
 
-    return { resource, action, refresh, clearCache, pagedResource, storedSignal };
+    /**
+     * A signal with what a server sends on its own, through a WebSocket, an EventSource or any other connection.
+     * The connection lasts as long as the component that creates it. If connect() reads signals, it connects again
+     * when they change, starting from the initial value.
+     * @template T
+     * @param {T} initialValue - Shown until the first value arrives.
+     * @param {(set: (value: T) => void, update: (change: (value: T) => T) => void) => () => void} connect - Opens the connection, calls set(value) or update(change) with what arrives, and returns the function that closes it.
+     * @returns {ReadonlySignal<T>}
+     */
+    function liveSignal(initialValue, connect) {
+        const value = signal(initialValue);
+
+        effect(() => {
+            let isOpen = true;
+            replace(value, initialValue);
+            const close = connect(
+                (nextValue) => { if (isOpen) value.set(nextValue); }, // A closed connection can still deliver something
+                (change) => { if (isOpen) value.update(change); }
+            );
+            if (typeof close !== "function") throw new Error("hui: liveSignal() needs a function that returns how to close the connection: () => socket.close()");
+            onCleanup(() => {
+                isOpen = false;
+                close();
+            });
+        });
+
+        return computed(value);
+    }
+
+    return { resource, action, refresh, clearCache, pagedResource, storedSignal, liveSignal };
 }
 
 if (!globalThis.hui) throw new Error("hui: load hui.js before hui-data.js");
@@ -611,3 +689,5 @@ globalThis.clearCache = globalThis.hui.clearCache;
 globalThis.pagedResource = globalThis.hui.pagedResource;
 /** @type {ReturnType<typeof createHuiData>["storedSignal"]} */
 globalThis.storedSignal = globalThis.hui.storedSignal;
+/** @type {ReturnType<typeof createHuiData>["liveSignal"]} */
+globalThis.liveSignal = globalThis.hui.liveSignal;

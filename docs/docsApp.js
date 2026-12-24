@@ -127,6 +127,14 @@ const like = action(
 
 const rows = Array.from({ length: 20000 }, (_, index) => ({ id: index + 1 }));
 
+const isConnected = signal(false);
+
+// Stands in for a connection that sends a temperature every second
+function connect(set) {
+    const timer = setInterval(() => set((20 + Math.random() * 5).toFixed(1)), 1000);
+    return () => clearInterval(timer);
+}
+
 const message = lazy(() => import("../src/hui.module.js"), "p");
 const isOpen = signal(false);
 
@@ -174,6 +182,7 @@ const NAV_GROUPS = [
             { id: "api-preview", text: "Changes shown at once", terms: "preview optimistic undo instant action" },
             { id: "api-paged", text: "pagedResource()", terms: "pagedResource hui-data load more infinite scroll pages cursor hasMore" },
             { id: "api-stored", text: "storedSignal()", terms: "storedSignal hui-data localStorage sessionStorage persist tabs" },
+            { id: "api-live", text: "liveSignal()", terms: "liveSignal hui-data WebSocket EventSource SSE real time server sent push" },
             { id: "api-forms", text: "createForm(), $field()", terms: "createForm $field hui-forms validate errors submit reset isDirty isSaving form" },
             { id: "api-list", text: "virtualList()", terms: "virtualList hui-list long lists rows scroll performance" },
             { id: "api-open-dialog", text: "openDialog()", terms: "openDialog hui-dialog modal confirm ask answer escape" },
@@ -338,6 +347,8 @@ const API_ITEMS = [
             ["`{ delay: 300 }`", "Waits those milliseconds after the source changes, so that a search is not requested for each letter. The first load does not wait."],
             ["`{ retries: 2, shouldRetry }`", "Tries again after an error, waiting a little longer each time. `shouldRetry(error)` returns `false` for errors that would happen again. Meanwhile, `user.isRetrying()` is true."],
             ["`{ cache: \"user\" }`", "Remembers the data: when the same source is needed again, it is shown at once and updated behind. Several parts that ask for the same at the same time share one request. Use a different name for each kind of data, and no cache in forms, which must start with the current data."],
+            ["`{ keepFresh: true }`", "Loads it again when the user comes back to the tab, or the connection comes back. The page does not notice until the data arrives: `user.isLoading()` stays `false`. If it fails, the data stays and `user.error()` tells why."],
+            ["`{ refreshEvery: 30000 }`", "Does the same every so many milliseconds, except while the tab is hidden."],
             ["`user.preview(change)`", "Shows a change before the server confirms it. It is used in the `preview` option of `action()`."],
             ["`refresh(\"user\", ...)`", "Forgets the data cached with those names and reloads what is on the page. Call it after saving."],
             ["`clearCache()`", "Forgets everything. Call it when the session ends, or the next person could see data of the previous one."]
@@ -388,7 +399,7 @@ const API_ITEMS = [
         tag: "hui-data.js",
         tagClasses: CORE_TAG,
         borderClasses: CORE_BORDER,
-        intro: "Loads a long list in parts. It works like `resource()` and accepts the same options. When the source changes, or the list is reloaded, it goes back to the first page.",
+        intro: "Loads a long list in parts. It works like `resource()` and accepts the same options, except `keepFresh` and `refreshEvery`: they would take the user back to the first page. When the source changes, or the list is reloaded, it goes back to the first page.",
         methodsTitle: "Methods",
         methods: [
             ["`loadPage(source, { cursor, signal })`", "Returns `{ items, next }`. `cursor` is `undefined` for the first page, and then the `next` of the previous one. In the last page, `next` is `null`."],
@@ -457,6 +468,32 @@ const API_ITEMS = [
                         .$class("px-3 py-1.5 rounded-lg bg-indigo-600 text-white")
                         .$onClick(() => like.run()),
                     p(() => like.error()?.message).$class("mt-2")
+                )
+        }
+    },
+    {
+        id: "api-live",
+        title: "liveSignal(initialValue, connect)",
+        tag: "hui-data.js",
+        tagClasses: CORE_TAG,
+        borderClasses: CORE_BORDER,
+        intro: "A signal with what the server sends on its own. It works with any connection: `WebSocket`, `EventSource`, or the one of a library.",
+        methodsTitle: "Parameters",
+        methods: [
+            ["`initialValue`", "Shown until the first value arrives."],
+            ["`connect(set, update)`", "Opens the connection and returns the function that closes it. Call `set(value)` with what arrives, or `update(list => [...list, message])` to add to what there was."],
+            ["When it closes", "With the component that creates it. If `connect` reads a signal, such as the ID of a chat room, it closes and connects again when the signal changes."],
+            ["With `EventSource`", "`liveSignal(null, set => { const source = new EventSource(\"/api/price\"); source.onmessage = e => set(JSON.parse(e.data)); return () => source.close(); })`"],
+            ["If the connection is lost", "`EventSource` connects again on its own, but `WebSocket` does not: your `connect` must do it."]
+        ],
+        example: {
+            setup: ["const isConnected = signal(false);", connect],
+            view: () =>
+                div(
+                    button(() => isConnected() ? "Disconnect" : "Connect")
+                        .$class("px-3 py-1.5 rounded-lg bg-indigo-600 text-white")
+                        .$onClick(() => isConnected.update(value => !value)),
+                    when(isConnected, () => p("Temperature: ", liveSignal("...", connect), " °C").$class("mt-2"))
                 )
         }
     },
@@ -1803,7 +1840,7 @@ function highlightCode(raw) {
         { type: 'tag',  regex: /<!DOCTYPE\s+\w+>|<\/?[a-zA-Z][\w-]*(?:\s+[^>]*?)?\/?>/ },
         { type: 'kw',   regex: /\b(?:function|return|let|const|var|if|else|for|typeof|new|async|await|import|export|from)\b/ },
         { type: 'num',  regex: /\b\d+\b/ },
-        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup|tag|resource|action|createRouter|guard|refresh|clearCache|createForm|virtualList|openDialog|lazy|pagedResource|storedSignal|mountTest)\b|\$(?:class|append|style|attr|on|id|src|alt|onClick|onSubmit|onInput|onChange|onKeyDown|field|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
+        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup|tag|resource|action|createRouter|guard|refresh|clearCache|createForm|virtualList|openDialog|lazy|pagedResource|storedSignal|liveSignal|mountTest)\b|\$(?:class|append|style|attr|on|id|src|alt|onClick|onSubmit|onInput|onChange|onKeyDown|field|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
     ];
 
     const masterRegex = new RegExp(tokens.map(t => "(" + t.regex.source + ")").join("|"), "g");

@@ -45,12 +45,13 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 
 | Function | Description |
 |---|---|
-| `resource(getSource, load, options)` | Loads data, and loads it again when its source changes. An old answer never replaces a newer one. Read `user()`, `user.isLoading()`, `user.isRetrying()`, and `user.error()`; call `user.reload()`. Options: `keepPrevious`, `retries`, `shouldRetry`, `delay`, and `cache`, which also lets several parts share one request. |
+| `resource(getSource, load, options)` | Loads data, and loads it again when its source changes. An old answer never replaces a newer one. Read `user()`, `user.isLoading()`, `user.isRetrying()`, and `user.error()`; call `user.reload()`. Options: `keepPrevious`, `retries`, `shouldRetry`, `delay`, `keepFresh` and `refreshEvery`, which load it again on their own, and `cache`, which also lets several parts share one request. |
 | `refresh(...names)` | Forgets the data cached with those names and reloads what is on the page. |
 | `clearCache()` | Forgets all the cached data. Call it when the session ends. |
 | `action(save)` | Wraps a function that saves something, so that a double click saves once. It never tries again on its own. Call `save.run(...)`; read `save.isRunning()`, `save.error()`, and `save.result()`. Options: `preview` shows the change before saving and undoes it if it fails; `parallel` allows several runs at once. |
 | `pagedResource(getSource, loadPage, options)` | Loads a long list in parts. Call `results.loadMore()`; read `results()` and `results.hasMore()`. |
 | `storedSignal(key, initialValue, options)` | A signal that is kept in the browser and follows the other tabs. |
+| `liveSignal(initialValue, connect)` | A signal with what the server sends on its own, through `WebSocket`, `EventSource`, or any other connection. |
 
 ### Forms (`hui-forms.js`)
 

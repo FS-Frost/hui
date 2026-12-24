@@ -1671,6 +1671,178 @@ test("form: a click on Cancel does not show the error of the field that it leave
     equal(testForm.error("mail")(), null);
 });
 
+// --- hui-data: data that updates on its own ---
+
+// Pretends that time passed, or that the tab is hidden
+async function withClock(run) {
+    const { now } = Date;
+    let extraTime = 0;
+    let isHidden = false;
+    Date.now = () => now.call(Date) + extraTime;
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => isHidden });
+    const comeBack = (time) => {
+        extraTime += time;
+        document.dispatchEvent(new Event("visibilitychange"));
+        flushUpdates();
+    };
+    try {
+        await run({ comeBack, hide: (value) => { isHidden = value; } });
+    } finally {
+        Date.now = now;
+        delete document.hidden;
+    }
+}
+
+test("resource: keepFresh loads again when the user comes back, without the page noticing", async () => {
+    await withClock(async ({ comeBack, hide }) => {
+        const { requests, load } = createFakeApi();
+        let user;
+        mount(() => { user = resource(() => 1, load, { keepFresh: true }); return p(user); });
+        comeBack(60000);
+        equal(requests.length, 1); // The first answer has not arrived
+        requests[0].resolve("old");
+        await settle();
+        comeBack(1000);
+        equal(requests.length, 1); // Too soon
+        hide(true);
+        comeBack(60000);
+        equal(requests.length, 1);
+        hide(false);
+        comeBack(0);
+        equal([requests.length, user(), user.isLoading()], [2, "old", false]);
+        comeBack(60000);
+        equal(requests.length, 2); // One is on its way
+        requests[1].resolve("new");
+        await settle();
+        equal(sandbox.textContent, "new");
+        mount(() => null);
+        comeBack(60000);
+        equal(requests.length, 2);
+    });
+});
+
+test("resource: keepFresh keeps the data if it fails, and tries when the connection comes back", async () => {
+    await withClock(async ({ comeBack }) => {
+        const { requests, load } = createFakeApi();
+        let user;
+        mount(() => { user = resource(() => 1, load, { keepFresh: true }); return [p(user), p(() => user.error())]; });
+        requests[0].resolve("data");
+        await settle();
+        comeBack(60000);
+        requests[1].reject("offline");
+        await settle();
+        equal([user(), user.error(), user.isLoading()], ["data", "offline", false]);
+        window.dispatchEvent(new Event("online"));
+        flushUpdates();
+        equal([requests.length, user.error()], [3, "offline"]); // The message stays until there is an answer
+        requests[2].resolve("fresh");
+        await settle();
+        equal([user(), user.error()], ["fresh", null]);
+    });
+});
+
+test("resource: a manual reload during an automatic one shows that it is loading", async () => {
+    await withClock(async ({ comeBack }) => {
+        const { requests, load } = createFakeApi();
+        let user;
+        mount(() => { user = resource(() => 1, load, { keepFresh: true, cache: "fresh-manual" }); return p(user); });
+        requests[0].resolve("a");
+        await settle();
+        comeBack(60000);
+        user.reload();
+        flushUpdates();
+        equal([requests.length, requests[1].signal.aborted, user.isLoading()], [3, true, true]);
+        requests[2].resolve("b");
+        await settle();
+        equal([user(), user.isLoading()], ["b", false]);
+    });
+});
+
+test("resource: those that share a cache are refreshed with one request", async () => {
+    await withClock(async ({ comeBack }) => {
+        const { requests, load } = createFakeApi();
+        const options = { keepFresh: true, cache: "fresh-shared" };
+        mount(() => [p(resource(() => 1, load, options)), p(resource(() => 1, load, options))]);
+        requests[0].resolve("a");
+        await settle();
+        comeBack(60000);
+        equal(requests.length, 2);
+        requests[1].resolve("b");
+        await settle();
+        equal(sandbox.textContent, "bb");
+    });
+});
+
+test("resource: refreshEvery repeats, waits for each answer, and stops with the component", async () => {
+    const { requests, load } = createFakeApi();
+    let user;
+    mount(() => { user = resource(() => 1, load, { refreshEvery: 20 }); return p(user); });
+    await settle(60);
+    equal(requests.length, 1);
+    requests[0].resolve("a");
+    await settle(60);
+    equal([requests.length, user.isLoading()], [2, false]);
+    requests[1].resolve("b");
+    await settle();
+    equal(user(), "b");
+    mount(() => null);
+    const { length } = requests;
+    await settle(60);
+    equal(requests.length, length);
+});
+
+test("resource: without the options, coming back does not load anything", async () => {
+    await withClock(async ({ comeBack }) => {
+        const { requests, load } = createFakeApi();
+        mount(() => p(resource(() => 1, load)));
+        requests[0].resolve("a");
+        await settle();
+        comeBack(60000);
+        equal(requests.length, 1);
+    });
+});
+
+test("liveSignal: shows what arrives, and closes with the component", () => {
+    const log = [];
+    let send;
+    mount(() => p(liveSignal("waiting", (set, update) => {
+        send = { set, update };
+        return () => log.push("closed");
+    })));
+    equal(sandbox.textContent, "waiting");
+    send.set("a");
+    send.update(text => `${text}b`);
+    flushUpdates();
+    equal(sandbox.textContent, "ab");
+    mount(() => null);
+    send.set("late");
+    equal(log, ["closed"]);
+});
+
+test("liveSignal: connects again when a signal that it reads changes", () => {
+    const room = signal(1);
+    const log = [];
+    const sets = [];
+    mount(() => p(liveSignal("-", (set) => {
+        const id = room();
+        log.push(`open ${id}`);
+        sets.push(set);
+        return () => log.push(`close ${id}`);
+    })));
+    sets[0]("first");
+    flushUpdates();
+    room.set(2);
+    flushUpdates();
+    sets[0]("late");
+    flushUpdates();
+    equal([log, sandbox.textContent], [["open 1", "close 1", "open 2"], "-"]);
+});
+
+test("liveSignal: explains that it needs to close the connection", () => {
+    mount(() => p(liveSignal(0, () => {})));
+    equal(loggedErrors[0][0].message.includes("how to close the connection"), true);
+});
+
 // --- hui-dialog ---
 
 const getDialog = () => document.querySelector("body > dialog");
