@@ -70,10 +70,16 @@
 /**
  * @template {any[]} A
  * @typedef {Object} ActionOptions
+ * @property {string[]} [refresh] - The names of the cached data that it changes. After saving, it is loaded again, like refresh().
  * @property {boolean} [parallel] - Lets it run again before the previous run ends, for example to delete several rows.
  * @property {(...args: A) => Preview | Preview[]} [preview] - Shows the change at once, with preview() of a resource. It is undone if saving fails.
  * @property {number} [timeout] - Milliseconds that saving can take. After them, it fails with an error whose name is "TimeoutError", although the server may have saved it anyway. By default, there is no limit.
  * @property {boolean} [cancelable] - Lets cancel() stop it. The function receives { signal } after its values, to pass it to fetch().
+ */
+
+/**
+ * What setRequestDefaults() can change.
+ * @typedef {Pick<ResourceOptions, "retries" | "shouldRetry" | "timeout">} RequestDefaults
  */
 
 /**
@@ -83,9 +89,9 @@
  */
 
 /**
- * How the view of whenLoaded() reads the data, which is always there.
+ * What the view of whenLoaded() receives: the data, which is always there. It works like the item of each().
  * @template L
- * @typedef {L extends Loadable<infer T> ? () => Exclude<T, undefined> : never} LoadedData
+ * @typedef {L extends Loadable<infer T> ? Item<Exclude<T, undefined>> : never} LoadedData
  */
 
 /**
@@ -98,8 +104,8 @@
  * @property {number} [delay] - Milliseconds to wait before showing "loading", so that fast answers do not make it flicker. By default, 0.
  */
 
-/** @param {ReturnType<typeof createHui> & { getInspector: () => Inspector | null }} hui */
-function createHuiData({ signal, computed, effect, onCleanup, untracked, when, getInspector }) {
+/** @param {ReturnType<typeof createHui> & { getInspector: () => Inspector | null, createItem: <T>(read: ReadonlySignal<T>) => Item<T> }} hui */
+function createHuiData({ signal, computed, effect, onCleanup, untracked, when, getInspector, createItem }) {
     /**
      * Who is waiting for a request.
      * @typedef {Object} RequestListener
@@ -135,6 +141,9 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
     const cachedResources = new Set(); // The ones in use, to reload them
     /** @type {WeakMap<Function, () => void>} */
     const retryFunctions = new WeakMap(); // For each pagedResource(), how to repeat what failed: it may be only the last page
+    const NO_DEFAULTS = { retries: 0, shouldRetry: () => true, timeout: 0 };
+    /** @type {Required<RequestDefaults>} */
+    let requestDefaults = NO_DEFAULTS;
     let clock = 0; // Orders the requests and the confirmed previews
 
     /**
@@ -177,7 +186,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
      * @param {ResourceOptions & FreshOptions} [options]
      * @returns {Resource<T>}
      */
-    function resource(getSource, load, { keepPrevious = false, retries = 0, shouldRetry = () => true, delay = 0, cache, keepFresh = false, refreshEvery = 0, timeout = 0 } = {}) {
+    function resource(getSource, load, { keepPrevious = false, delay = 0, cache, keepFresh = false, refreshEvery = 0, ...requestOptions } = {}) {
         const creator = createCreator();
         const source = computed(getSource);
         const data = signal(/** @type {T | undefined} */ (undefined));
@@ -272,7 +281,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
                 for (const { showRetry } of request.listeners) showRetry();
             };
             const run = (/** @type {AbortSignal} */ signal) => load(currentSource, { signal });
-            const promise = request.promise = runWithRetries(run, { retries, shouldRetry, timeout }, controller.signal, announceRetry);
+            const promise = request.promise = runWithRetries(run, requestOptions, controller.signal, announceRetry);
             reportEnd(request.report, promise, controller.signal);
             promise.catch(async (reason) => {
                 if (controller.signal.aborted) return; // Nobody needs it
@@ -417,12 +426,13 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
      * Tries again after an error, waiting a little longer each time.
      * @template R
      * @param {(signal: AbortSignal) => R | Promise<R>} run
-     * @param {{ retries: number, shouldRetry: (error: any) => boolean, timeout: number }} options
+     * @param {RequestDefaults} options - What is missing is taken from setRequestDefaults().
      * @param {AbortSignal} abortSignal
      * @param {(reason: unknown) => void} [announceRetry] - Runs before each new attempt, with the error of the last one.
      * @returns {Promise<R>}
      */
-    async function runWithRetries(run, { retries, shouldRetry, timeout }, abortSignal, announceRetry = () => {}) {
+    async function runWithRetries(run, options, abortSignal, announceRetry = () => {}) {
+        const { retries = requestDefaults.retries, shouldRetry = requestDefaults.shouldRetry, timeout = requestDefaults.timeout } = options;
         for (let attempt = 1; ; attempt++) {
             try {
                 return await (timeout > 0 ? runWithLimit(run, timeout, abortSignal) : run(abortSignal));
@@ -491,7 +501,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
      * @template T
      * @overload
      * @param {Loadable<T>} source
-     * @param {(data: () => T) => Child} view - Receives a function to read the data.
+     * @param {(data: Item<T>) => Child} view - Receives the data: data() is all of it, and data.name a function that reads a field.
      * @param {LoadStates} [states]
      * @returns {Node[]}
      */
@@ -500,7 +510,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
      * @template {[] | Loadable[]} L
      * @overload
      * @param {L} source
-     * @param {(...data: { [K in keyof L]: LoadedData<L[K]> }) => Child} view - Receives a function to read the data of each one.
+     * @param {(...data: { [K in keyof L]: LoadedData<L[K]> }) => Child} view - Receives the data of each one.
      * @param {LoadStates} [states]
      * @returns {Node[]}
      */
@@ -508,7 +518,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
      * Shows something once its data is loaded. Meanwhile, shows the state of the request.
      * The view runs once: when the data is loaded again, only what reads it changes.
      * @param {Loadable | Loadable[]} source - A resource, or an array to wait for several.
-     * @param {(...data: any[]) => Child} view - Receives a function to read the data of each one.
+     * @param {(...data: any[]) => Child} view - Receives the data of each one.
      * @param {LoadStates} [states]
      * @returns {Node[]}
      */
@@ -523,7 +533,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
             const data = Array.isArray(source) ? undefined : loads[0]();
             return Array.isArray(data) && data.length === 0;
         };
-        const showView = () => view(...loads);
+        const showView = () => view(...loads.map(load => createItem(Object.assign(() => load(), { peek: () => untracked(load) }))));
         const content = when(hasData, empty ? () => when(isEmpty, empty, showView) : showView, loading && (() =>
             when(() => loads.some(load => load.isLoading()), () => showLater(loading, delay))
         ));
@@ -571,7 +581,6 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
      * @returns {PagedResource<I>}
      */
     function pagedResource(getSource, loadPage, options = {}) {
-        const { retries: maxRetries = 0, shouldRetry = () => true, timeout = 0 } = options;
         const creator = createCreator();
         /** @type {Resource<Page<I>>} */
         const firstPage = resource(getSource, (source, { signal }) => loadChecked(source, undefined, signal), { ...options, keepFresh: false, refreshEvery: 0 });
@@ -629,7 +638,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
             try {
                 const run = (/** @type {AbortSignal} */ signal) => loadChecked(source, cursor, signal);
                 const report = getInspector()?.requested("load more", creator, { source });
-                const request = untracked(() => runWithRetries(run, { retries: maxRetries, shouldRetry, timeout }, current.signal, reason => report?.retried(reason)));
+                const request = untracked(() => runWithRetries(run, options, current.signal, reason => report?.retried(reason)));
                 reportEnd(report, request, current.signal);
                 const page = await request;
                 if (controller !== current) return false;
@@ -686,7 +695,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
      * @param {ActionOptions<any[]>} [options]
      * @returns {Action<any, any[]>}
      */
-    function action(save, { preview, parallel = false, timeout = 0, cancelable = false } = {}) {
+    function action(save, { refresh: names = [], preview, parallel = false, timeout = 0, cancelable = false } = {}) {
         /** @type {Set<AbortController>} */
         const controllers = new Set(); // One for each run
         const creator = createCreator();
@@ -716,6 +725,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
                 replace(result, await untracked(() => mustLimit ? runWithLimit(start, timeout, controller.signal) : start(controller.signal)));
                 for (const { confirm } of previews) confirm();
                 report?.finished("done");
+                refresh(...names);
                 return true;
             } catch (reason) {
                 for (const { undo } of previews) undo();
@@ -737,6 +747,17 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
         }
 
         return { run, isRunning, error: () => error.read(), result, cancel };
+    }
+
+    /**
+     * Chooses the options that every resource() and pagedResource() uses, unless it has its own. Call it once, when the app starts.
+     * Saving is not affected: action() and createForm() never try again on their own.
+     * @param {RequestDefaults} defaults - What is missing goes back to its normal value.
+     */
+    function setRequestDefaults(defaults) {
+        const wrongName = Object.keys(defaults).find(name => !Object.hasOwn(NO_DEFAULTS, name));
+        if (wrongName !== undefined) throw new Error(`hui: setRequestDefaults() does not accept "${wrongName}", only: ${Object.keys(NO_DEFAULTS).join(", ")}`);
+        requestDefaults = { ...NO_DEFAULTS, ...defaults };
     }
 
     /**
@@ -921,7 +942,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
         return computed(value);
     }
 
-    return { resource, action, refresh, clearCache, pagedResource, storedSignal, liveSignal, whenLoaded, onRequestError };
+    return { resource, action, refresh, clearCache, setRequestDefaults, pagedResource, storedSignal, liveSignal, whenLoaded, onRequestError };
 }
 
 {
@@ -929,7 +950,7 @@ function createHuiData({ signal, computed, effect, onCleanup, untracked, when, g
     if (!page.hui) throw new Error("hui: load hui.js before hui-data.js");
     if (!page.hui.resource) Object.assign(page.hui, createHuiData(page.hui));
     // Not var, so that a script can declare those names for itself
-    for (const name of ["refresh", "clearCache", "pagedResource", "storedSignal", "liveSignal", "whenLoaded", "onRequestError"]) page[name] = page.hui[name];
+    for (const name of ["refresh", "clearCache", "setRequestDefaults", "pagedResource", "storedSignal", "liveSignal", "whenLoaded", "onRequestError"]) page[name] = page.hui[name];
 }
 
 // eslint-disable-next-line no-unused-vars -- global, for the scripts of the page

@@ -1,4 +1,3 @@
-import { refresh } from "../../../src/hui-data.module.js";
 import { createForm } from "../../../src/hui-forms.module.js";
 import { button, div, form, input, label, option, p, select, span, tag, when } from "../../../src/hui.module.js";
 import { PRODUCTS, saveOrder } from "../api.js";
@@ -62,26 +61,22 @@ function deliveryField(order) {
 }
 
 export function orderFormPage() {
+    const goTo = router.navigateFromHere();
     const order = createForm({
         initial: { client: "", delivery: "pickup", address: "", lines: [NEW_LINE], document: null },
         validate,
-        save: saveOrder
+        save: saveOrder,
+        refresh: ["orders"],
+        onSaved: () => goTo("/orders", { replace: true })
     });
     const lines = order.list("lines");
-    const goTo = router.navigateFromHere();
     confirmLeave(order);
-
-    async function submit() {
-        if (!await order.submit()) return;
-        refresh("orders");
-        goTo("/orders", { replace: true });
-    }
 
     return [
         pageTitle("New order"),
         card(
             errorMessage(order.saveError),
-            form({ class: "space-y-4", novalidate: true },
+            form({ class: "space-y-4" },
                 formField(order, "client", "Client", input()),
                 deliveryField(order),
                 when(() => order.values().delivery === "home", () => formField(order, "address", "Address", input())),
@@ -97,7 +92,7 @@ export function orderFormPage() {
                     primaryButton(() => order.isSaving() ? "Saving…" : "Save").$attr("disabled", order.isSaving),
                     secondaryLink("Cancel", router.href("/orders"))
                 )
-            ).$onSubmit(submit)
+            ).$form(order)
         )
     ];
 }

@@ -233,15 +233,15 @@ const NAV_GROUPS = [
             { id: "api-effect", text: "effect(), onCleanup()", terms: "effect onCleanup flushUpdates" },
             { id: "api-each", text: "each(), when()", terms: "each when lists conditions" },
             { id: "api-guard", text: "guard()", terms: "guard errors fallback retry" },
-            { id: "api-resource", text: "resource(), refresh()", terms: "resource hui-data timeout load fetch isLoading isRetrying error reload cache retries refresh clearCache" },
-            { id: "api-action", text: "action()", terms: "action hui-data timeout cancel cancelable abort save run isRunning error result preview parallel optimistic" },
+            { id: "api-resource", text: "resource(), refresh()", terms: "resource hui-data timeout load fetch isLoading isRetrying error reload cache retries refresh clearCache setRequestDefaults defaults" },
+            { id: "api-action", text: "action()", terms: "action hui-data timeout cancel cancelable abort save run isRunning error result preview parallel optimistic refresh" },
             { id: "api-when-loaded", text: "whenLoaded()", terms: "whenLoaded hui-data async loading error empty retry states suspense" },
             { id: "api-request-error", text: "onRequestError()", terms: "onRequestError hui-data async errors session expired login global" },
             { id: "api-preview", text: "Changes shown at once", terms: "preview optimistic undo instant action" },
             { id: "api-paged", text: "pagedResource()", terms: "pagedResource hui-data load more infinite scroll pages cursor hasMore" },
             { id: "api-stored", text: "storedSignal()", terms: "storedSignal hui-data localStorage sessionStorage persist tabs" },
             { id: "api-live", text: "liveSignal()", terms: "liveSignal hui-data WebSocket EventSource SSE real time server sent push" },
-            { id: "api-forms", text: "createForm(), $field()", terms: "createForm $field hui-forms validate errors submit reset isDirty isSaving form" },
+            { id: "api-forms", text: "createForm(), $field(), $form()", terms: "createForm $field $form onSaved refresh hui-forms validate errors submit reset isDirty isSaving form" },
             { id: "api-form-rows", text: "Rows, radios, files & checks", terms: "list each add remove rows radio file upload check isChecking async validation server createForm hui-forms" },
             { id: "api-list", text: "virtualList()", terms: "virtualList hui-list long lists rows scroll performance" },
             { id: "api-open-dialog", text: "openDialog()", terms: "openDialog hui-dialog modal confirm ask answer escape" },
@@ -249,7 +249,7 @@ const NAV_GROUPS = [
             { id: "api-test", text: "mountTest()", terms: "mountTest hui-test testing click type waitFor find field" },
             { id: "api-core", text: "newApp()", terms: "newApp core mount" },
             { id: "api-attributes", text: "{ class, ...attributes }", terms: "class attributes object first argument aria id disabled" },
-            { id: "api-shared", text: "$class, $attr, $on...", terms: "$class $id $style $attr $on shared methods" },
+            { id: "api-shared", text: "$class, $attr, $onClick...", terms: "$class $style $attr $on $onClick $onInput $onChange $onKeyDown events shared methods" },
             { id: "api-animate", text: "$animate()", terms: "$animate animation transition enter leave fade css motion" },
             { id: "api-tag", text: "tag(name, ...children)", terms: "tag svg fieldset custom elements any" },
             { id: "api-div", text: "div(...children)", terms: "div" },
@@ -260,7 +260,7 @@ const NAV_GROUPS = [
             { id: "api-code", text: "code, pre, strong", terms: "code pre strong" },
             { id: "api-a", text: "a(text)", terms: "a link" },
             { id: "api-button", text: "button(text)", terms: "button" },
-            { id: "api-input", text: "input()", terms: "input" },
+            { id: "api-input", text: "input(), $bind()", terms: "input $bind $value $checked two-way" },
             { id: "api-select", text: "select, option, textarea", terms: "select option textarea" },
             { id: "api-form", text: "form(...children)", terms: "form submit" },
             { id: "api-img", text: "img()", terms: "img image" },
@@ -334,15 +334,18 @@ const API_ITEMS = [
     },
     {
         id: "api-each",
-        title: "each(items, getKey, view), when(condition, view, otherwise)",
+        title: "each(items, key, view), when(condition, view, otherwise)",
         tag: "Lists & conditions",
         tagClasses: CORE_TAG,
         borderClasses: CORE_BORDER,
         intro: "They change only the elements that need it. The rest keep their focus, scroll, and text.",
         methodsTitle: "Functions",
         methods: [
-            ["`each(items, getKey, view)`", "Shows a list. `items` is a signal, a function, or an array; `getKey` returns a unique key; `view` receives a signal with the item and returns one element. It runs once per key, so a row keeps its own state: read the item as `item().name` inside a function."],
-            ["`when(condition, view, otherwise)`", "Shows `view` while the condition is met, and the optional `otherwise` when it is not."]
+            ["`each(items, key, view)`", "Shows a list. `items` is a signal, a function, or an array; `key` is the field that identifies each item, such as `\"id\"`, or a function that returns something unique; `view` receives the item and returns one element. It runs once per key, so a row keeps its own state."],
+            ["`p(item.name)`", "In the view, each field of the item is a function that keeps the page up to date. To calculate something with it, read it in a function: `p(() => item.name().toUpperCase())`."],
+            ["`item()`", "The whole item, as it is now: `removeUser(item().id)`."],
+            ["`if (item.isActive())`", "Remember the parentheses. Without them it is a function, so it is always true. The editor underlines it with `// @ts-check`, but nobody can notice `!item.isActive`."],
+            ["`when(condition, view, otherwise)`", "Shows `view` while the condition is met, and the optional `otherwise` when it is not. If the condition is a value that may be missing, the view receives it, and it works like the item of a list: `when(user, user => p(user.name))`."]
         ],
         example: {
             setup: [
@@ -352,7 +355,7 @@ const API_ITEMS = [
                 div(
                     button({ class: "mb-2 px-3 py-1.5 rounded-lg bg-indigo-600 text-white" }, "Reverse")
                         .$onClick(() => items.update(list => [...list].reverse())),
-                    ul(each(items, item => item.id, item => li(() => item().title))),
+                    ul(each(items, "id", item => li(item.title))),
                     when(() => items().length === 0, () => p("Nothing left to do"))
                 )
         }
@@ -408,6 +411,7 @@ const API_ITEMS = [
             ["`{ timeout: 10000 }`", "Cancels each attempt that takes longer, which fails with an error whose `name` is `\"TimeoutError\"`. Without it, there is no limit."],
             ["`user.preview(change)`", "Shows a change before the server confirms it. It is used in the `preview` option of `action()`."],
             ["`refresh(\"user\", ...)`", "Forgets the data cached with those names and reloads what is on the page. Call it after saving."],
+            ["`setRequestDefaults({ retries: 2, shouldRetry, timeout })`", "Chooses those options for every `resource()` and `pagedResource()` without its own. Call it once, in the main file. What is saved is not affected."],
             ["`clearCache()`", "Forgets everything. Call it when the session ends, or the next person could see data of the previous one."]
         ],
         example: {
@@ -435,6 +439,7 @@ const API_ITEMS = [
             ["`saveUser.error()`", "The error of the last run, or `null`."],
             ["`saveUser.result()`", "What the last successful run returned."],
             ["`{ preview: (...values) => ... }`", "Shows the change at once, with `preview()` of a resource. If saving fails, it is undone; if it works, it stays until newer data arrives. To change several resources, return an array."],
+            ["`{ refresh: [\"notes\"] }`", "After saving, loads again the cached data with those names, like `refresh()`."],
             ["`{ parallel: true }`", "Lets it run again before the previous run ends, for example to delete several rows quickly."],
             ["`{ timeout: 10000 }`", "Fails if it takes longer, with an error whose `name` is `\"TimeoutError\"`. The server may have saved it anyway."],
             ["`{ cancelable: true }`", "Lets `saveUser.cancel()` stop it. The function receives `{ signal }` after its values, to pass it to `fetch()`. Cancelling is not an error: `run()` returns `false`. The server may have saved it anyway, so load the data again."]
@@ -458,7 +463,7 @@ const API_ITEMS = [
         tag: "hui-data.js",
         tagClasses: CORE_TAG,
         borderClasses: CORE_BORDER,
-        intro: "Shows something once its data is loaded, and meanwhile the state of the request. The view receives functions to read the data, which is always there, and runs once: when the data is loaded again, only what reads it changes.",
+        intro: "Shows something once its data is loaded, and meanwhile the state of the request. The view receives the data, which is always there and works like the item of `each()`: `whenLoaded(user, user => p(user.name))`. It runs once: when the data is loaded again, only what reads it changes.",
         methodsTitle: "States",
         methods: [
             ["`loading: () => ...`", "While the first data is on its way."],
@@ -474,7 +479,7 @@ const API_ITEMS = [
             view: () =>
                 div(
                     label({ class: "flex items-center gap-2 mb-2" },
-                        input({ type: "checkbox" }).$checked(isServerBroken).$onChange(e => isServerBroken.set(e.target.checked)),
+                        input({ type: "checkbox" }).$bind(isServerBroken),
                         "The server is broken"
                     ),
                     button({ class: "mb-2 px-3 py-1.5 rounded-lg bg-indigo-600 text-white" }, "Load again").$onClick(team.reload),
@@ -529,7 +534,7 @@ const API_ITEMS = [
             setup: [loadPage, "const results = pagedResource(() => \"all\", loadPage);"],
             view: () =>
                 div(
-                    virtualList(() => results() ?? [], item => item.id, item => p(() => `Result ${item().id}`), {
+                    virtualList(() => results() ?? [], "id", item => p("Result ", item.id), {
                         rowHeight: 28,
                         height: "140px",
                         onEnd: results.loadMore // near the last row
@@ -572,7 +577,7 @@ const API_ITEMS = [
         methodsTitle: "How to use it",
         methods: [
             ["Return a new value", "`preview(list => list.filter(...))`. Changing the array in place goes unnoticed."],
-            ["Afterwards, reload", "`if (await remove.run(id)) refresh(\"notes\")`, so that the data of the server replaces the preview."],
+            ["Afterwards, reload", "`action(deleteNote, { preview, refresh: [\"notes\"] })`, so that the data of the server replaces the preview."],
             ["When not to use it", "For payments, or anything that the user must be sure about before going on."]
         ],
         example: {
@@ -619,10 +624,13 @@ const API_ITEMS = [
         intro: "Keeps the values and errors of a form. The error of a field appears when the user leaves it, or when saving, and disappears once it is corrected. hui has no validation rules: `validate` is yours. Load `hui-forms.js` after `hui.js` to use it.",
         methodsTitle: "Methods",
         methods: [
-            ["`input().$field(contact, \"mail\")`", "Connects an `input()`, `textarea()`, or `select()` with a field. A field that starts with a boolean is a checkbox, and one that starts with a number stays a number, or `null` if it is empty. For lists of rows, radios, and files, see the next section."],
+            ["`input().$field(contact, \"mail\")`", "Connects an `input()`, `textarea()`, or `select()` with a field. A field that starts with a boolean is a checkbox, and one that starts with a number stays a number, or `null` if it is empty. If it starts with `null`, `type: \"number\"` decides. For lists of rows, radios, and files, see the next section."],
             ["`validate(values)`", "Returns the message of each wrong field."],
             ["`contact.error(\"mail\")`", "A function that returns the error to show, or `null`."],
-            ["`contact.submit()`", "Saves, or shows the errors and focuses the first wrong field. `await` it to get `true` if it was saved. While it saves, calling it again is ignored."],
+            ["`form(...).$form(contact)`", "Sending the form saves it: with its button, or with Enter in a field. The messages of the browser are not shown, because the form has its own."],
+            ["`{ onSaved: saved => goTo(\"/users\") }`", "Runs after saving, with what `save` returned."],
+            ["`{ refresh: [\"users\"] }`", "After saving, loads again the cached data with those names. It needs `hui-data.js`."],
+            ["`contact.submit()`", "What `$form()` runs. Saves, or shows the errors and focuses the first wrong field. `await` it to get `true` if it was saved. While it saves, calling it again is ignored."],
             ["`contact.isDirty()`", "Tells if something is not saved: `router.confirmLeave(contact.isDirty)`."],
             ["`contact.isSaving()`, `contact.result()`", "Tells if it is saving, and what the last save returned."],
             ["`contact.saveError()`", "The error of the last save, if it does not belong to a field."],
@@ -641,7 +649,7 @@ const API_ITEMS = [
                         disabled: contact.isSaving
                     }, () => contact.isSaving() ? "Saving..." : "Save"),
                     p({ class: "mt-2" }, contact.result)
-                ).$onSubmit(contact.submit)
+                ).$form(contact)
         }
     },
     {
@@ -675,12 +683,12 @@ const API_ITEMS = [
                     button({ type: "button", class: "mr-4 underline" }, "Add a line").$onClick(() => orderLines.add({ product: "", amount: 1 })),
                     button({ class: "px-3 py-1.5 rounded-lg bg-indigo-600 text-white" }, "Save"),
                     p({ class: "mt-2" }, () => order.result() && `Saved ${order.result().lines.length} lines`)
-                ).$onSubmit(order.submit)
+                ).$form(order)
         }
     },
     {
         id: "api-list",
-        title: "virtualList(items, getKey, view, options)",
+        title: "virtualList(items, key, view, options)",
         tag: "hui-list.js",
         tagClasses: CORE_TAG,
         borderClasses: CORE_BORDER,
@@ -696,7 +704,7 @@ const API_ITEMS = [
         example: {
             setup: ["const rows = Array.from({ length: 20000 }, (_, index) => ({ id: index + 1 }));"],
             view: () =>
-                virtualList(rows, row => row.id, row => p(() => `Row ${row().id}`), { rowHeight: 28, height: "140px" })
+                virtualList(rows, "id", row => p("Row ", row.id), { rowHeight: 28, height: "140px" })
                     .$attr("aria-label", "Rows")
         }
     },
@@ -794,18 +802,18 @@ const API_ITEMS = [
         intro: "Every builder accepts its classes and attributes in an object before its children, as in HTML. It is optional, and only counts as the first argument. In `tag()`, it goes after the name.",
         methodsTitle: "What it accepts",
         methods: [
-            ["`class`", "The classes, separated by spaces."],
+            ["`class`", "The classes, separated by spaces, or a list with several parts: `[\"p-4\", () => isOpen() && \"shadow\"]`. What is `false` or `null` is skipped."],
             ["Any attribute", "With its HTML name: `id`, `href`, `for`, `\"aria-label\"`. `true` leaves it empty, and `false`, `null`, and `undefined` remove it."],
-            ["Values that change", "A signal or a function: `{ disabled: isSaving, class: () => isOpen() ? \"block\" : \"hidden\" }`."],
+            ["Values that change", "A signal or a function: `{ disabled: isSaving, hidden: () => !isOpen() }`."],
             ["Everything else", "Events, the value of a field, styles, and animations are methods, such as `.$onClick()`, `.$value()`, `.$style()`, and `.$animate()`. Writing them in the object throws an error that names the method to use."],
-            ["The older methods", "`.$class()`, `.$attr()`, and others such as `.$id()`, `.$href()`, or `.$type()` still work. They are useful to add something to the element that a component returns: `userCard(user).$class(\"mt-4\")`."]
+            ["Later", "To add something to the element that a component returns, use `.$class()` and `.$attr()`: `userCard(user).$class(\"mt-4\")`."]
         ],
         example: {
             setup: ["const isUrgent = signal(false);"],
             view: () =>
                 section({
                     "aria-label": "Report",
-                    class: () => `p-4 rounded-xl border ${isUrgent() ? "border-rose-500" : "border-slate-300"}`
+                    class: ["p-4 rounded-xl border", () => isUrgent() ? "border-rose-500" : "border-slate-300"]
                 },
                     p({ class: "mb-2 font-bold" }, "Monthly report"),
                     button({
@@ -823,9 +831,9 @@ const API_ITEMS = [
         methods: [
             ["`.$class(classes)`", "Adds classes to an element already created, for example by a component. Otherwise, use the first argument."],
             ["`.$attr(name, value)`", "Sets any attribute of an element already created. `false`, `null`, and `undefined` remove it."],
-            ["`.$id(id)`", "Sets the element ID."],
             ["`.$style(property, value)`", "Sets an inline CSS property, including variables such as `--gap`."],
-            ["`.$on(event, handler)`", "Listens to any event. Repeating a handler, such as two `$onClick()`, runs all of them in order."]
+            ["`.$onClick(handler)`, `.$onInput(handler)`, `.$onChange(handler)`, `.$onKeyDown(handler)`", "Listen to the usual events. Repeating one, such as two `$onClick()`, runs all of them in order."],
+            ["`.$on(event, handler)`", "Listens to any other event, such as `\"blur\"`."]
         ],
         example: {
             setup: ["const isLocked = signal(false);"],
@@ -849,7 +857,7 @@ const API_ITEMS = [
             ["`enter`", "Added when the element appears, also the first time that the page is shown. It must use `animation`, and it is removed when it ends."],
             ["`leave`", "Added when `each()`, `when()`, or a function stop showing the element. It can use `animation` or `transition`."],
             ["While it leaves", "It no longer follows its signals, and ignores clicks, the keyboard, and screen readers. If its animation is paused, it is removed anyway."],
-            ["Which element", "The one that appears or leaves, not the ones inside it: `each(tasks, task => task.id, task => li(...).$animate(...))`."],
+            ["Which element", "The one that appears or leaves, not the ones inside it: `each(tasks, \"id\", task => li(...).$animate(...))`."],
             ["Less motion", "If the user asked the system for less motion, nothing is animated and nothing waits."],
             ["What it does not do", "The other rows jump to their new place: they do not slide."]
         ],
@@ -862,8 +870,8 @@ const API_ITEMS = [
             view: () =>
                 div(
                     button({ class: "mb-2 px-3 py-1.5 rounded-lg bg-indigo-600 text-white" }, "Add").$onClick(addTask),
-                    ul(each(tasks, task => task.id, task =>
-                        li(() => `Task ${task().id} `, button({ class: "underline" }, "Remove").$onClick(() => removeTask(task().id)))
+                    ul(each(tasks, "id", task =>
+                        li("Task ", task.id, " ", button({ class: "underline" }, "Remove").$onClick(() => removeTask(task().id)))
                             .$animate({ enter: "appear", leave: "disappear" })
                     ))
                 )
@@ -882,9 +890,7 @@ const API_ITEMS = [
             view: () =>
                 tag("fieldset",
                     tag("legend", "Size"),
-                    input({ type: "range", "aria-label": "Size", max: 40 })
-                        .$value(radius)
-                        .$onInput(e => radius.set(e.target.value)),
+                    input({ type: "range", "aria-label": "Size", max: 40 }).$bind(radius),
                     tag("svg", { viewBox: "0 0 80 80", class: "w-20 h-20 fill-indigo-600" }, tag("circle", { cx: 40, cy: 40, r: radius }))
                 )
         }
@@ -915,7 +921,6 @@ const API_ITEMS = [
         intro: "Semantic containers. They work like `div()`.",
         methods: [
             ["`.$class(classes)`", "Appends space-separated CSS classes."],
-            ["`.$id(id)`", "Sets the element ID, for example to link to it."],
             ["`.$append(...children)`", "Appends additional children."]
         ],
         example: {
@@ -997,10 +1002,9 @@ const API_ITEMS = [
         title: "a(text)",
         tag: "Hyperlink",
         intro: "Creates an anchor `<a>` link element.",
+        methodsTitle: "Attributes",
         methods: [
-            ["`.$href(url)`", "Sets destination URL."],
-            ["`.$target(target)`", "Sets target window."],
-            ["`.$class(classes)`", "Appends styling classes."]
+            ["`{ href, target }`", "The address, and where it opens, such as `\"_blank\"`."]
         ],
         example: {
             view: () =>
@@ -1017,8 +1021,7 @@ const API_ITEMS = [
         tag: "Action",
         intro: "Creates a clickable `<button>` element.",
         methods: [
-            ["`.$class(classes)`", "Appends CSS classes."],
-            ["`.$onClick(handler)`", "Attaches click event listener."]
+            ["`.$onClick(handler)`", "Runs when it is clicked. Every element has it."]
         ],
         example: {
             setup: ["const saves = signal(0);"],
@@ -1034,17 +1037,12 @@ const API_ITEMS = [
         id: "api-input",
         title: "input()",
         tag: "Form Field",
-        intro: "Creates an `<input>` element with fluent properties for value, type, and events.",
+        intro: "Creates an `<input>` element . Its type, placeholder, and other attributes go in the object.",
         methods: [
-            ["`.$class(classes)`", "Appends CSS classes."],
-            ["`.$id(id)`", "Sets the element ID, to link a label."],
-            ["`.$value(string)`", "Sets the element value. With a signal, the field always shows it: if a handler rejects what was typed, the field goes back."],
-            ["`.$placeholder(string)`", "Sets placeholder text."],
-            ["`.$type(string)`", "Sets input type (`\"text\"`, `\"checkbox\"`, `\"number\"`, etc.)."],
-            ["`.$checked(boolean)`", "Sets checked property for checkboxes."],
-            ["`.$onInput(handler)`", "Attaches input change listener (`oninput`)."],
-            ["`.$onChange(handler)`", "Attaches change listener (`onchange`)."],
-            ["`.$onKeyDown(handler)`", "Attaches keyboard event listener (`onkeydown`)."]
+            ["`.$bind(signal)`", "Connects it with a signal in both directions: the field shows it, and what the user writes changes it. It keeps the type of the signal: a boolean is a checkbox, and a number stays a number, or `null` if the field is empty. It also works with radios: `input({ type: \"radio\" }).$value(\"m\").$bind(size)`."],
+            ["`.$value(string)`", "Only shows a value, for example one that is changed in another way: `.$value(search).$onInput(e => router.setQuery({ q: e.target.value }))`. With a signal, the field always shows it: if a handler rejects what was typed, the field goes back."],
+            ["`.$checked(boolean)`", "The same for a checkbox."],
+            ["`.$onInput(handler)`, `.$onChange(handler)`", "Run while the user writes, and when they finish."]
         ],
         example: {
             setup: ["const memberName = signal(\"\");"],
@@ -1054,9 +1052,7 @@ const API_ITEMS = [
                         type: "text",
                         placeholder: "Search members...",
                         class: "px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg"
-                    })
-                        .$value(memberName)
-                        .$onInput(e => memberName.set(e.target.value)),
+                    }).$bind(memberName),
                     p({ class: "mt-2" }, "Searching: ", () => memberName() || "nothing yet")
                 )
         }
@@ -1067,9 +1063,8 @@ const API_ITEMS = [
         tag: "Form Field",
         intro: "Creates drop-down lists `<select>` with `<option>` children, and multi-line fields `<textarea>`.",
         methods: [
-            ["`.$value(string)`", "Sets the selected option or the text. With a signal, it also works if the options are added later."],
-            ["`.$onChange(handler)`", "Attaches change listener."],
-            ["`.$onInput(handler)`, `.$onKeyDown(handler)`, `.$placeholder(string)`", "Only in `textarea()`."]
+            ["`.$bind(signal)`", "Connects it with a signal in both directions, as in `input()`. It also works if the options are added later."],
+            ["`.$value(string)`", "Sets the selected option or the text, or the value of an `option()`."]
         ],
         example: {
             setup: ["const role = signal(\"design\");\nconst notes = signal(\"\");"],
@@ -1081,15 +1076,11 @@ const API_ITEMS = [
                     },
                         option("Engineering").$value("engineering"),
                         option("Design").$value("design")
-                    )
-                        .$value(role)
-                        .$onChange(e => role.set(e.target.value)),
+                    ).$bind(role),
                     textarea({
                         placeholder: "Notes...",
                         class: "block mt-2 px-3 py-2 w-full bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg"
-                    })
-                        .$value(notes)
-                        .$onInput(e => notes.set(e.target.value)),
+                    }).$bind(notes),
                     p({ class: "mt-2" }, "Role: ", role, ". ", () => notes().length, " characters")
                 )
         }
@@ -1100,7 +1091,8 @@ const API_ITEMS = [
         tag: "Form",
         intro: "Creates a `<form>`. Pressing Enter in a field submits it.",
         methods: [
-            ["`.$onSubmit(handler)`", "Handles the submission without reloading the page."]
+            ["`.$onSubmit(handler)`", "Handles the submission without reloading the page."],
+            ["`.$form(contact)`", "Connects it with a form of `createForm()`, which validates and saves."]
         ],
         example: {
             setup: ["const sentMessage = signal(\"\");"],
@@ -1122,9 +1114,9 @@ const API_ITEMS = [
         title: "img()",
         tag: "Media",
         intro: "Creates an `<img>` element.",
+        methodsTitle: "Attributes",
         methods: [
-            ["`.$src(url)`", "Sets the image URL."],
-            ["`.$alt(text)`", "Sets the text for people who cannot see the image."]
+            ["`{ src, alt }`", "The address of the image, and its text for people who cannot see it."]
         ],
         example: {
             view: () =>
@@ -1142,7 +1134,7 @@ const API_ITEMS = [
         tagClasses: "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/80",
         intro: "Creates a native HTML5 `<dialog>` element with modal backdrop and native Escape closing.",
         methods: [
-            ["`.$id(id)`", "Sets element ID for DOM lookup (`showModal()`)."],
+            ["`.showModal()`, `.close()`", "The methods of the browser. To open a dialog and wait for its answer, use `openDialog()`."],
             ["`.$class(classes)`", "Appends styling (including `backdrop:bg-black/50`)."],
             ["`.$append(...children)`", "Appends modal content."]
         ],
@@ -1169,7 +1161,7 @@ const API_ITEMS = [
             ["`thead(...children)` & `tbody(...children)`", "Table partitions."],
             ["`tr(...children)`", "Table rows."],
             ["`th(text)`", "Header cell."],
-            ["`td(...children)`", "Content cell accepting multiple elements or text. `.$colSpan(number)` makes it span several columns."]
+            ["`td(...children)`", "Content cell accepting multiple elements or text. `td({ colspan: 3 }, ...children)` takes several columns."]
         ],
         example: {
             view: () =>
@@ -1189,9 +1181,9 @@ const API_ITEMS = [
         title: "label(text)",
         tag: "Form Label",
         intro: "Creates a semantic form `<label>` element.",
+        methodsTitle: "Attributes",
         methods: [
-            ["`.$class(classes)`", "Appends styling classes."],
-            ["`.$for(inputId)`", "Links the label to the input with that ID."]
+            ["`{ for: inputId }`", "Links the label to the input with that ID. A field inside the label does not need it."]
         ],
         example: {
             view: () =>
@@ -1221,9 +1213,9 @@ const PATTERNS = [
             ],
             view: () =>
                 div(
-                    each(items, item => item.id, item =>
+                    each(items, "id", item =>
                         div({ class: "flex items-center justify-between p-3 border-b border-slate-100 dark:border-slate-800" },
-                            span({ class: "font-medium text-slate-800 dark:text-slate-100" }, () => item().title),
+                            span({ class: "font-medium text-slate-800 dark:text-slate-100" }, item.title),
                             button({ class: "text-xs text-rose-600 dark:text-rose-400 hover:underline cursor-pointer" }, "Delete")
                                 .$onClick(() => removeItem(item().id))
                         )
@@ -1234,7 +1226,7 @@ const PATTERNS = [
     {
         id: "pattern-forms",
         title: "Controlled Forms & Inputs",
-        intro: "Bind state directly through `.$onInput()` or `.$onKeyDown()`. To validate and save several fields, use `createForm()`:",
+        intro: "Connect a field with a signal using `.$bind()`. To validate and save several fields, use `createForm()`:",
         example: {
             setup: ["const members = [\"Alice\", \"Bob\", \"Carol\"];\nconst query = signal(\"\");\nconst matches = computed(() => members.filter(name => name.toLowerCase().includes(query().toLowerCase())));"],
             view: () =>
@@ -1243,9 +1235,7 @@ const PATTERNS = [
                         type: "text",
                         placeholder: "Search...",
                         class: "w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100"
-                    })
-                        .$value(query)
-                        .$onInput(e => query.set(e.target.value)), // updates matches
+                    }).$bind(query), // updates matches
                     each(matches, name => name, name => p({ class: "mt-2" }, name))
                 )
         }
@@ -1283,7 +1273,7 @@ const PATTERNS = [
             view: () =>
                 div(
                     button({ class: "mb-3 px-3 py-1.5 rounded-lg bg-indigo-600 text-white" }, "Toggle").$onClick(() => isActive.update(value => !value)),
-                    div({ class: () => `p-4 rounded-xl transition-all ${isActive() ? "bg-emerald-500" : "bg-slate-200 dark:bg-slate-800"}` })
+                    div({ class: ["p-4 rounded-xl transition-all", () => isActive() ? "bg-emerald-500" : "bg-slate-200 dark:bg-slate-800"] })
                         .$style("width", () => isActive() ? "100%" : "40%")
                 )
         }
@@ -1382,7 +1372,7 @@ function pageHeader() {
                 headerLink("Download", "src/hui.js", DOWNLOAD_ICON, `px-2 md:px-3 font-medium shadow-xs ${neutral}`)
                     .$attr("download", "hui.js"),
                 headerLink("GitHub", "https://github.com/FS-Frost/hui", GITHUB_ICON, "px-2 md:px-3.5 font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm")
-                    .$target("_blank"),
+                    .$attr("target", "_blank"),
                 themeButton()
             )
         )
@@ -1405,8 +1395,8 @@ function navGroup({ title, links, isApi = false }) {
     return div(
         h3({ class: "text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white mb-2.5" }, title),
         ul({ class: "space-y-1.5 border-l-2 border-slate-200 dark:border-slate-800 pl-3" },
-            each(visibleLinks, link => link.id, link => li(
-                a({ href: () => `#${link().id}`, class: () => navLinkClasses(link().id, isApi) }, () => link().text)
+            each(visibleLinks, "id", link => li(
+                a({ href: () => `#${link.id()}`, class: () => navLinkClasses(link.id(), isApi) }, link.text)
             ))
         )
     );
@@ -1425,9 +1415,7 @@ function sidebar() {
                     type: "text",
                     placeholder: "Filter API elements...",
                     class: "w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition shadow-2xs"
-                })
-                    .$value(apiFilter)
-                    .$onInput(e => apiFilter.set(e.target.value))
+                }).$bind(apiFilter)
             ),
             nav({ id: "docs-nav", class: "space-y-6 text-sm" }, NAV_GROUPS.map(navGroup))
         )
@@ -1595,7 +1583,7 @@ const users = signal([{ id: 1, name: "Ana" }]);
 export function usersPage() {
     return div(
         h1("Users"),
-        each(users, user => user.id, user => p(() => user().name))
+        each(users, "id", user => p(user.name))
     );
 }`, "pages/users.js")),
         note(withCode("The editor suggests names and values without any setup. To see mistakes underlined in VS Code too, write `// @ts-check` in the first line of a file. If the file uses the global functions instead of importing them, tell the editor where they are:")),
@@ -1630,14 +1618,14 @@ function asynchronous() {
 }
 
 // In any screen
-loaded(users, users => ul(each(users, user => user.id, userRow)))
+loaded(users, users => ul(each(users, "id", userRow)))
 
 // Several at the same time
 loaded([user, notes], (user, notes) => profile(user, notes))`),
         div({ class: "mt-4" }, note(withCode("If the data was already on the page and loading it again fails, the error appears above and the data stays. Try it in "), a({ href: "#api-when-loaded", class: "font-semibold text-indigo-600 dark:text-indigo-400 hover:underline" }, "its example"), ".")),
 
         title("When there is no answer"),
-        note(withCode("Without a limit, a request that is never answered waits forever. With `timeout`, it is cancelled and becomes an error. This one gives up after 3 seconds:")),
+        note(withCode("Without a limit, a request that is never answered waits forever. With `timeout`, it is cancelled and becomes an error. To use the same limit in every request, call `setRequestDefaults({ timeout: 10000 })` in the main file. This one gives up after 3 seconds:")),
         liveExample({
             setup: ["const slowReport = resource(() => \"report\", (id, { signal }) => new Promise(() => {}), { timeout: 3000 });"],
             view: () =>
@@ -1830,7 +1818,7 @@ import { newApp } from "./hui.module.js";`, "main.js")),
         ul({ class: "list-disc list-inside space-y-1.5 text-sm text-slate-600 dark:text-slate-300" },
             li(withCode("A signal used as text, as in `\"Hi \" + name`: that text would never change.")),
             li(withCode("An object or array changed in place, with `push()` for example: signals only notice a new value.")),
-            li(withCode("`item.name` instead of `item().name` in the view of `each()`.")),
+            li(withCode("A field of an item used as text, as in `\"Hi \" + user.name` in the view of `each()`.")),
             li(withCode("Repeated keys in `each()`, and an effect that sets a signal that it also reads."))
         )
     );
@@ -1860,8 +1848,8 @@ function functionList(file) {
     return tag("details", { class: `p-4 ${CARD} ${CARD_BORDER}` },
         tag("summary", { class: "cursor-pointer font-mono text-sm font-bold text-slate-700 dark:text-slate-200" }, file),
         p({ class: "mt-2 text-sm text-slate-500 dark:text-slate-400" }, () => functions.error() ? `It could not be read: ${functions.error().message}` : functions.isLoading() && "Loading..."),
-        ul({ class: "mt-2 text-xs text-slate-700 dark:text-slate-300 break-words space-y-1.5 pl-3 border-l-2 border-indigo-200 dark:border-indigo-900/60" }, each(() => functions() ?? [], item => item.name, item => li(
-            code({ class: "font-bold" }, () => `${item().name}()`), " — ", span({ class: "whitespace-pre-line" }, () => item().text)
+        ul({ class: "mt-2 text-xs text-slate-700 dark:text-slate-300 break-words space-y-1.5 pl-3 border-l-2 border-indigo-200 dark:border-indigo-900/60" }, each(() => functions() ?? [], "name", item => li(
+            code({ class: "font-bold" }, item.name, "()"), " — ", span({ class: "whitespace-pre-line" }, item.text)
         )))
     ).$on("toggle", event => isOpen.set(event.target.open));
 }
@@ -1901,7 +1889,7 @@ function internals() {
         ]),
 
         title("The other files"),
-        note(withCode("They only use the public functions of `hui.js`, as your app could do. The exception is `hui-dev.js`, which receives what happens through `setInspector()`. The files with requests also tell it when each one starts and ends, only if it is loaded.")),
+        note(withCode("They use the public functions of `hui.js`, as your app could do, and a few internal ones that they share with it, such as `createItem()` and `connectField()`. `hui-dev.js` receives what happens through `setInspector()`. The files with requests also tell it when each one starts and ends, only if it is loaded.")),
 
         title("Every function"),
         note("This list comes from the comments of the source code. Open a file to see its functions:"),
@@ -2097,7 +2085,7 @@ function highlightCode(raw) {
         { type: 'tag',  regex: /<!DOCTYPE\s+\w+>|<\/?[a-zA-Z][\w-]*(?:\s+[^>]*?)?\/?>/ },
         { type: 'kw',   regex: /\b(?:function|return|let|const|var|if|else|for|typeof|new|async|await|import|export|from)\b/ },
         { type: 'num',  regex: /\b\d+\b/ },
-        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup|tag|resource|action|createRouter|guard|refresh|clearCache|createForm|virtualList|openDialog|lazy|pagedResource|storedSignal|liveSignal|whenLoaded|onRequestError|mountTest)\b|\$(?:class|append|animate|style|attr|on|id|src|alt|onClick|onSubmit|onInput|onChange|onKeyDown|field|value|checked|placeholder|type|href|target|for|colSpan)\b/ }
+        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup|tag|resource|action|createRouter|guard|refresh|clearCache|createForm|virtualList|openDialog|lazy|pagedResource|storedSignal|liveSignal|whenLoaded|onRequestError|setRequestDefaults|mountTest)\b|\$(?:class|append|style|attr|on|animate|onClick|onSubmit|onInput|onChange|onKeyDown|bind|field|form|value|checked)\b/ }
     ];
 
     const masterRegex = new RegExp(tokens.map(t => "(" + t.regex.source + ")").join("|"), "g");

@@ -22,10 +22,15 @@
  */
 
 /**
+ * Classes, separated by spaces. A function keeps them up to date, and a list joins several parts: ["px-3", () => isActive() && "font-bold"].
+ * @typedef {string | false | null | undefined | (() => ClassValue) | ClassValue[]} ClassValue
+ */
+
+/**
  * The classes and attributes of an element, as the first argument of its builder: div({ class: "p-4", title: "Menu" }, ...children).
  * It accepts any attribute. Events, values and styles have methods, such as $onClick(), $value() and $style().
  * @typedef {{
- *     class?: Reactive<string | false | null | undefined>,
+ *     class?: ClassValue,
  *     id?: AttributeValue,
  *     title?: AttributeValue,
  *     role?: AttributeValue,
@@ -42,7 +47,7 @@
  *     style?: never,
  *     [event: `on${string}`]: never,
  *     [method: `$${string}`]: never,
- *     [name: string]: AttributeValue
+ *     [name: string]: AttributeValue | ClassValue
  * }} Attributes
  */
 
@@ -71,6 +76,28 @@
  */
 
 /**
+ * The fields of an object, each one as a function that keeps the page up to date: user.name instead of () => user().name.
+ * @template T
+ * @typedef {0 extends 1 & T ? any
+ *     : T extends (...args: any[]) => any ? {}
+ *     : T extends readonly any[] ? { readonly length: ReadonlySignal<number> }
+ *     : T extends object ? { readonly [K in keyof T as Exclude<K, "peek">]-?: ReadonlySignal<T[K]> }
+ *     : {}} FieldReaders
+ */
+
+/**
+ * What the views of each(), when() and whenLoaded() receive. item() is the current value, and item.name a function that reads its field.
+ * @template T
+ * @typedef {ReadonlySignal<T> & FieldReaders<T>} Item
+ */
+
+/**
+ * How to identify an item of a list: the name of a field, such as "id", or a function.
+ * @template T
+ * @typedef {((item: T) => unknown) | (keyof T & string)} ItemKey
+ */
+
+/**
  * @template T
  * @typedef {ReadonlySignal<T> & { set: (value: T) => void, update: (change: (value: T) => T) => void }} Signal
  */
@@ -79,12 +106,24 @@
  * Methods shared by every builder. E is the DOM element and M the methods of its own.
  * @template E, M
  * @typedef {Object} SharedMethods
- * @property {(classes: Reactive<string>) => Built<E, M>} $class - Adds classes. With a function, it replaces the ones it added before.
- * @property {(id: Reactive<string>) => Built<E, M>} $id - Sets the id.
+ * @property {(classes: ClassValue) => Built<E, M>} $class - Adds classes. With a function, it replaces the ones it added before.
  * @property {(property: string, value: Reactive<string>) => Built<E, M>} $style - Sets a style, such as "color" or a variable "--size".
  * @property {(name: string, value: Reactive<string | number | boolean | null | undefined>) => Built<E, M>} $attr - Sets any attribute. null, undefined and false remove it; true leaves it empty.
- * @property {(event: string, handler: (event: any) => void) => Built<E, M>} $on - Listens to any event.
+ * @property {(handler: (event: MouseEvent) => void) => Built<E, M>} $onClick - Runs when it is clicked. Repeating it adds another handler, as in the other events.
+ * @property {(handler: (event: any) => void) => Built<E, M>} $onInput - Runs with each change of a field, while the user writes. In a container, with those of the fields inside.
+ * @property {(handler: (event: any) => void) => Built<E, M>} $onChange - Runs when the user finishes changing the value of a field.
+ * @property {(handler: (event: KeyboardEvent) => void) => Built<E, M>} $onKeyDown - Runs when a key is pressed in it.
+ * @property {ListenMethod<Built<E, M>>} $on - Listens to any event, such as "blur" or "scroll".
  * @property {(classes: AnimationClasses) => Built<E, M>} $animate - Animates it when it appears and when it leaves, with classes of your CSS.
+ */
+
+/**
+ * $on(event, handler). The type of the event depends on its name; those of custom events are not known.
+ * @template B
+ * @typedef {{
+ *     <K extends keyof HTMLElementEventMap>(event: K, handler: (event: HTMLElementEventMap[K]) => void): B,
+ *     (event: string, handler: (event: any) => void): B
+ * }} ListenMethod
  */
 
 /**
@@ -100,8 +139,96 @@
  */
 
 /** @typedef {{ connect(element: HTMLElement, name: string): void }} FormConnection */
+/** @typedef {(() => any) & { set: (value: any) => void }} Writable - A signal that can be changed. */
+
+/**
+ * What a field shows and changes.
+ * @typedef {Object} FieldConnection
+ * @property {unknown} first - Its first value, whose type it keeps.
+ * @property {() => any} read
+ * @property {(value: any) => void} write
+ * @property {string} group - The name of its radios, if they have none, to move between them with the arrows.
+ */
 /** @typedef {{ $append: (...children: Child[]) => Container }} ContainerMethods */
 /** @typedef {Built<HTMLElement, ContainerMethods>} Container */
+
+// The elements with methods of their own
+
+/**
+ * @typedef {Object} AnchorMethods
+ * @property {(...children: Child[]) => Anchor} $append - Adds children at the end.
+ *
+ * @typedef {Built<HTMLAnchorElement, AnchorMethods>} Anchor
+ */
+
+/** @typedef {Built<HTMLImageElement, {}>} Img */
+
+/**
+ * @typedef {Object} ButtonMethods
+ * @property {(...children: Child[]) => Button} $append - Adds children at the end.
+ *
+ * @typedef {Built<HTMLButtonElement, ButtonMethods>} Button
+ */
+
+/**
+ * @typedef {Object} FormMethods
+ * @property {(...children: Child[]) => Form} $append - Adds children at the end.
+ * @property {(handler: (event: SubmitEvent) => void) => Form} $onSubmit - Runs when the form is sent, which does not reload the page.
+ * @property {(data: { submit: () => unknown }) => Form} $form - Connects it with a form of createForm(): sending it saves the data, and the browser does not show messages of its own.
+ *
+ * @typedef {Built<HTMLFormElement, FormMethods>} Form
+ */
+
+/**
+ * @typedef {Object} LabelMethods
+ * @property {(...children: Child[]) => Label} $append - Adds children at the end.
+ *
+ * @typedef {Built<HTMLLabelElement, LabelMethods>} Label
+ */
+
+/**
+ * @typedef {Object} InputMethods
+ * @property {(target: Writable) => Input} $bind - Connects it with a signal in both directions: the field shows it, and what the user writes changes it. It keeps the type of the signal.
+ * @property {(form: FormConnection, name: string) => Input} $field - Connects it with a form of createForm().
+ * @property {(value: Reactive<string | number>) => Input} $value - Sets the value. With a signal, the field always shows it.
+ * @property {(isChecked: Reactive<boolean>) => Input} $checked - Marks or unmarks a checkbox. With a signal, it always shows it.
+ *
+ * @typedef {Built<HTMLInputElement, InputMethods>} Input
+ */
+
+/**
+ * @typedef {Object} TextareaMethods
+ * @property {(target: Writable) => Textarea} $bind - Connects it with a signal in both directions: the field shows it, and what the user writes changes it.
+ * @property {(form: FormConnection, name: string) => Textarea} $field - Connects it with a form of createForm().
+ * @property {(value: Reactive<string | number>) => Textarea} $value - Sets the value. With a signal, the field always shows it.
+ *
+ * @typedef {Built<HTMLTextAreaElement, TextareaMethods>} Textarea
+ */
+
+/**
+ * @typedef {Object} SelectMethods
+ * @property {(target: Writable) => Select} $bind - Connects it with a signal in both directions: the list shows it, and what the user chooses changes it. It keeps the type of the signal.
+ * @property {(form: FormConnection, name: string) => Select} $field - Connects it with a form of createForm().
+ * @property {(...children: Child[]) => Select} $append - Adds children at the end.
+ * @property {(value: Reactive<string | number>) => Select} $value - Sets the value. With a signal, the field always shows it.
+ *
+ * @typedef {Built<HTMLSelectElement, SelectMethods>} Select
+ */
+
+/**
+ * @typedef {Object} OptionMethods
+ * @property {(...children: Child[]) => Option} $append - Adds children at the end.
+ * @property {(value: Reactive<string | number>) => Option} $value - Sets the value. With a signal, the field always shows it.
+ *
+ * @typedef {Built<HTMLOptionElement, OptionMethods>} Option
+ */
+
+/**
+ * @typedef {Object} DialogMethods
+ * @property {(...children: Child[]) => Dialog} $append - Adds children at the end.
+ *
+ * @typedef {Built<HTMLDialogElement, DialogMethods>} Dialog
+ */
 
 // The next ones are internal: how hui remembers what depends on what
 
@@ -585,15 +712,16 @@ function createHui() {
 
     /**
      * Shows a list, keeping the element of each item while its key stays in the list.
-     * The view runs once per key and receives a signal: read it as item().name inside a function
-     * so that the element changes with its item.
+     * The view runs once per key. In it, item.name is a function that keeps the page up to date, for example p(item.name),
+     * and item() is the current item: item().name, or item.name(), is only its value now.
      * @template T
      * @param {Reactive<T[]>} items
-     * @param {(item: T) => unknown} getKey - Returns a unique key, such as an ID.
-     * @param {(item: ReadonlySignal<T>) => Element} view - Returns the element of an item.
+     * @param {ItemKey<T>} key - The field that identifies each item, such as "id", or a function that returns something unique.
+     * @param {(item: Item<T>) => Element} view - Returns the element of an item.
      * @returns {Node}
      */
-    function each(items, getKey, view) {
+    function each(items, key, view) {
+        const getKey = createKeyReader(key);
         /** @type {Map<unknown, Row<T>>} */
         let rows = new Map();
         let hasWarned = false;
@@ -611,7 +739,7 @@ function createHui() {
             const node = { value: item, observers: new Set() };
             inspector?.created(node, listEffect);
             try {
-                const element = runAs(null, scope, () => view(createRowSignal(node)));
+                const element = runAs(null, scope, () => view(createItem(createNodeReader(node))));
                 if (!(element instanceof Element)) throw new Error("hui: the view of each() must return one element");
                 return { node, scope, element, copy: copyFields(item), hasFailed: false };
             } catch (reason) {
@@ -720,44 +848,88 @@ function createHui() {
     }
 
     /**
-     * Creates the signal that a row receives. Writing item.name instead of item().name is an easy mistake, so it is explained.
+     * Returns a function that reads what identifies an item.
+     * @template T
+     * @param {ItemKey<T>} key
+     * @returns {(item: T) => unknown}
+     */
+    function createKeyReader(key) {
+        return typeof key === "function" ? key : item => item[key];
+    }
+
+    /**
+     * Creates the signal of a row, which only its list can change.
      * @template T
      * @param {SignalNode<T>} node
      * @returns {ReadonlySignal<T>}
      */
-    function createRowSignal(node) {
+    function createNodeReader(node) {
         const read = () => {
             track(node);
             return node.value;
         };
         read.peek = () => node.value;
-        explainText(read);
+        return explainText(read);
+    }
 
-        return new Proxy(read, {
+    /**
+     * Lets a view read the fields of a value as functions: item.name is the same as () => item().name.
+     * @template T
+     * @param {ReadonlySignal<T>} read - The value, which can change.
+     * @returns {Item<T>}
+     */
+    function createItem(read) {
+        return /** @type {Item<T>} */ (new Proxy(read, {
             get(target, property) {
-                const item = node.value;
-                const isField = typeof item === "object" && item !== null && Object.hasOwn(item, property);
-                if (isField && property !== "peek") {
-                    throw new Error(`hui: each() passes a signal to its view. Read the item first: item().${String(property)}`);
-                }
-                return /** @type {any} */ (target)[property];
+                if (!isFieldName(target.peek(), property)) return /** @type {any} */ (target)[property];
+                const readField = () => /** @type {any} */ (target())?.[property];
+                readField.peek = () => /** @type {any} */ (target.peek())?.[property];
+                return explainText(readField);
             }
-        });
+        }));
+    }
+
+    /**
+     * Tells if a name is a field of an item, which may not have it yet, or something that all functions have, such as call().
+     * @param {unknown} item
+     * @param {string | symbol} name
+     * @returns {boolean}
+     */
+    function isFieldName(item, name) {
+        if (typeof item !== "object" || item === null || typeof name === "symbol" || name === "peek") return false;
+        if (Object.hasOwn(item, name) || name === "name" || name === "length") return true;
+        return name !== "then" && !(name in Function.prototype); // With then(), await would take the item for a promise
     }
 
     /**
      * Shows a view while a condition is met. The view is kept until the condition changes.
-     * @param {() => unknown} condition
-     * @param {() => Child} view
+     * If the condition is a value, such as a user or null, the view receives it: when(user, user => p(user.name)).
+     * @template T
+     * @param {() => T} condition
+     * @param {(value: Item<Exclude<T, null | undefined | false | 0 | "">>) => Child} view - The value works like the item of each().
      * @param {() => Child} [otherwise]
      * @returns {Node}
      */
     function when(condition, view, otherwise = () => null) {
-        const isMet = computed(() => Boolean(condition()));
-        return createContent(() => {
-            const currentView = isMet() ? view : otherwise;
-            return untracked(currentView);
-        });
+        const value = computed(condition);
+        const isMet = computed(() => Boolean(value()));
+
+        /**
+         * Creates what the view receives. While the view is being removed, it keeps the last value that met the condition.
+         * @returns {Item<any>}
+         */
+        function createValue() {
+            let last = value.peek();
+            const keep = (/** @type {T} */ current) => {
+                if (current) last = current;
+                return last;
+            };
+            const read = () => keep(value());
+            read.peek = () => keep(value.peek());
+            return createItem(explainText(read));
+        }
+
+        return createContent(() => isMet() ? untracked(() => view(createValue())) : untracked(otherwise));
     }
 
     /**
@@ -906,11 +1078,13 @@ function createHui() {
 
     /**
      * Separates the names of some classes.
-     * @param {unknown} classes
+     * @param {ClassValue} classes
      * @returns {string[]}
      */
     function splitClasses(classes) {
-        return String(classes || "").split(/\s+/).filter(name => name !== "");
+        if (typeof classes === "function") return splitClasses(classes());
+        if (Array.isArray(classes)) return classes.flatMap(splitClasses);
+        return typeof classes === "string" ? classes.split(/\s+/).filter(name => name !== "") : [];
     }
 
     /** @type {Map<Element, () => void>} */
@@ -1046,11 +1220,11 @@ function createHui() {
      */
     function addSharedMethods(element) {
         const built = /** @type {UnfinishedElement} */ (element);
-        built.$class = (/** @type {Reactive<string>} */ classes) => {
+        built.$class = (/** @type {ClassValue} */ classes) => {
             /** @type {string[]} */
             let current = [];
-            bind(element, classes, (value) => {
-                const next = splitClasses(value);
+            const canChange = /** @type {any[]} */ ([classes]).flat(Infinity).some(part => typeof part === "function");
+            bind(element, canChange ? () => splitClasses(classes) : splitClasses(classes), (next) => {
                 element.classList.remove(...current.filter(name => !next.includes(name)));
                 element.classList.add(...next);
                 current = next;
@@ -1085,21 +1259,20 @@ function createHui() {
             return element;
         };
 
-        addProperties(element, { $id: "id" });
-
+        for (const [method, property] of Object.entries(EVENT_PROPERTIES)) {
+            built[method] = (/** @type {Handler} */ handler) => {
+                addHandler(element, property, handler, property === "onclick" ? undefined : showAgain);
+                return element;
+            };
+        }
         return element;
     }
 
     /** @type {Record<string, string>} */
+    const EVENT_PROPERTIES = { $onClick: "onclick", $onInput: "oninput", $onChange: "onchange", $onKeyDown: "onkeydown" };
+
+    /** @type {Record<string, string>} */
     const ATTRIBUTE_NAMES = { className: "class", htmlFor: "for" }; // The ones that JavaScript calls differently
-    /** @type {Record<string, string[]>} */
-    const EVENT_METHODS = {
-        button: ["$onClick"],
-        form: ["$onSubmit"],
-        input: ["$onInput", "$onChange", "$onKeyDown"],
-        textarea: ["$onInput", "$onChange", "$onKeyDown"],
-        select: ["$onChange"]
-    };
 
     /**
      * Finds what to write instead of a name that is not a class or an attribute.
@@ -1110,11 +1283,12 @@ function createHui() {
     function findCorrection(tagName, name) {
         if (Object.hasOwn(ATTRIBUTE_NAMES, name)) return `"${ATTRIBUTE_NAMES[name]}"`;
         if (name === "style") return ".$style(property, value)";
-        if (name.startsWith("$")) return `.${name}() after the element`;
+        if (name.startsWith("$")) return `"${name.slice(1)}", or .${name}() after the element,`;
 
         // A function here is a value that changes, so hui would run the handler right away
         if (/^on[a-z]/i.test(name)) {
-            const method = EVENT_METHODS[tagName]?.find(method => method.toLowerCase() === `$${name.toLowerCase()}`);
+            const methods = [...Object.keys(EVENT_PROPERTIES), ...tagName === "form" ? ["$onSubmit"] : []];
+            const method = methods.find(method => method.toLowerCase() === `$${name.toLowerCase()}`);
             return method ? `.${method}(handler)` : `.$on("${name.slice(2).toLowerCase()}", handler)`;
         }
 
@@ -1198,23 +1372,6 @@ function createHui() {
         return element.$append(...children);
     }
 
-    /**
-     * Adds methods that set a property of the element: { $href: "href" }.
-     * @template {UnfinishedElement} B
-     * @param {B} element
-     * @param {Record<string, string>} properties - For each method, the property that it sets.
-     * @returns {B} The same element.
-     */
-    function addProperties(element, properties) {
-        for (const [method, property] of Object.entries(properties)) {
-            /** @type {any} */ (element)[method] = (/** @type {Reactive<unknown>} */ value) => {
-                bind(element, value, (content) => { /** @type {any} */ (element)[property] = content; });
-                return element;
-            };
-        }
-        return element;
-    }
-
     /** @type {WeakMap<HTMLElement, Record<string, Handler[]>>} */
     const handlerLists = new WeakMap(); // For each element, the functions of each event
 
@@ -1250,48 +1407,81 @@ function createHui() {
     }
 
     /**
-     * Adds methods that listen to an event: { $onClick: "onclick" }.
-     * @template {UnfinishedElement} B
-     * @param {B} element
-     * @param {Record<string, string>} handlers - For each method, the property of its event.
-     * @param {(event: Event) => void} [finish] - Runs after the handlers.
-     * @returns {B} The same element.
+     * Runs after the events of a field. If its value is a signal, shows it again, in case a handler rejected or corrected what was typed.
+     * @param {Event} event
      */
-    function addHandlers(element, handlers, finish) {
-        for (const [method, property] of Object.entries(handlers)) {
-            /** @type {any} */ (element)[method] = (/** @type {Handler} */ handler) => {
-                addHandler(element, property, handler, finish);
-                return element;
-            };
-        }
-        return element;
+    function showAgain(event) {
+        if (!(/** @type {InputEvent} */ (event).isComposing)) syncField(/** @type {HTMLElement} */ (event.currentTarget));
     }
 
-    /**
-     * Adds the events of a field. After them, a field whose value is a signal shows it again, in case a handler rejected or corrected what was typed.
-     * @template {UnfinishedElement} B
-     * @param {B} element
-     * @param {Record<string, string>} handlers
-     * @returns {B} The same element.
-     */
-    function addFieldHandlers(element, handlers) {
-        return addHandlers(element, handlers, (event) => {
-            if (!(/** @type {InputEvent} */ (event).isComposing)) syncField(element);
-        });
-    }
+    let bindCount = 0;
+    /** @type {WeakMap<object, string>} */
+    const radioGroups = new WeakMap(); // The name of the radios of each signal
 
     /**
-     * Adds $field(), which connects a field with a form of hui-forms.js.
+     * Adds $bind(), which connects a field with a signal, and $field(), which connects it with a form of hui-forms.js.
      * @template {UnfinishedElement} B
      * @param {B} element
      * @returns {B} The same element.
      */
-    function addField(element) {
-        /** @type {UnfinishedElement} */ (element).$field = (/** @type {FormConnection} */ form, /** @type {string} */ name) => {
+    function addConnections(element) {
+        const built = /** @type {UnfinishedElement} */ (element);
+        built.$bind = (/** @type {Writable} */ target) => {
+            if (typeof target?.set !== "function") {
+                throw new Error("hui: $bind() needs a signal that can be changed. To show any other value, use $value() or $checked()");
+            }
+            const group = radioGroups.get(target) ?? `hui-bind-${++bindCount}`;
+            radioGroups.set(target, group);
+            connectField(element, { first: untracked(target), read: target, write: value => target.set(value), group });
+            return element;
+        };
+
+        built.$field = (/** @type {FormConnection} */ form, /** @type {string} */ name) => {
             form.connect(element, name);
             return element;
         };
         return element;
+    }
+
+    /**
+     * Connects a field in both directions: it shows a value, and changes it with what the user writes or chooses.
+     * @param {UnfinishedElement} element
+     * @param {FieldConnection} connection
+     */
+    function connectField(element, { first, read, write, group }) {
+        if (element.type === "radio") {
+            if (!element.hasAttribute("value")) {
+                throw new Error('hui: give a value to the radio before connecting it: input({ type: "radio" }).$value("a").$bind(size)');
+            }
+            element.name ||= group;
+            element.$checked(() => String(read()) === element.value);
+        } else if (element.type === "file") {
+            // Browsers do not allow choosing a file from the code, only removing it
+            createEffect(() => {
+                const value = read();
+                if (!value || value.length === 0) element.value = "";
+            }, element);
+        } else if (typeof first === "boolean") element.$checked(read);
+        else element.$value(read);
+
+        const isChosen = element instanceof HTMLSelectElement || element.type === "radio" || element.type === "file";
+        element[isChosen ? "$onChange" : "$onInput"](() => write(readField(element, first)));
+    }
+
+    /**
+     * Reads what the user wrote or chose in a field.
+     * @param {UnfinishedElement} element
+     * @param {unknown} first - Its first value, whose type it keeps. If it was empty, the type of the field decides.
+     * @returns {unknown}
+     */
+    function readField(element, first) {
+        const files = [...element.files ?? []];
+        if (element.type === "file") return Array.isArray(first) ? files : files[0] ?? null;
+        if (typeof first === "boolean") return element.checked;
+
+        const isNumber = typeof first === "number" || ((first ?? null) === null && ["number", "range"].includes(element.type));
+        if (isNumber) return element.value === "" ? null : Number(element.value);
+        return element.value;
     }
 
     /** @type {WeakMap<HTMLElement, (() => void)[]>} */
@@ -1564,30 +1754,13 @@ function createHui() {
     }
 
     /**
-     * @typedef {Object} AnchorMethods
-     * @property {(...children: Child[]) => Anchor} $append - Adds children at the end.
-     * @property {(url: Reactive<string>) => Anchor} $href - Sets the address of the link.
-     * @property {(target: Reactive<string>) => Anchor} $target - Sets where the link opens, such as "_blank".
-     *
-     * @typedef {Built<HTMLAnchorElement, AnchorMethods>} Anchor
-     */
-
-    /**
      * Creates a link.
      * @param {Content<AnchorAttributes>} content - Its classes and attributes, which are optional, and its children.
      * @returns {Anchor}
      */
     function a(...content) {
-        return addProperties(createParent("a", content), { $href: "href", $target: "target" });
+        return createParent("a", content);
     }
-
-    /**
-     * @typedef {Object} ImgMethods
-     * @property {(url: Reactive<string>) => Img} $src - Sets the address of the image.
-     * @property {(text: Reactive<string>) => Img} $alt - Describes the image for those who cannot see it.
-     *
-     * @typedef {Built<HTMLImageElement, ImgMethods>} Img
-     */
 
     /**
      * Creates an image.
@@ -1595,16 +1768,8 @@ function createHui() {
      * @returns {Img}
      */
     function img(attributes) {
-        return addProperties(createEmpty("img", attributes), { $src: "src", $alt: "alt" });
+        return createEmpty("img", attributes);
     }
-
-    /**
-     * @typedef {Object} ButtonMethods
-     * @property {(...children: Child[]) => Button} $append - Adds children at the end.
-     * @property {(handler: (event: MouseEvent) => void) => Button} $onClick - Runs when it is clicked. Repeating it adds another handler.
-     *
-     * @typedef {Built<HTMLButtonElement, ButtonMethods>} Button
-     */
 
     /**
      * Creates a button.
@@ -1612,16 +1777,8 @@ function createHui() {
      * @returns {Button}
      */
     function button(...content) {
-        return addHandlers(createParent("button", content), { $onClick: "onclick" });
+        return createParent("button", content);
     }
-
-    /**
-     * @typedef {Object} FormMethods
-     * @property {(...children: Child[]) => Form} $append - Adds children at the end.
-     * @property {(handler: (event: SubmitEvent) => void) => Form} $onSubmit - Runs when the form is sent, which does not reload the page.
-     *
-     * @typedef {Built<HTMLFormElement, FormMethods>} Form
-     */
 
     /**
      * Creates a form. Its submit handler replaces the page load that browsers do by default.
@@ -1637,16 +1794,13 @@ function createHui() {
             return element;
         };
 
+        element.$form = (data) => {
+            if (typeof data?.submit !== "function") throw new Error("hui: $form() needs a form of createForm()");
+            return element.$attr("novalidate", true).$onSubmit(() => { data.submit(); });
+        };
+
         return element;
     }
-
-    /**
-     * @typedef {Object} LabelMethods
-     * @property {(...children: Child[]) => Label} $append - Adds children at the end.
-     * @property {(fieldId: Reactive<string>) => Label} $for - Sets the id of the field it describes.
-     *
-     * @typedef {Built<HTMLLabelElement, LabelMethods>} Label
-     */
 
     /**
      * Creates a form label.
@@ -1654,22 +1808,8 @@ function createHui() {
      * @returns {Label}
      */
     function label(...content) {
-        return addProperties(createParent("label", content), { $for: "htmlFor" });
+        return createParent("label", content);
     }
-
-    /**
-     * @typedef {Object} InputMethods
-     * @property {(form: FormConnection, name: string) => Input} $field - Connects it with a form of createForm().
-     * @property {(value: Reactive<string | number>) => Input} $value - Sets the value. With a signal, the field always shows it.
-     * @property {(text: Reactive<string>) => Input} $placeholder - Sets the text shown while it is empty.
-     * @property {(type: Reactive<string>) => Input} $type - Sets the type, such as "email" or "checkbox".
-     * @property {(isChecked: Reactive<boolean>) => Input} $checked - Marks or unmarks a checkbox. With a signal, it always shows it.
-     * @property {(handler: (event: any) => void) => Input} $onInput - Runs with each change, while the user writes.
-     * @property {(handler: (event: any) => void) => Input} $onChange - Runs when the user finishes changing the value.
-     * @property {(handler: (event: KeyboardEvent) => void) => Input} $onKeyDown - Runs when a key is pressed.
-     *
-     * @typedef {Built<HTMLInputElement, InputMethods>} Input
-     */
 
     /**
      * Creates an input field.
@@ -1677,23 +1817,8 @@ function createHui() {
      * @returns {Input}
      */
     function input(attributes) {
-        /** @type {Input} */
-        const element = addValue(createEmpty("input", attributes));
-        addProperties(addChecked(element), { $placeholder: "placeholder", $type: "type" });
-        return addFieldHandlers(addField(element), { $onInput: "oninput", $onChange: "onchange", $onKeyDown: "onkeydown" });
+        return addConnections(addChecked(addValue(createEmpty("input", attributes))));
     }
-
-    /**
-     * @typedef {Object} TextareaMethods
-     * @property {(form: FormConnection, name: string) => Textarea} $field - Connects it with a form of createForm().
-     * @property {(value: Reactive<string | number>) => Textarea} $value - Sets the value. With a signal, the field always shows it.
-     * @property {(text: Reactive<string>) => Textarea} $placeholder - Sets the text shown while it is empty.
-     * @property {(handler: (event: any) => void) => Textarea} $onInput - Runs with each change, while the user writes.
-     * @property {(handler: (event: any) => void) => Textarea} $onChange - Runs when the user finishes changing the value.
-     * @property {(handler: (event: KeyboardEvent) => void) => Textarea} $onKeyDown - Runs when a key is pressed.
-     *
-     * @typedef {Built<HTMLTextAreaElement, TextareaMethods>} Textarea
-     */
 
     /**
      * Creates a multi-line text field.
@@ -1701,21 +1826,8 @@ function createHui() {
      * @returns {Textarea}
      */
     function textarea(attributes) {
-        /** @type {Textarea} */
-        const element = addValue(createEmpty("textarea", attributes));
-        addProperties(element, { $placeholder: "placeholder" });
-        return addFieldHandlers(addField(element), { $onInput: "oninput", $onChange: "onchange", $onKeyDown: "onkeydown" });
+        return addConnections(addValue(createEmpty("textarea", attributes)));
     }
-
-    /**
-     * @typedef {Object} SelectMethods
-     * @property {(form: FormConnection, name: string) => Select} $field - Connects it with a form of createForm().
-     * @property {(...children: Child[]) => Select} $append - Adds children at the end.
-     * @property {(value: Reactive<string | number>) => Select} $value - Sets the value. With a signal, the field always shows it.
-     * @property {(handler: (event: any) => void) => Select} $onChange - Runs when the user finishes changing the value.
-     *
-     * @typedef {Built<HTMLSelectElement, SelectMethods>} Select
-     */
 
     /**
      * Creates a drop-down list. Its children are option() elements.
@@ -1738,16 +1850,8 @@ function createHui() {
             return element;
         };
 
-        return addFieldHandlers(addField(element), { $onChange: "onchange" });
+        return addConnections(element);
     }
-
-    /**
-     * @typedef {Object} OptionMethods
-     * @property {(...children: Child[]) => Option} $append - Adds children at the end.
-     * @property {(value: Reactive<string | number>) => Option} $value - Sets the value. With a signal, the field always shows it.
-     *
-     * @typedef {Built<HTMLOptionElement, OptionMethods>} Option
-     */
 
     /**
      * Creates an option of a select().
@@ -1755,7 +1859,13 @@ function createHui() {
      * @returns {Option}
      */
     function option(...content) {
-        return addProperties(createParent("option", content), { $value: "value" });
+        /** @type {Option} */
+        const element = createParent("option", content);
+        element.$value = (value) => {
+            bind(element, value, (content) => { element.value = String(content); });
+            return element;
+        };
+        return element;
     }
 
     /**
@@ -1804,28 +1914,13 @@ function createHui() {
     }
 
     /**
-     * @typedef {Object} TableCellMethods
-     * @property {(...children: Child[]) => TableCell} $append - Adds children at the end.
-     * @property {(columns: Reactive<number>) => TableCell} $colSpan - Sets how many columns the cell takes.
-     *
-     * @typedef {Built<HTMLTableCellElement, TableCellMethods>} TableCell
-     */
-
-    /**
      * Creates a table cell.
      * @param {Content<CellAttributes>} content - Its classes and attributes, which are optional, and its children.
-     * @returns {TableCell}
+     * @returns {Container}
      */
     function td(...content) {
-        return addProperties(createParent("td", content), { $colSpan: "colSpan" });
+        return createParent("td", content);
     }
-
-    /**
-     * @typedef {Object} DialogMethods
-     * @property {(...children: Child[]) => Dialog} $append - Adds children at the end.
-     *
-     * @typedef {Built<HTMLDialogElement, DialogMethods>} Dialog
-     */
 
     /**
      * Creates a native dialog. Open it with showModal() and close it with close().
@@ -1895,6 +1990,10 @@ function createHui() {
     // Only for hui-dev.js and for the optional files that report to it, so they are not listed with the public names
     Object.defineProperty(publicNames, "setInspector", { value: (/** @type {Inspector | null} */ nextInspector) => { inspector = nextInspector; } });
     Object.defineProperty(publicNames, "getInspector", { value: () => inspector });
+    Object.defineProperty(publicNames, "connectField", { value: connectField });
+    Object.defineProperty(publicNames, "readField", { value: readField });
+    Object.defineProperty(publicNames, "createItem", { value: createItem });
+    Object.defineProperty(publicNames, "createKeyReader", { value: createKeyReader });
     return publicNames;
 }
 

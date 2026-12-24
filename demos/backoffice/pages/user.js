@@ -1,17 +1,13 @@
 import { a, div, nav, p, when } from "../../../src/hui.module.js";
 import { resource } from "../../../src/hui-data.module.js";
-import { getUser, isTemporary } from "../api.js";
+import { getUser } from "../api.js";
 import { card, loaded, mutedClass, pageTitle, primaryLink, secondaryLink } from "../components.js";
 import { router } from "../router.js";
 import { canEdit } from "../session.js";
 
 // The layout and the details use the same data. As they share the name of the cache, it is requested once
 function userResource(id) {
-    return resource(() => id, (id, { signal }) => getUser(id, signal), {
-        cache: "user",
-        retries: 2,
-        shouldRetry: isTemporary
-    });
+    return resource(() => id, (id, { signal }) => getUser(id, signal), { cache: "user" });
 }
 
 function tab(text, path) {
@@ -24,7 +20,7 @@ function tab(text, path) {
     return a({
         href: router.href(path),
         "aria-current": () => isActive() ? "page" : null,
-        class: () => `px-1 pb-2 text-sm font-medium border-b-2 transition ${color()}`
+        class: ["px-1 pb-2 text-sm font-medium border-b-2 transition", color]
     }, text);
 }
 
@@ -47,10 +43,8 @@ export function userLayout({ id }, view) {
 }
 
 export function userDetails({ id }) {
-    const user = userResource(id);
-
-    return loaded(user, () => card(
-        p({ class: "mb-1" }, () => user().mail),
-        p({ class: mutedClass }, () => user().role)
+    return loaded(userResource(id), user => card(
+        p({ class: "mb-1" }, user.mail),
+        p({ class: mutedClass }, user.role)
     ));
 }

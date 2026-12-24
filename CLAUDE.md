@@ -19,7 +19,7 @@ Reactive HTML UI framework for simple web applications.
 - `src/hui-test.js`: Optional. `mountTest()`, to test components as a person would use them.
 - `src/hui-dev.js`: Only for development. A panel with what changes in the page. It only shows what happens: it never changes how the app behaves. The core and the optional files report to it through `setInspector()`, without new public names, and must cost nothing without it.
 - `src/hui-*.module.js`: ES modules of the optional files.
-- `tests/`: Tests that run in the browser. Open `tests/index.html`, or run `bun test` (`tests/browser.test.js`), which repeats them with the compressed files. GitHub runs them, `bun check` and `bun lint` before publishing (`.github/workflows/deploy.yml`). `tests/dev.html` is the page for the tests of `hui-dev.js`.
+- `tests/`: Tests that run in the browser. `types.ts` has the mistakes that `bun check` must find. Open `tests/index.html`, or run `bun test` (`tests/browser.test.js`), which repeats them with the compressed files. GitHub runs them, `bun check` and `bun lint` before publishing (`.github/workflows/deploy.yml`). `tests/dev.html` is the page for the tests of `hui-dev.js`.
 - `404.html`: Must stay at the root. On GitHub Pages, sends inner URLs to their app. List each app folder that uses the router in `APPS`. It also redirects the old `/backoffice/` URLs.
 - `src/hui-globals.d.ts`: Types of the global functions of the optional files, for editors. Add every new public name of those files to it: a test checks it.
 - `tools/`: Tools for developing hui, with Bun. `server.js` imitates GitHub Pages; `dev.js` (`bun dev`) uses it and reloads the open pages on save; `build.js` (`bun run build`) generates `dist/`.
@@ -49,6 +49,8 @@ Reactive HTML UI framework for simple web applications.
 - Element builders follow the fluent interface pattern (`element.$method(...)` returning `element`).
 - Classes and attributes go first, in an optional object: `div({ class: "p-4", "aria-label": "Menu" }, ...children)`. `$class()` and `$attr()` are for adding something to an element already created.
 - That object only accepts classes and attributes. Events, values, fields, styles and animations are `$` methods, and putting events or field values in the object throws an error that names the method to use.
+- There is only one way to do each thing: what is an attribute goes in the object, without a `$` method of its own such as `$href()`.
+- The API must be easy to use and work well with TypeScript: a common mistake must be an error of `bun check`, and if the types cannot see it, hui warns or the documentation says so.
 - To remove nodes from a region of the page, use `removeNodes()`, not `remove()`: it waits for `$animate()`. Nodes in `leavingNodes` are still in the page, but are not content.
 - Bun is only for developing hui: server, tests, types and lint. It is the only tool, without npm dependencies or Node.js. Using hui never needs it: the files of `src/` run in the browser as they are, with a plain `<script>`.
 - Modern code such as `import`, top-level `await` and `await using` goes in the tools. The files of `src/` must keep loading with a plain `<script>`.
@@ -56,7 +58,7 @@ Reactive HTML UI framework for simple web applications.
 - The types of `src/` are checked in strict mode. Do not format the code with `bun fmt`: it would rewrite almost every line.
 - Keep `hui.js` a small core that works with a plain `<script>`. App-level pieces (router, data loading) go in optional files.
 - App routes are clean URLs (History API), never `#` routes, and must work on GitHub Pages without a build step.
-- The view of `each()` receives a signal: read `item().name` inside a function.
+- The views of `each()`, `when()` and `whenLoaded()` receive an item: `item.name` is a function that reads a field and updates the page, and `item()` the whole value. Without parentheses, `if (item.name)` is always true.
 - State held in a signal is replaced with `set()`/`update()`, never mutated in place.
 - hui has no versions: the current one is always the one in `main`. Do not create tags or write version numbers.
 - Changes that break existing code are allowed when they improve hui. Say which code breaks, and update the tests, demos and documentation with them.
@@ -65,7 +67,7 @@ Reactive HTML UI framework for simple web applications.
 - The name is always written "hui", in lower case, also in titles and logos.
 - Reloading data on its own and animations are opt-in, for each `resource()` or element. Animations are CSS classes of the app.
 - Only reads may retry on their own (`resource()`). Never retry a save automatically: it could be stored twice.
-- Options that change how requests behave, such as `timeout` or `cancelable`, are off by default. A save that was cancelled or ran out of time may have been stored anyway: say so in the documentation.
+- Options that change how requests behave, such as `timeout` or `cancelable`, are off by default. `setRequestDefaults()` only changes reads. A save that was cancelled or ran out of time may have been stored anyway: say so in the documentation.
 - Pass signals or functions to builders (`p(count)`), not their values (`p(count())`), when they must update.
 
 ## Assistant Rules

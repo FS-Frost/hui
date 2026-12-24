@@ -47,8 +47,8 @@ export function card(...children) {
 }
 
 export function errorMessage(getError, ...actions) {
-    return when(getError, () => div({ class: "flex flex-wrap items-center justify-between gap-3 mb-4 px-4 py-3 text-sm rounded-lg text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50" },
-        p({ role: "alert" }, () => getError()?.message),
+    return when(getError, error => div({ class: "flex flex-wrap items-center justify-between gap-3 mb-4 px-4 py-3 text-sm rounded-lg text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50" },
+        p({ role: "alert" }, error.message),
         ...actions
     ));
 }

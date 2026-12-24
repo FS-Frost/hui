@@ -9,21 +9,27 @@
  * @property {() => void} [onEnd] - Runs when the last rows are near, for example to load more: pagedResource().loadMore.
  */
 
-/** @param {ReturnType<typeof createHui>} hui */
-function createHuiList({ signal, computed, effect, onCleanup, untracked, flushUpdates, each, div }) {
+/**
+ * @param {ReturnType<typeof createHui> & {
+ *     createItem: <T>(read: ReadonlySignal<T>) => Item<T>,
+ *     createKeyReader: <T>(key: ItemKey<T>) => (item: T) => unknown
+ * }} hui
+ */
+function createHuiList({ signal, computed, effect, onCleanup, untracked, flushUpdates, each, div, createItem, createKeyReader }) {
     /**
      * Shows a list of thousands of rows in a box with its own scroll. It works like each(), but only the rows
      * near the visible part exist: one that moves far away is removed, along with what the user wrote in it.
      * @template T
      * @param {Reactive<T[]>} items
-     * @param {(item: T) => unknown} getKey - Returns a unique key, such as an ID.
-     * @param {(item: ReadonlySignal<T>) => Element} view - Returns the element of an item.
+     * @param {ItemKey<T>} key - The field that identifies each item, such as "id", or a function that returns something unique.
+     * @param {(item: Item<T>) => Element} view - Returns the element of an item.
      * @param {VirtualListOptions} options
      */
-    function virtualList(items, getKey, view, { rowHeight, height, resetOn, onEnd }) {
+    function virtualList(items, key, view, { rowHeight, height, resetOn, onEnd }) {
         if (!(rowHeight > 0)) throw new Error("hui: virtualList() needs the height of its rows in pixels, such as { rowHeight: 40 }");
         if (typeof height !== "string") throw new Error('hui: virtualList() needs its height with a unit, such as { height: "400px" }');
 
+        const getKey = createKeyReader(key);
         const getItems = () => typeof items === "function" ? items() : items;
         const count = computed(() => getItems().length);
         const scrollTop = signal(0);
@@ -42,7 +48,7 @@ function createHuiList({ signal, computed, effect, onCleanup, untracked, flushUp
 
         const content = div(
             each(rows, ({ item }) => getKey(item), row => {
-                const item = computed(() => row().item);
+                const item = createItem(computed(() => row().item));
                 return div(view(item))
                     .$attr("role", "listitem")
                     .$attr("aria-posinset", () => row().index + 1)
