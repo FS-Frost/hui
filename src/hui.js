@@ -299,7 +299,7 @@
 /**
  * An owner: what is created inside it is disposed with it.
  * @typedef {Object} Scope
- * @property {Set<Scope>} children - The scopes created inside it.
+ * @property {Set<Scope> | null} children - The scopes created inside it. Null until there is one: most of them have none.
  * @property {(() => void)[]} cleanups - The functions of onCleanup().
  * @property {Scope | null} owner - The scope that contains it.
  * @property {boolean} isDisposed
@@ -710,8 +710,8 @@ function createHui() {
      */
     function createScope() {
         /** @type {Scope} */
-        const scope = { children: new Set(), cleanups: [], owner: currentOwner, isDisposed: false };
-        currentOwner?.children.add(scope);
+        const scope = { children: null, cleanups: [], owner: currentOwner, isDisposed: false };
+        if (currentOwner) (currentOwner.children ??= new Set()).add(scope);
         return scope;
     }
 
@@ -888,9 +888,10 @@ function createHui() {
      * @param {Scope} scope
      */
     function clearScope(scope) {
-        for (const child of scope.children) dispose(child, false);
-        scope.children.clear();
+        for (const child of scope.children ?? []) dispose(child, false);
+        scope.children = null;
 
+        if (scope.cleanups.length === 0) return;
         for (const cleanup of scope.cleanups.splice(0)) {
             try {
                 runAs(null, null, cleanup);
@@ -908,7 +909,7 @@ function createHui() {
     function dispose(scope, mustDetach = true) {
         if (scope.isDisposed) return;
         scope.isDisposed = true;
-        if (mustDetach) scope.owner?.children.delete(scope);
+        if (mustDetach) scope.owner?.children?.delete(scope);
         clearScope(scope);
 
         if (!("run" in scope)) return;
@@ -1039,10 +1040,22 @@ function createHui() {
 
                     // From the last one, so that what goes after each row is already in its place
                     let next = /** @type {ChildNode} */ (end);
+                    const added = document.createDocumentFragment(); // New rows that go together get into the page together, which is faster
+                    const insertAdded = () => {
+                        const first = added.firstChild;
+                        parent.insertBefore(added, next);
+                        next = first ?? next;
+                    };
                     for (const [key, { element }] of [...nextRows].reverse()) {
+                        if (!positions.has(key)) {
+                            added.insertBefore(element, added.firstChild);
+                            continue;
+                        }
+                        insertAdded();
                         if (!still.has(key)) moveNode(parent, element, next);
                         next = element;
                     }
+                    insertAdded();
                 });
                 rows = nextRows;
 
@@ -1241,7 +1254,8 @@ function createHui() {
                 if (!leavingNodes.has(node)) nodes.push(node);
             }
 
-            const next = document.createDocumentFragment();
+            /** @type {DocumentFragment} */
+            let next;
             try {
                 const content = getContent();
 
@@ -1250,7 +1264,12 @@ function createHui() {
                     nodes[0].data = String(content);
                     return;
                 }
+                if (isText && nodes.length === 0) {
+                    end.before(String(content));
+                    return;
+                }
 
+                next = document.createDocumentFragment();
                 appendChildren(next, [content]);
             } catch (reason) {
                 removeNodes(nodes);
@@ -1271,11 +1290,11 @@ function createHui() {
      * @param {Child[]} children
      */
     function appendChildren(parent, children) {
-        for (const child of children.flat(Infinity)) {
+        for (const child of children.some(Array.isArray) ? children.flat(Infinity) : children) {
             if (child === null || child === undefined || typeof child === "boolean") continue;
 
-            if (typeof child === "function") parent.append(createContent(child));
-            else parent.append(child instanceof Node ? child : String(child));
+            if (typeof child === "function") parent.appendChild(createContent(child));
+            else parent.appendChild(child instanceof Node ? child : document.createTextNode(String(child))); // Faster than append()
         }
     }
 
@@ -1538,80 +1557,135 @@ function createHui() {
     }
 
     /**
-     * Creates an HTML element with the shared methods, such as $class().
-     * @template {UnfinishedElement} B - The builder that it will be, such as Button. Whoever calls it adds the methods that are missing.
-     * @param {keyof HTMLElementTagNameMap} tagName
-     * @returns {B}
+     * The methods of some builders. "this" is the element, so all of them share the same functions.
+     * @typedef {Record<string, (this: UnfinishedElement, ...args: any[]) => any>} ElementMethods
      */
-    function createElement(tagName) {
-        return addSharedMethods(/** @type {B} */ (document.createElement(tagName)));
+
+    /** @type {Map<ElementMethods, Map<object, object>>} */
+    const prototypes = new Map(); // For each group of methods, and each class of the browser, the class with both
+
+    /**
+     * Adds methods to an element. They are in its prototype: a copy for each element would take most of the time of creating it.
+     * @template {UnfinishedElement} B - The builder that it will be, such as Button.
+     * @param {Element} element
+     * @param {ElementMethods} methods
+     * @returns {B} The same element.
+     */
+    function addMethods(element, methods) {
+        // The prototype of a web component changes when its code arrives
+        if (isCustom(element)) return Object.assign(/** @type {any} */ (element), methods);
+
+        const known = prototypes.get(methods) ?? new Map();
+        prototypes.set(methods, known);
+        const original = Object.getPrototypeOf(element);
+        let prototype = known.get(original);
+        if (!prototype) {
+            prototype = Object.assign(Object.create(original), methods);
+            known.set(original, prototype);
+        }
+        return Object.setPrototypeOf(element, prototype);
     }
 
     /**
-     * Adds the methods that every builder has.
-     * @template {UnfinishedElement} B
-     * @param {B} element
-     * @returns {B} The same element.
+     * Sets or removes an attribute.
+     * @param {Element} element
+     * @param {string} name
+     * @param {unknown} content
      */
-    function addSharedMethods(element) {
-        const built = /** @type {UnfinishedElement} */ (element);
-        built.$class = (/** @type {ClassValue} */ classes) => {
+    function setAttribute(element, name, content) {
+        if (Array.isArray(content) || String(content) === "[object Object]") {
+            throw new Error(`hui: "${name}" of <${element.localName}> is an object, and attributes only hold text. Use .$prop("${name}", value) instead`);
+        }
+        if (content === null || content === undefined || content === false) element.removeAttribute(name);
+        else element.setAttribute(name, content === true ? "" : String(content));
+    }
+
+    /**
+     * The methods that every builder has.
+     * @type {ElementMethods}
+     */
+    const sharedMethods = {
+        $class(/** @type {ClassValue} */ classes) {
+            const canChange = typeof classes === "function"
+                || (Array.isArray(classes) && /** @type {any[]} */ (classes).flat(Infinity).some(part => typeof part === "function"));
+            if (!canChange) {
+                this.classList.add(...splitClasses(classes));
+                return this;
+            }
+
             /** @type {string[]} */
             let current = [];
-            const canChange = /** @type {any[]} */ ([classes]).flat(Infinity).some(part => typeof part === "function");
-            bind(element, canChange ? () => splitClasses(classes) : splitClasses(classes), (next) => {
-                element.classList.remove(...current.filter(name => !next.includes(name)));
-                element.classList.add(...next);
+            bind(this, () => splitClasses(classes), (next) => {
+                this.classList.remove(...current.filter(name => !next.includes(name)));
+                this.classList.add(...next);
                 current = next;
             });
-            return element;
-        };
+            return this;
+        },
 
-        built.$style = (/** @type {string} */ property, /** @type {Reactive<string>} */ value) => {
-            bind(element, value, (text) => {
-                if (property.startsWith("--")) element.style.setProperty(property, text);
-                else /** @type {any} */ (element.style)[property] = text;
+        $style(/** @type {string} */ property, /** @type {Reactive<string>} */ value) {
+            bind(this, value, (text) => {
+                if (property.startsWith("--")) this.style.setProperty(property, text);
+                else /** @type {any} */ (this.style)[property] = text;
             });
-            return element;
-        };
+            return this;
+        },
 
-        built.$attr = (/** @type {string} */ name, /** @type {Reactive<string | number | boolean | null | undefined>} */ value) => {
-            bind(element, value, (content) => {
-                if (Array.isArray(content) || String(content) === "[object Object]") {
-                    throw new Error(`hui: "${name}" of <${element.localName}> is an object, and attributes only hold text. Use .$prop("${name}", value) instead`);
-                }
-                if (content === null || content === undefined || content === false) element.removeAttribute(name);
-                else element.setAttribute(name, content === true ? "" : String(content));
-            });
-            return element;
-        };
+        $attr(/** @type {string} */ name, /** @type {Reactive<string | number | boolean | null | undefined>} */ value) {
+            bind(this, value, content => setAttribute(this, name, content));
+            return this;
+        },
 
-        built.$prop = (/** @type {string} */ name, /** @type {Reactive<unknown>} */ value) => {
-            const correction = findCorrection(element.localName, name);
-            if (correction?.includes("().$")) throw new Error(`hui: ${correction} sets the "${name}" of <${element.localName}>, instead of $prop()`);
-            bind(element, value, content => setProperty(element, name, content));
-            return element;
-        };
+        $prop(/** @type {string} */ name, /** @type {Reactive<unknown>} */ value) {
+            const correction = findCorrection(this.localName, name);
+            if (correction?.includes("().$")) throw new Error(`hui: ${correction} sets the "${name}" of <${this.localName}>, instead of $prop()`);
+            bind(this, value, content => setProperty(this, name, content));
+            return this;
+        },
 
-        built.$on = (/** @type {string} */ event, /** @type {Handler} */ handler) => {
-            element.addEventListener(event, handler);
-            return element;
-        };
+        $on(/** @type {string} */ event, /** @type {Handler} */ handler) {
+            this.addEventListener(event, handler);
+            return this;
+        },
 
-        built.$animate = (/** @type {AnimationClasses} */ classes) => {
-            animations.set(element, classes);
-            if (classes.enter) animateEntry(element, classes.enter);
-            return element;
-        };
+        $animate(/** @type {AnimationClasses} */ classes) {
+            animations.set(this, classes);
+            if (classes.enter) animateEntry(this, classes.enter);
+            return this;
+        },
 
-        for (const [method, property] of Object.entries(EVENT_PROPERTIES)) {
-            built[method] = (/** @type {Handler} */ handler) => {
-                addHandler(element, property, handler, property === "onclick" ? undefined : showAgain);
-                return element;
-            };
+        $onClick(/** @type {Handler} */ handler) {
+            addHandler(this, "onclick", handler);
+            return this;
+        },
+
+        $onInput(/** @type {Handler} */ handler) {
+            addHandler(this, "oninput", handler, showAgain);
+            return this;
+        },
+
+        $onChange(/** @type {Handler} */ handler) {
+            addHandler(this, "onchange", handler, showAgain);
+            return this;
+        },
+
+        $onKeyDown(/** @type {Handler} */ handler) {
+            addHandler(this, "onkeydown", handler, showAgain);
+            return this;
         }
-        return element;
-    }
+    };
+
+    /**
+     * The methods of the elements that accept children.
+     * @type {ElementMethods}
+     */
+    const parentMethods = {
+        ...sharedMethods,
+        $append(/** @type {Child[]} */ ...children) {
+            appendChildren(this, children);
+            return this;
+        }
+    };
 
     /**
      * If an element is a web component. The names of the others have no hyphen.
@@ -1650,8 +1724,7 @@ function createHui() {
         }).catch(globalThis.reportError);
     }
 
-    /** @type {Record<string, string>} */
-    const EVENT_PROPERTIES = { $onClick: "onclick", $onInput: "oninput", $onChange: "onchange", $onKeyDown: "onkeydown" };
+    const EVENT_METHODS = ["$onClick", "$onInput", "$onChange", "$onKeyDown"];
 
     /** @type {Record<string, string>} */
     const ATTRIBUTE_NAMES = { className: "class", htmlFor: "for" }; // The ones that JavaScript calls differently
@@ -1669,7 +1742,7 @@ function createHui() {
 
         // A function here is a value that changes, so hui would run the handler right away
         if (/^on[a-z]/i.test(name)) {
-            const methods = [...Object.keys(EVENT_PROPERTIES), ...tagName === "form" ? ["$onSubmit"] : []];
+            const methods = [...EVENT_METHODS, ...tagName === "form" ? ["$onSubmit"] : []];
             const method = methods.find(method => method.toLowerCase() === `$${name.toLowerCase()}`);
             return method ? `.${method}(handler)` : `.$on("${name.slice(2).toLowerCase()}", handler)`;
         }
@@ -1707,10 +1780,11 @@ function createHui() {
      * @template {UnfinishedElement} B
      * @param {keyof HTMLElementTagNameMap} tagName
      * @param {Content<any>} content
+     * @param {ElementMethods} [methods]
      * @returns {B}
      */
-    function createParent(tagName, content) {
-        return addContent(createElement(tagName), content);
+    function createParent(tagName, content, methods = parentMethods) {
+        return addContent(addMethods(document.createElement(tagName), methods), content);
     }
 
     /**
@@ -1721,37 +1795,23 @@ function createHui() {
      * @returns {B} The same element.
      */
     function addContent(element, content) {
-        return addAppend(element, takeAttributes(element, content));
+        appendChildren(element, takeAttributes(element, content));
+        return element;
     }
 
     /**
      * Creates an element without children, such as an input.
      * @template {UnfinishedElement} B
      * @param {keyof HTMLElementTagNameMap} tagName
-     * @param {Attributes} [attributes]
+     * @param {Attributes | undefined} attributes
+     * @param {ElementMethods} methods
      * @returns {B}
      */
-    function createEmpty(tagName, attributes) {
+    function createEmpty(tagName, attributes, methods) {
         /** @type {B} */
-        const element = createElement(tagName);
+        const element = addMethods(document.createElement(tagName), methods);
         takeAttributes(element, [attributes]);
         return element;
-    }
-
-    /**
-     * Adds $append(), and appends the first children.
-     * @template {UnfinishedElement} B
-     * @param {B} element
-     * @param {Child[]} children
-     * @returns {B} The same element.
-     */
-    function addAppend(element, children) {
-        /** @type {UnfinishedElement} */ (element).$append = (/** @type {Child[]} */ ...children) => {
-            appendChildren(element, children);
-            return element;
-        };
-
-        return element.$append(...children);
     }
 
     /** @type {WeakMap<HTMLElement, Record<string, Handler[]>>} */
@@ -1804,31 +1864,27 @@ function createHui() {
     const radioGroups = new WeakMap(); // The name of the radios of each signal
 
     /**
-     * Adds $bind(), which connects a field with a signal, and $field(), which connects it with a form of hui-forms.js.
-     * @template {UnfinishedElement} B
-     * @param {B} element
-     * @returns {B} The same element.
+     * $bind() connects a field with a signal, and $field() with a form of hui-forms.js.
+     * @type {ElementMethods}
      */
-    function addConnections(element) {
-        const built = /** @type {UnfinishedElement} */ (element);
-        built.$bind = (/** @type {Writable} */ target, /** @type {CustomField} */ field = {}) => {
-            customFields.set(element, field);
+    const connectionMethods = {
+        $bind(/** @type {Writable} */ target, /** @type {CustomField} */ field = {}) {
+            customFields.set(this, field);
             if (typeof target?.set !== "function") {
                 throw new Error("hui: $bind() needs a signal that can be changed. To show any other value, use $value() or $checked()");
             }
             const group = radioGroups.get(target) ?? `hui-bind-${++bindCount}`;
             radioGroups.set(target, group);
-            connectField(element, { first: untracked(target), read: target, write: value => target.set(value), group });
-            return element;
-        };
+            connectField(this, { first: untracked(target), read: target, write: value => target.set(value), group });
+            return this;
+        },
 
-        built.$field = (/** @type {FormConnection} */ form, /** @type {string} */ name, /** @type {CustomField} */ field = {}) => {
-            customFields.set(element, field);
-            form.connect(element, name);
-            return element;
-        };
-        return element;
-    }
+        $field(/** @type {FormConnection} */ form, /** @type {string} */ name, /** @type {CustomField} */ field = {}) {
+            customFields.set(this, field);
+            form.connect(this, name);
+            return this;
+        }
+    };
 
     /**
      * Connects a field in both directions: it shows a value, and changes it with what the user writes or chooses.
@@ -1931,32 +1987,70 @@ function createHui() {
     }
 
     /**
-     * Adds $value().
-     * @template {UnfinishedElement} B
-     * @param {B} element
-     * @returns {B} The same element.
+     * The methods of a field with text.
+     * @type {ElementMethods}
      */
-    function addValue(element) {
-        /** @type {UnfinishedElement} */ (element).$value = (/** @type {Reactive<string | number>} */ value) => {
-            bindField(element, value, content => showText(/** @type {any} */ (element), String(content ?? "")));
-            return element;
-        };
-        return element;
-    }
+    const valueMethods = {
+        ...connectionMethods,
+        $value(/** @type {Reactive<string | number>} */ value) {
+            bindField(this, value, content => showText(/** @type {any} */ (this), String(content ?? "")));
+            return this;
+        }
+    };
 
-    /**
-     * Adds $checked().
-     * @template {UnfinishedElement} B
-     * @param {B} element
-     * @returns {B} The same element.
-     */
-    function addChecked(element) {
-        /** @type {UnfinishedElement} */ (element).$checked = (/** @type {Reactive<boolean>} */ value) => {
-            bindField(element, value, (isChecked) => { /** @type {UnfinishedElement} */ (element).checked = Boolean(isChecked); });
-            return element;
-        };
-        return element;
-    }
+    /** @type {ElementMethods} */
+    const inputMethods = {
+        ...sharedMethods,
+        ...valueMethods,
+        $checked(/** @type {Reactive<boolean>} */ value) {
+            bindField(this, value, (isChecked) => { this.checked = Boolean(isChecked); });
+            return this;
+        }
+    };
+
+    /** @type {ElementMethods} */
+    const textareaMethods = { ...sharedMethods, ...valueMethods };
+
+    /** @type {ElementMethods} */
+    const selectMethods = {
+        ...parentMethods,
+        ...connectionMethods,
+        $value(/** @type {Reactive<string | number>} */ value) {
+            valueMethods.$value.call(this, value);
+
+            // The option of the current value may be added later, for example after loading the list
+            if (typeof value === "function") {
+                const observer = new MutationObserver(() => { this.value = String(untracked(value) ?? ""); });
+                observer.observe(this, { childList: true, subtree: true });
+            }
+            return this;
+        }
+    };
+
+    /** @type {ElementMethods} */
+    const optionMethods = {
+        ...parentMethods,
+        $value(/** @type {Reactive<string | number>} */ value) {
+            bind(this, value, (content) => { this.value = String(content); });
+            return this;
+        }
+    };
+
+    /** @type {ElementMethods} */
+    const formMethods = {
+        ...parentMethods,
+        $onSubmit(/** @type {Handler} */ handler) {
+            addHandler(this, "onsubmit", handler, event => event.preventDefault());
+            return this;
+        },
+        $form(/** @type {{ submit: () => unknown }} */ data) {
+            if (typeof data?.submit !== "function") throw new Error("hui: $form() needs a form of createForm()");
+            return this.$attr("novalidate", true).$onSubmit(() => { data.submit(); });
+        }
+    };
+
+    /** @type {ElementMethods} */
+    const customMethods = { ...parentMethods, ...connectionMethods };
 
     /**
      * Changes the text of a field without moving the cursor or getting in the way of the user.
@@ -1996,9 +2090,8 @@ function createHui() {
      * @returns {TagOf<N>}
      */
     function tag(name, ...content) {
-        const built = addSharedMethods(/** @type {UnfinishedElement} */ (createAny(name)));
-        if (isCustom(built)) addConnections(built);
-        return /** @type {any} */ (addContent(built, content));
+        const element = createAny(name);
+        return /** @type {any} */ (addContent(addMethods(element, isCustom(element) ? customMethods : parentMethods), content));
     }
 
     /**
@@ -2198,7 +2291,7 @@ function createHui() {
      * @returns {Img}
      */
     function img(attributes) {
-        return createEmpty("img", attributes);
+        return createEmpty("img", attributes, sharedMethods);
     }
 
     /**
@@ -2216,20 +2309,7 @@ function createHui() {
      * @returns {Form}
      */
     function form(...content) {
-        /** @type {Form} */
-        const element = createParent("form", content);
-
-        element.$onSubmit = (handler) => {
-            addHandler(element, "onsubmit", /** @type {Handler} */ (handler), event => event.preventDefault());
-            return element;
-        };
-
-        element.$form = (data) => {
-            if (typeof data?.submit !== "function") throw new Error("hui: $form() needs a form of createForm()");
-            return element.$attr("novalidate", true).$onSubmit(() => { data.submit(); });
-        };
-
-        return element;
+        return createParent("form", content, formMethods);
     }
 
     /**
@@ -2247,7 +2327,7 @@ function createHui() {
      * @returns {Input}
      */
     function input(attributes) {
-        return addConnections(addChecked(addValue(createEmpty("input", attributes))));
+        return createEmpty("input", attributes, inputMethods);
     }
 
     /**
@@ -2256,7 +2336,7 @@ function createHui() {
      * @returns {Textarea}
      */
     function textarea(attributes) {
-        return addConnections(addValue(createEmpty("textarea", attributes)));
+        return createEmpty("textarea", attributes, textareaMethods);
     }
 
     /**
@@ -2265,22 +2345,7 @@ function createHui() {
      * @returns {Select}
      */
     function select(...content) {
-        /** @type {Select} */
-        const element = addValue(createParent("select", content));
-        const setValue = element.$value;
-
-        element.$value = (value) => {
-            setValue(value);
-
-            // The option of the current value may be added later, for example after loading the list
-            if (typeof value === "function") {
-                const observer = new MutationObserver(() => { element.value = String(untracked(value) ?? ""); });
-                observer.observe(element, { childList: true, subtree: true });
-            }
-            return element;
-        };
-
-        return addConnections(element);
+        return createParent("select", content, selectMethods);
     }
 
     /**
@@ -2289,13 +2354,7 @@ function createHui() {
      * @returns {Option}
      */
     function option(...content) {
-        /** @type {Option} */
-        const element = createParent("option", content);
-        element.$value = (value) => {
-            bind(element, value, (content) => { element.value = String(content); });
-            return element;
-        };
-        return element;
+        return createParent("option", content, optionMethods);
     }
 
     /**
