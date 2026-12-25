@@ -48,8 +48,8 @@ export const PRODUCTS = [
 ];
 
 let orders = [
-    { id: 2, client: "Library of Ovalle", delivery: "home", address: "Victoria 120", lines: [{ product: "Notebook", amount: 40 }, { product: "Pen", amount: 40 }], total: 228 },
-    { id: 1, client: "Elena Vidal", delivery: "pickup", address: "", lines: [{ product: "Backpack", amount: 1 }], total: 39 }
+    { id: 2, client: "Library of Ovalle", delivery: "home", address: { street: "Victoria 120", city: "Ovalle" }, lines: [{ product: "Notebook", amount: 40 }, { product: "Pen", amount: 40 }], total: 228 },
+    { id: 1, client: "Elena Vidal", delivery: "pickup", address: { street: "", city: "" }, lines: [{ product: "Backpack", amount: 1 }], total: 39 }
 ];
 
 const ACTIONS = ["logged in", "changed their password", "downloaded a report", "updated their profile", "logged out"];

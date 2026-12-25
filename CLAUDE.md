@@ -52,6 +52,8 @@ Reactive HTML UI framework for simple web applications.
 - That object only accepts classes and attributes. Events, values, fields, styles and animations are `$` methods, and putting events or field values in the object throws an error that names the method to use.
 - There is only one way to do each thing: what is an attribute goes in the object, without a `$` method of its own such as `$href()`. The fixed `value` of an `option()` or a radio is an attribute; `$value()` is only for what the user can change.
 - The error of a field is shown with `$error(form, name)`, which also connects it with the field for screen readers.
+- A field inside an object of a form is named with a dot: `$field(form, "address.city")`. There are no groups. A wrong name must be an error of `bun check`.
+- A value kept in the query of the address is a signal: `router.querySignal(name, initialValue)`, which keeps the type of its initial value and leaves it out of the address. `setQuery()` is for changing several at once. By default, neither adds a step to the history.
 - The API must be easy to use and work well with TypeScript: a common mistake must be an error of `bun check`, and if the types cannot see it, hui warns or the documentation says so.
 - To remove nodes from a region of the page, use `removeNodes()`, not `remove()`: it waits for `$animate()`. Nodes in `leavingNodes` are still in the page, but are not content.
 - Bun is only for developing hui: server, tests, types and lint. It is the only tool, without npm dependencies or Node.js. Using hui never needs it: the files of `src/` run in the browser as they are, with a plain `<script>`.
@@ -65,7 +67,7 @@ Reactive HTML UI framework for simple web applications.
 - hui has no versions: the current one is always the one in `main`. Do not create tags or write version numbers.
 - Changes that break existing code are allowed when they improve hui. Say which code breaks, and update the tests, demos and documentation with them.
 - hui includes no validation rules: `validate` is a function of the app.
-- hui includes no texts or designs of its own, such as a ready-made confirmation or "Loading…": the app writes them.
+- hui includes no texts or designs of its own, such as a ready-made confirmation or "Loading…": the app writes them. That includes dragging: hui moves the rows of a form with `line.moveTo(index)`, and the app decides how the user asks for it.
 - The name is always written "hui", in lower case, also in titles and logos.
 - Reloading data on its own and animations are opt-in, for each `resource()` or element. Animations are CSS classes of the app.
 - Only reads may retry on their own (`resource()`). Never retry a save automatically: it could be stored twice.

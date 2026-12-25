@@ -170,6 +170,7 @@ function orderLine(line) {
     return div({ class: "flex flex-wrap gap-2 mb-2" },
         input({ "aria-label": "Product", class: "w-32 px-2 py-1 border rounded-lg bg-transparent" }).$field(line, "product"),
         input({ type: "number", "aria-label": "Amount", class: "w-20 px-2 py-1 border rounded-lg bg-transparent" }).$field(line, "amount"),
+        button({ type: "button" }, "Up").$onClick(() => line.moveTo(line.index() - 1)),
         button({ type: "button" }, "Remove").$onClick(line.remove),
         span({ class: "text-rose-600 dark:text-rose-400" }).$error(line, "product")
     );
@@ -265,7 +266,7 @@ const NAV_GROUPS = [
             { id: "api-stored", text: "storedSignal()", terms: "storedSignal hui-data localStorage sessionStorage persist tabs" },
             { id: "api-live", text: "liveSignal()", terms: "liveSignal hui-data WebSocket EventSource SSE real time server sent push" },
             { id: "api-forms", text: "createForm(), $field(), $error()", terms: "createForm $field $form $error describedby onSaved refresh hui-forms validate errors submit reset isDirty isSaving form" },
-            { id: "api-form-rows", text: "Rows, radios, files & checks", terms: "list each add remove rows radio file upload check isChecking async validation server createForm hui-forms" },
+            { id: "api-form-rows", text: "Rows, radios, files & checks", terms: "list each add moveTo reorder remove rows radio file upload check isChecking async validation server createForm hui-forms" },
             { id: "api-list", text: "virtualList()", terms: "virtualList hui-list long lists rows scroll performance" },
             { id: "api-open-dialog", text: "openDialog()", terms: "openDialog hui-dialog modal confirm ask answer escape" },
             { id: "api-define-element", text: "defineElement()", terms: "defineElement hui-element web components custom elements tag shadow slot react wordpress embed" },
@@ -653,6 +654,7 @@ const API_ITEMS = [
         methodsTitle: "Methods",
         methods: [
             ["`input().$field(contact, \"mail\")`", "Connects an `input()`, `textarea()`, or `select()` with a field. A field that starts with a boolean is a checkbox, and one that starts with a number stays a number, or `null` if it is empty. If it starts with `null`, `type: \"number\"` decides. For lists of rows, radios, and files, see the next section."],
+            ["`input().$field(contact, \"address.city\")`", "A field inside an object of `initial`: `{ address: { city: \"\" } }`. Every method that receives a name accepts it. Its message goes in the same place: `{ address: { city: \"Write a city\" } }`."],
             ["`validate(values)`", "Returns the message of each wrong field."],
             ["`p().$error(contact, \"mail\")`", "Shows the error of the field, and hides the element with the attribute `hidden` while there is none. Screen readers read the error with its field. A class that changes `display`, such as `flex`, would show the element even without an error: put it in an element inside or around it."],
             ["`contact.error(\"mail\")`", "A function that returns the error to show, or `null`, for anything else: `input({ class: () => contact.error(\"mail\")() && \"border-rose-500\" })`."],
@@ -692,7 +694,8 @@ const API_ITEMS = [
         methods: [
             ["`const lines = order.list(\"lines\")`", "A field whose value is an array of objects. A list cannot contain other lists."],
             ["`lines.each(view)`", "Shows an element for each row, which keeps it when others are added or removed. The view receives the row and connects its fields: `input().$field(line, \"product\")`."],
-            ["`lines.add(row)`, `lines.count()`", "Adds a row at the end, with all its fields, and tells how many there are."],
+            ["`lines.add(row, index)`, `lines.count()`", "Adds a row with all its fields, at the end or in that place, and tells how many there are."],
+            ["`line.moveTo(index)`", "Moves the row to another place, with what was written in it, its errors, and the focus: `line.moveTo(line.index() - 1)` moves it up. In the first place, that does nothing. To drag rows, call it from your own code."],
             ["`line.remove()`, `line.index()`, `line.values()`", "Removes the row, and tells its position, from 0, and its values. It also has `error(name)` and `set(name, value)`, like the form, and shows its errors in the same way: `p().$error(line, \"product\")`."],
             ["Errors of the rows", "`validate`, and the `fields` that the server rejects, use an array with the messages of each row, or a text for the whole list, which `p().$error(order, \"lines\")` shows."],
             ["`check: { mail: async (mail, { signal }) => ... }`", "Asks the server when the user leaves the field, and returns the message or nothing. Saving waits for the answer. If it cannot be asked, saving is not blocked, so the server must check it again."],
@@ -748,7 +751,7 @@ const API_ITEMS = [
         methodsTitle: "How to use it",
         methods: [
             ["`view(close)`", "Returns the content, or a `dialog()` with its classes. Call `close(answer)` in its buttons."],
-            ["`await openDialog(view)`", "The answer. It is `undefined` if the dialog was closed with Escape, or because the screen of the router changed."],
+            ["`await openDialog(view)`", "The answer. It is `undefined` if the dialog was closed with Escape, or because the screen of the router changed. In TypeScript, write its type to read what is inside: `openDialog<User>(...)`."],
             ["The focus", "It goes into the dialog and, when it closes, back to where it was. To choose where it starts: `button({ autofocus: true }, \"Cancel\")`."],
             ["Its name", "Screen readers announce it: `dialog({ \"aria-label\": \"Delete the report\" }, ...)`."],
             ["Before leaving a screen", "`router.confirmLeave(isDirty, () => openDialog(...))` replaces the question of the browser."]
@@ -1138,7 +1141,7 @@ const API_ITEMS = [
         intro: "Creates an `<input>` element. Its type, placeholder, and other attributes go in the object.",
         methods: [
             ["`.$bind(signal)`", "Connects it with a signal in both directions: the field shows it, and what the user writes changes it. It keeps the type of the signal: a boolean is a checkbox, and a number stays a number, or `null` if the field is empty. It also works with radios: `input({ type: \"radio\", value: \"m\" }).$bind(size)`."],
-            ["`.$value(string)`", "Only shows a value, for example one that is changed in another way: `.$value(search).$onInput(e => router.setQuery({ q: e.target.value }))`. With a signal, the field always shows it: if a handler rejects what was typed, the field goes back."],
+            ["`.$value(string)`", "Only shows a value, for example one that is changed in another way: `.$value(phone).$onInput(e => phone.set(cleanPhone(e.target.value)))`. With a signal, the field always shows it: if a handler rejects what was typed, the field goes back."],
             ["`.$checked(boolean)`", "The same for a checkbox."],
             ["`{ type: \"radio\", value: \"m\" }`", "The value that the user does not write is an attribute, next to its type: in radios, checkboxes, hidden fields, and buttons."],
             ["`.$onInput(handler)`, `.$onChange(handler)`", "Run while the user writes, and when they finish."]
@@ -1838,7 +1841,9 @@ newApp(() => div(
             li(withCode("`router.navigateFromHere()` — Inside a component, returns a `navigate()` that does nothing once the user leaves the screen. Use it after saving: `const goTo = router.navigateFromHere()`.")),
             li(withCode("`router.path()`, `router.query()`, `router.isActive(address)` — Read the current address, and update what reads them. `/users` is also active in `/users/5`, except with `{ exact: true }`.")),
             li(withCode("`router.isLoading()` — True while a screen made with `lazy()` is downloading, for example to show a bar.")),
-            li(withCode("`router.setQuery({ q: \"ana\" })` — Changes `?q=ana` and keeps the screen: useful for searches and pages.")),
+            li(withCode("`router.querySignal(\"q\", \"\")` — A signal connected with `?q=ana`, for searches, filters, and pages that can be shared: `input().$bind(router.querySignal(\"q\", \"\"))`. It keeps the type of its initial value: a text, a number, true or false, or a list of texts. The initial value is not written in the address, and it is used if the address has something invalid. An empty number field is `null`, as in `$bind()`.")),
+            li(withCode("`{ replace: false }` — An option of `querySignal()` and `setQuery()`: each change is a step that Back undoes, useful for the number of a page. By default, Back returns to the previous screen.")),
+            li(withCode("`router.setQuery({ q: \"ana\", page: null })` — Changes several values of the query at once, and keeps the screen.")),
             li(withCode("`router.confirmLeave(isDirty)` — Inside a component, asks before leaving it while `isDirty()` is true. To ask with your own dialog, pass a second function that returns `true` to leave: see `openDialog()`.")),
             li(withCode("`router.setTitle(title)` — Inside a component, sets the title of the page. With a function, it follows its data: `() => user()?.name ?? \"User\"`.")),
             li(withCode("`router.stop()` — Stops following the address."))

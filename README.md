@@ -62,9 +62,9 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 |---|---|
 | `createForm({ initial, validate, save, refresh, onSaved, timeout })` | Keeps the values and errors of a form. After saving, it loads again the cached data named in `refresh`, and runs `onSaved(result)`. Errors appear when the user leaves a field, or when saving. Read `contact.values()`, `contact.error(name)`, `contact.isDirty()`, `contact.isSaving()`, `contact.saveError()`, and `contact.result()`; call `contact.submit()`, `contact.set(name, value)`, and `contact.reset()`. |
 | `form(...).$form(contact)` | Saves when the form is sent. |
-| `input().$field(contact, name)` | Connects a field with an `input`, `textarea`, or `select`, also radios and files. |
+| `input().$field(contact, name)` | Connects a field with an `input`, `textarea`, or `select`, also radios and files. Inside an object, the name has a dot: `"address.city"`. |
 | `p().$error(contact, name)` | Shows the error of a field, and hides the element while there is none. Screen readers read it with the field. |
-| `contact.list(name)` | A list of rows, such as the lines of an order: `lines.each(line => input().$field(line, "product"))`, `lines.add(row)`, and `line.remove()`. |
+| `contact.list(name)` | A list of rows, such as the lines of an order: `lines.each(line => input().$field(line, "product"))`, `lines.add(row)`, `line.moveTo(index)`, and `line.remove()`. |
 | `{ check: { mail } }` | An option of `createForm()` that asks the server if a field is valid when the user leaves it. Read `contact.isChecking(name)`. |
 
 ### Long lists (`hui-list.js`)
@@ -98,7 +98,8 @@ To use the web components of a library, see `tag()` in [Builders](#builders).
 | `router.navigateFromHere()` | Returns a `navigate()` that does nothing once the user leaves the screen. Use it after saving. |
 | `router.path()`, `router.query()`, `router.isActive(to)` | Read the current address. |
 | `router.isLoading()` | Tells if a screen is downloading. |
-| `router.setQuery(changes)` | Changes the query and keeps the screen. |
+| `router.querySignal(name, initialValue)` | A signal connected with a value of the query, such as `?q=ana`, for searches and filters that can be shared: `input().$bind(router.querySignal("q", ""))`. |
+| `router.setQuery(changes)` | Changes several values of the query at once, and keeps the screen. |
 | `router.confirmLeave(isDirty)` | Asks before leaving a screen with unsaved changes. |
 | `router.setTitle(title)` | Sets the title of the page while the screen is shown. |
 

@@ -1099,6 +1099,43 @@ test("router: a new query keeps the screen, and a new path replaces it", async (
     });
 });
 
+test("router: querySignal() connects a signal with the query, and keeps its type", async () => {
+    let created = 0;
+    await withRouter("/users?q=ana&page=abc&role=a&role=b", { routes: { "/users": () => { created++; return p("list"); } } }, async (router) => {
+        const search = router.querySignal("q", "");
+        const page = router.querySignal("page", 1);
+        const roles = router.querySignal("role", []);
+        const isActive = router.querySignal("active", false);
+        const sort = router.querySignal("sort", "name");
+        equal([search(), page(), roles(), isActive(), sort()], ["ana", 1, ["a", "b"], false, "name"]);
+
+        let roleChanges = 0;
+        effect(() => { roles(); roleChanges++; });
+        const steps = history.length;
+        page.set(2);
+        isActive.set(true);
+        roles.change(list => { list.push("c d"); });
+        flushUpdates();
+        equal([address(), roles.peek(), roleChanges], ["/users?q=ana&page=2&active=true&role=a&role=b&role=c+d", ["a", "b", "c d"], 2]);
+
+        // The initial values are not written, and an empty value that is not the initial one is
+        for (const reset of [() => search.set(""), () => page.update(n => n - 1), () => isActive.set(false), () => roles.set([])]) reset();
+        sort.set("");
+        equal([address(), sort(), history.length - steps, created], ["/users?sort=", "", 0, 1]);
+        sort.set("name");
+        equal(address(), "/users");
+
+        const step = router.querySignal("page", 1, { replace: false });
+        step.set(3);
+        equal([address(), page(), history.length - steps], ["/users?page=3", 3, 1]);
+        const mounted = input({ type: "number" }).$bind(page);
+        mounted.value = "";
+        mounted.dispatchEvent(new Event("input"));
+        equal([page(), address()], [null, "/users?page="]);
+        throws(() => router.querySignal("user", { id: 1 }), "needs an initial value");
+    });
+});
+
 test("router: canEnter redirects, also when the session ends", async () => {
     const session = signal(null);
     const log = [];
@@ -2227,6 +2264,86 @@ test("form: onSaved does not run if saving fails", async () => {
     let runs = 0;
     const member = createTestForm({ initial: { name: "Ana", mail: "a@b.c" }, save: async () => { throw new Error("no"); }, onSaved: () => { runs++; } });
     equal([await member.submit(), runs, member.saveError().message], [false, 0, "no"]);
+});
+
+test("form: the fields inside an object are named with a dot", async () => {
+    const saved = [];
+    let answer = () => {};
+    const order = createForm({
+        initial: { client: "Ana", "a.b": 1, address: { city: "", geo: { lat: 1 } }, lines: [{ size: { width: 1 } }] },
+        validate: ({ address, lines }) => ({
+            address: { city: !address.city && "Write a city" },
+            lines: lines.map(({ size }) => ({ size: { width: size.width > 9 && "Too wide" } }))
+        }),
+        check: { "address.city": async city => city === "Taken" && "Not there" },
+        save: async (values) => { saved.push(values); return answer(); }
+    });
+    let line;
+    mount(() => div(
+        input({ id: "name" }).$field(order, "address.city"),
+        p({ id: "city-error" }).$error(order, "address.city"),
+        input({ id: "lat", type: "number" }).$field(order, "address.geo.lat"),
+        order.list("lines").each((row) => { line = row; return div(input({ id: "width" }).$field(row, "size.width"), p({ id: "width-error" }).$error(row, "size.width")); })
+    ));
+    const first = order.values();
+    equal([await order.submit(), document.activeElement.id, order.error("address.city")()], [false, "name", "Write a city"]);
+    flushUpdates();
+    equal(find("#city-error").textContent, "Write a city");
+
+    write("#name", "Lima");
+    write("#lat", "5");
+    write("#width", "10");
+    equal([order.values().address, first.address, order.isDirty()], [{ city: "Lima", geo: { lat: 5 } }, { city: "", geo: { lat: 1 } }, true]);
+    leave("#width");
+    equal([find("#width-error").textContent, line.values()], ["Too wide", { size: { width: 10 } }]);
+    line.set("size.width", 2);
+
+    order.set("address.city", "Taken");
+    equal([await order.submit(), order.error("address.city")(), saved.length], [false, "Not there", 0]);
+    order.set("address.city", "Lima");
+    answer = () => { throw Object.assign(new Error("no"), { fields: { address: { city: "Rejected" } } }); };
+    equal([await order.submit(), order.error("address.city")(), order.saveError()], [false, "Rejected", null]);
+    order.set("address", { city: "Cusco", geo: { lat: 2 } });
+    equal(order.error("address.city")(), null);
+    answer = () => { throw Object.assign(new Error("no"), { fields: { address: { zip: "Unknown" } } }); };
+    equal([await order.submit(), order.saveError().message], [false, "no"]);
+    answer = () => {};
+    equal([await order.submit(), saved.at(-1).address, order.isDirty()], [true, { city: "Cusco", geo: { lat: 2 } }, false]);
+
+    order.set("a.b", 7); // A field with that exact name
+    equal([order.values()["a.b"], order.value("a.b")()], [7, 7]);
+    throws(() => input().$field(order, "address.cty"), 'the form has no field "address.cty"');
+    throws(() => input().$field(line, "size.height"), 'have no field "size.height"');
+});
+
+test("form: moveTo() moves a row with its content, its error and the focus, and add() inserts", async () => {
+    const order = createForm({
+        initial: { lines: [{ name: "a" }, { name: "" }, { name: "c" }] },
+        validate: ({ lines }) => ({ lines: lines.map(({ name }) => ({ name: !name && "Empty" })) }),
+        save: () => {}
+    });
+    const lines = order.list("lines");
+    const rows = [];
+    mount(() => div({ id: "rows" }, lines.each((line) => {
+        rows.push(line);
+        return div(input().$field(line, "name"), p().$error(line, "name"), button("Up").$onClick(() => line.moveTo(line.index() - 1)));
+    })));
+    const read = () => [...find("#rows").children].map(row => [row.children[0].value, row.children[1].textContent]);
+    await order.submit();
+    flushUpdates();
+    const moved = find("#rows").children[1];
+    moved.lastChild.focus();
+    moved.lastChild.click();
+    flushUpdates();
+    equal([read(), find("#rows").firstElementChild === moved, document.activeElement === moved.lastChild], [[["", "Empty"], ["a", ""], ["c", ""]], true, true]);
+    moved.lastChild.click(); // It is already the first
+    rows[1].moveTo(99);
+    flushUpdates();
+    equal([read(), rows[1].index()], [[["a", ""], ["c", ""], ["", "Empty"]], 2]);
+    lines.add({ name: "b" }, 1);
+    lines.add({ name: "z" });
+    flushUpdates();
+    equal([read().map(([name]) => name), rows.length], [["a", "b", "c", "", "z"], 5]);
 });
 
 test("form: $error() shows the error of a field, and describes the field with it", async () => {

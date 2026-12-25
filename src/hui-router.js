@@ -37,6 +37,12 @@
  */
 
 /**
+ * The type of a signal of the query. The address can contain anything, so it is wider than its initial value.
+ * @template T
+ * @typedef {T extends string ? string : T extends number ? number : T extends boolean ? boolean : string[]} QueryValue
+ */
+
+/**
  * @typedef {Object} RouterOptions
  * @property {string} [base] - The folder of the app. By default, the folder of the page or its <base href>.
  * @property {(to: RouteLocation) => true | string} [canEnter] - Returns true, or the address to go to instead. It runs again when the signals it reads change.
@@ -773,6 +779,42 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
             },
 
             /**
+             * A signal connected with a value of the query, for searches, filters and pages that can be shared: input().$bind(router.querySignal("q", "")).
+             * @template {string | number | boolean | string[]} T
+             * @param {string} name
+             * @param {T} initialValue - Used while the address does not have the value, or it is not valid. It gives the type, and is not written in the address.
+             * @param {{ replace?: boolean }} [options] - replace: false adds a step that Back can undo.
+             * @returns {Signal<QueryValue<T>>}
+             */
+            querySignal(name, initialValue, { replace = true } = {}) {
+                if (!["string", "number", "boolean"].includes(typeof initialValue) && !Array.isArray(initialValue)) {
+                    throw new Error(`hui: querySignal("${name}") needs an initial value: a text, a number, true or false, or a list of texts`);
+                }
+                // Two steps, so that a list is the same object until its own part of the address changes
+                const text = computed(() => JSON.stringify(new URLSearchParams(location().search).getAll(name)));
+                const value = /** @type {any} */ (computed(() => readQueryValue(JSON.parse(text()), initialValue)));
+
+                value.set = (/** @type {unknown} */ next) => {
+                    const { path, search, hash } = location.peek();
+                    const values = new URLSearchParams(search);
+                    values.delete(name);
+                    if (JSON.stringify(next) !== JSON.stringify(initialValue)) {
+                        const texts = Array.isArray(next) && next.length > 0 ? next : [Array.isArray(next) ? "" : next ?? ""];
+                        for (const text of texts) values.append(name, String(text));
+                    }
+                    const nextSearch = values.toString();
+                    open(parse(path + (nextSearch && `?${nextSearch}`) + hash), replace);
+                };
+                value.update = (/** @type {(current: any) => unknown} */ change) => value.set(change(value.peek()));
+                value.change = (/** @type {(draft: any) => void} */ modify) => {
+                    const draft = signal(value.peek());
+                    draft.change(modify);
+                    value.set(draft.peek());
+                };
+                return value;
+            },
+
+            /**
              * Tells if an address, or one inside it, is open: "/users" is active in "/users/5".
              * @param {string} to
              * @param {{ exact?: boolean }} [options] - exact: only the address itself, for example in the first tab of a section.
@@ -865,6 +907,21 @@ function createHuiRouter({ signal, computed, effect, onCleanup, untracked, flush
         const { pathname, search, hash } = new URL(`http://app${to}`);
         const path = pathname.replace(/\/{2,}/g, "/").replace(/(.)\/$/, "$1");
         return { url: path + search + hash, path, search, hash };
+    }
+
+    /**
+     * Reads a value of the query with the type of its initial value.
+     * @param {string[]} texts - What the address has: none, or several in a list.
+     * @param {string | number | boolean | string[]} initialValue
+     */
+    function readQueryValue(texts, initialValue) {
+        const text = texts.at(-1);
+        if (text === undefined) return initialValue;
+        if (Array.isArray(initialValue)) return texts.filter(item => item !== ""); // An empty list is ?role=
+        if (typeof initialValue === "string") return text;
+        if (typeof initialValue === "boolean") return text === "true" || (text !== "false" && initialValue);
+        if (text === "") return null; // As in $bind(), when a field with a number is empty
+        return Number.isFinite(Number(text)) ? Number(text) : initialValue;
     }
 
     /**

@@ -19,7 +19,7 @@ function userRow(user) {
 
 export function usersPage() {
     // The search lives in the address: it can be shared, and Back returns to it
-    const search = () => router.query().q ?? "";
+    const search = router.querySignal("q", "");
     const users = resource(search, (text, { signal }) => searchUsers(text, signal), {
         cache: "users",
         delay: 300, // Milliseconds without typing before searching
@@ -37,8 +37,7 @@ export function usersPage() {
             "aria-label": "Search users",
             class: `${fieldClass} mb-4`
         })
-            .$value(search)
-            .$onInput(e => router.setQuery({ q: e.target.value })),
+            .$bind(search),
         loaded(users, () => div({ class: () => users.isLoading() ? "opacity-60" : "" },
             ul({ class: "bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-200 dark:divide-slate-800 overflow-hidden" }, each(users, "id", userRow)),
             p({ class: `${mutedClass} mt-3` }, () => users().length === 0 && "No users found.")

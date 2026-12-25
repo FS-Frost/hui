@@ -119,8 +119,8 @@
  * @property {(property: string, value: Reactive<string>) => Built<E, M>} $style - Sets a style, such as "color" or a variable "--size".
  * @property {(name: string, value: Reactive<string | number | boolean | null | undefined>) => Built<E, M>} $attr - Sets any attribute. null, undefined and false remove it; true leaves it empty.
  * @property {(handler: (event: MouseEvent) => void) => Built<E, M>} $onClick - Runs when it is clicked. Repeating it adds another handler, as in the other events.
- * @property {(handler: (event: any) => void) => Built<E, M>} $onInput - Runs with each change of a field, while the user writes. In a container, with those of the fields inside.
- * @property {(handler: (event: any) => void) => Built<E, M>} $onChange - Runs when the user finishes changing the value of a field.
+ * @property {(handler: (event: FieldEvent<E>) => void) => Built<E, M>} $onInput - Runs with each change of a field, while the user writes. In a container, with those of the fields inside.
+ * @property {(handler: (event: FieldEvent<E>) => void) => Built<E, M>} $onChange - Runs when the user finishes changing the value of a field.
  * @property {(handler: (event: KeyboardEvent) => void) => Built<E, M>} $onKeyDown - Runs when a key is pressed in it.
  * @property {<K extends keyof E & string>(name: K, value: Reactive<E[K]>) => Built<E, M>} $prop - Sets a property, for what does not fit in an attribute, such as the objects and lists that a web component receives. If the property is a function, write a function that returns it.
  * @property {ListenMethod<Built<E, M>>} $on - Listens to any event, such as "blur" or "scroll".
@@ -149,7 +149,19 @@
  * @typedef {E & M & SharedMethods<E, M>} Built
  */
 
-/** @typedef {{ connect(element: HTMLElement, name: string): void, connectError(element: HTMLElement, name: string): void }} FormConnection */
+/** @typedef {{ connect: (element: HTMLElement, name: any) => void, connectError: (element: HTMLElement, name: any) => void }} FormConnection - A form of createForm(), or one of its rows. */
+
+/**
+ * The names of the fields of a form or row.
+ * @template F
+ * @typedef {F extends { connect: (element: any, name: infer N) => void } ? N : never} FieldNameOf
+ */
+
+/**
+ * The event of a field, whose target is the field. In a container, it can come from any element inside.
+ * @template E
+ * @typedef {E extends HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement ? Event & { target: E, currentTarget: E } : any} FieldEvent
+ */
 /** @typedef {(() => any) & { set: (value: any) => void }} Writable - A signal that can be changed. */
 
 /**
@@ -163,7 +175,7 @@
 /**
  * @typedef {Object} ContainerMethods
  * @property {(...children: Child[]) => Container} $append - Adds children at the end.
- * @property {(form: FormConnection, name: string) => Container} $error - Shows the error of a field of createForm(), and hides the element while there is none. Screen readers read it with the field.
+ * @property {<F extends FormConnection>(form: F, name: FieldNameOf<F>) => Container} $error - Shows the error of a field of createForm(), and hides the element while there is none. Screen readers read it with the field.
  */
 /** @typedef {Built<HTMLElement, ContainerMethods>} Container */
 
@@ -178,7 +190,7 @@
  * @template E
  * @typedef {Object} TaggedMethods
  * @property {(...children: Child[]) => Tagged<E>} $append - Adds children at the end.
- * @property {(form: FormConnection, name: string) => Tagged<E>} $error - Shows the error of a field of createForm(), and hides the element while there is none.
+ * @property {<F extends FormConnection>(form: F, name: FieldNameOf<F>) => Tagged<E>} $error - Shows the error of a field of createForm(), and hides the element while there is none.
  */
 
 /**
@@ -192,7 +204,7 @@
  * @typedef {Object} CustomMethods
  * @property {(...children: Child[]) => Custom<E>} $append - Adds children at the end.
  * @property {(target: Writable, field?: CustomField) => Custom<E>} $bind - Connects it with a signal in both directions, as in input().
- * @property {(form: FormConnection, name: string, field?: CustomField) => Custom<E>} $field - Connects it with a form of createForm().
+ * @property {<F extends FormConnection>(form: F, name: FieldNameOf<F>, field?: CustomField) => Custom<E>} $field - Connects it with a form of createForm().
  */
 
 /**
@@ -208,7 +220,7 @@
  * @property {(name: string, value: any) => UnknownCustom} $prop - Sets a property, for what does not fit in an attribute, such as objects and lists. If the property is a function, write a function that returns it.
  * @property {(...children: Child[]) => UnknownCustom} $append - Adds children at the end.
  * @property {(target: Writable, field?: CustomField) => UnknownCustom} $bind - Connects it with a signal in both directions, as in input().
- * @property {(form: FormConnection, name: string, field?: CustomField) => UnknownCustom} $field - Connects it with a form of createForm().
+ * @property {<F extends FormConnection>(form: F, name: FieldNameOf<F>, field?: CustomField) => UnknownCustom} $field - Connects it with a form of createForm().
  */
 
 /**
@@ -256,7 +268,7 @@
 /**
  * @typedef {Object} InputMethods
  * @property {(target: Writable) => Input} $bind - Connects it with a signal in both directions: the field shows it, and what the user writes changes it. It keeps the type of the signal.
- * @property {(form: FormConnection, name: string) => Input} $field - Connects it with a form of createForm().
+ * @property {<F extends FormConnection>(form: F, name: FieldNameOf<F>) => Input} $field - Connects it with a form of createForm().
  * @property {(value: Reactive<string | number>) => Input} $value - Sets the value. With a signal, the field always shows it.
  * @property {(isChecked: Reactive<boolean>) => Input} $checked - Marks or unmarks a checkbox. With a signal, it always shows it.
  *
@@ -266,7 +278,7 @@
 /**
  * @typedef {Object} TextareaMethods
  * @property {(target: Writable) => Textarea} $bind - Connects it with a signal in both directions: the field shows it, and what the user writes changes it.
- * @property {(form: FormConnection, name: string) => Textarea} $field - Connects it with a form of createForm().
+ * @property {<F extends FormConnection>(form: F, name: FieldNameOf<F>) => Textarea} $field - Connects it with a form of createForm().
  * @property {(value: Reactive<string | number>) => Textarea} $value - Sets the value. With a signal, the field always shows it.
  *
  * @typedef {Built<HTMLTextAreaElement, TextareaMethods>} Textarea
@@ -275,7 +287,7 @@
 /**
  * @typedef {Object} SelectMethods
  * @property {(target: Writable) => Select} $bind - Connects it with a signal in both directions: the list shows it, and what the user chooses changes it. It keeps the type of the signal.
- * @property {(form: FormConnection, name: string) => Select} $field - Connects it with a form of createForm().
+ * @property {<F extends FormConnection>(form: F, name: FieldNameOf<F>) => Select} $field - Connects it with a form of createForm().
  * @property {(...children: Child[]) => Select} $append - Adds children at the end.
  * @property {(value: Reactive<string | number>) => Select} $value - Sets the value. With a signal, the field always shows it.
  *

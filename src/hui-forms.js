@@ -3,10 +3,36 @@
 
 /** @typedef {string | false | null | undefined} FieldMessage - The message of a wrong field. Anything else means that it is right. */
 
+/** @typedef {readonly any[] | ((...args: any[]) => any) | Date | Blob | Map<any, any> | Set<any>} WholeValue - Objects that a form keeps as they are, without fields inside. */
+
+/**
+ * The names of the fields of a form, also inside its objects: "mail", "address.city".
+ * @template V
+ * @typedef {0 extends 1 & V ? any : { [K in keyof V & string]: K | (V[K] extends WholeValue ? never : V[K] extends object ? `${K}.${FieldPath<V[K]>}` : never) }[keyof V & string]} FieldPath
+ */
+
+/**
+ * The type of a field, from its name.
+ * @template V, P
+ * @typedef {P extends keyof V ? V[P] : P extends `${infer H}.${infer T}` ? H extends keyof V ? FieldValue<V[H], T> : never : never} FieldValue
+ */
+
+/**
+ * The names of the fields that are lists of rows.
+ * @template V
+ * @typedef {{ [K in keyof V & string]: V[K] extends readonly (infer R)[] ? [R] extends [never] ? K : R extends object ? K : never : never }[keyof V & string]} ListName
+ */
+
+/**
+ * The messages of an object or a row: one for each field, or an object with the ones of the fields inside.
+ * @template V
+ * @typedef {{ [K in keyof V]?: FieldMessage | (V[K] extends WholeValue ? never : V[K] extends object ? ObjectErrors<V[K]> : never) }} ObjectErrors
+ */
+
 /**
  * The messages of a form. In a list of rows, a message for the whole list, or an array with the messages of each row.
  * @template V
- * @typedef {{ [K in keyof V]?: FieldMessage | (V[K] extends (infer R)[] ? ({ [F in keyof R]?: FieldMessage } | null | undefined)[] : never) }} FieldErrors
+ * @typedef {{ [K in keyof V]?: FieldMessage | (V[K] extends (infer R)[] ? (ObjectErrors<R> | null | undefined)[] : V[K] extends WholeValue ? never : V[K] extends object ? ObjectErrors<V[K]> : never) }} FieldErrors
  */
 
 /**
@@ -20,7 +46,7 @@
  * @typedef {Object} FormOptions
  * @property {V} initial - The first value of each field.
  * @property {(values: V) => FieldErrors<V>} [validate] - Returns the message of each wrong field. It also runs when the signals it reads change.
- * @property {{ [K in keyof V]?: (value: V[K], options: { signal: AbortSignal }) => FieldMessage | Promise<FieldMessage> }} [check] - Asks the server if a field is valid, when the user leaves it or saves. It is not asked again for the same value, nor for the one that was already saved. If it fails, saving is not blocked: the server must check again when saving.
+ * @property {{ [P in FieldPath<V>]?: (value: FieldValue<V, P>, options: { signal: AbortSignal }) => FieldMessage | Promise<FieldMessage> }} [check] - Asks the server if a field is valid, when the user leaves it or saves. It is not asked again for the same value, nor for the one that was already saved. If it fails, saving is not blocked: the server must check again when saving.
  * @property {string[]} [refresh] - The names of the cached data that saving changes. After saving, it is loaded again, like refresh() of hui-data.js.
  * @property {(result: T) => void} [onSaved] - Runs after saving, with what save() returned, for example to close the form or go to another screen.
  * @property {(values: V) => T | Promise<T>} save - To reject some fields, throw an error with their messages: Object.assign(new Error("Rejected"), { fields: { mail: "Already used" } }).
@@ -95,6 +121,53 @@ function createHuiForms(hui) {
     }
 
     /**
+     * Splits the name of a field: "address.city" is the field "city" of "address", unless there is a field with that exact name.
+     * @param {object} source - The object that has the field.
+     * @param {string} name
+     * @returns {[head: string, rest: string | null]}
+     */
+    function splitName(source, name) {
+        const dot = Object.hasOwn(source, name) ? -1 : name.indexOf(".");
+        return dot < 0 ? [name, null] : [name.slice(0, dot), name.slice(dot + 1)];
+    }
+
+    /**
+     * If an object has a field, also inside its objects.
+     * @param {any} source
+     * @param {string} name
+     * @returns {boolean}
+     */
+    function hasField(source, name) {
+        if (!isPlain(source)) return false;
+        const [head, rest] = splitName(source, name);
+        return Object.hasOwn(source, head) && (rest === null || hasField(source[head], rest));
+    }
+
+    /**
+     * Reads a field, also inside the objects.
+     * @param {any} source
+     * @param {string} name
+     * @returns {any}
+     */
+    function readPath(source, name) {
+        if (!isPlain(source)) return undefined;
+        const [head, rest] = splitName(source, name);
+        return rest === null ? source[head] : readPath(source[head], rest);
+    }
+
+    /**
+     * A copy of an object with another value in a field. What does not change is not copied.
+     * @param {any} source
+     * @param {string} name
+     * @param {unknown} value
+     * @returns {any}
+     */
+    function writePath(source, name, value) {
+        const [head, rest] = splitName(source ?? {}, name);
+        return { ...source, [head]: rest === null ? value : writePath(source?.[head], rest, value) };
+    }
+
+    /**
      * Stops waiting for something when its time ends.
      * @template T
      * @param {() => Promise<T>} run
@@ -130,7 +203,7 @@ function createHuiForms(hui) {
          */
 
         /**
-         * How to read and change a field, of the form or of a row. The path identifies it: "mail", or "lines[3].price".
+         * How to read and change a field, of the form or of a row. The path identifies it: "mail", "address.city" or "lines[3].price".
          * @typedef {Object} Field
          * @property {string} path
          * @property {unknown} first - Its first value, whose type it keeps.
@@ -195,6 +268,21 @@ function createHuiForms(hui) {
         }
 
         /**
+         * Adds the messages of an object, and of the objects inside it.
+         * @param {Record<string, string | null>} byPath
+         * @param {string} prefix - The path of the object, with its dot.
+         * @param {any} messages
+         * @param {Record<string, unknown>} source - The object that they are about.
+         */
+        function addMessages(byPath, prefix, messages, source) {
+            for (const [name, value] of Object.entries(source)) {
+                const own = messages?.[name];
+                byPath[prefix + name] = typeof own === "object" ? null : own || null;
+                if (isPlain(value)) addMessages(byPath, `${prefix}${name}.`, typeof own === "object" ? own : null, /** @type {any} */ (value));
+            }
+        }
+
+        /**
          * Turns messages by field and row into messages by path.
          * @param {FieldErrors<V>} messages
          * @param {V} source - The values that they are about.
@@ -203,16 +291,11 @@ function createHuiForms(hui) {
         function getMessagesByPath(messages, source) {
             /** @type {Record<string, string | null>} */
             const byPath = {};
+            addMessages(byPath, "", messages, source);
             for (const [name, value] of Object.entries(source)) {
-                const own = /** @type {any} */ (messages)[name];
-                byPath[name] = Array.isArray(own) ? null : own || null;
                 if (!isRowList(value)) continue;
-
-                getRowKeys(value).forEach((key, index) => {
-                    for (const field of Object.keys(value[index])) {
-                        byPath[getRowPath(name, key, field)] = (Array.isArray(own) && own[index]?.[field]) || null;
-                    }
-                });
+                const own = /** @type {any} */ (messages)[name];
+                getRowKeys(value).forEach((key, index) => addMessages(byPath, getRowPath(name, key, ""), Array.isArray(own) ? own[index] : null, value[index]));
             }
             return byPath;
         }
@@ -224,7 +307,7 @@ function createHuiForms(hui) {
                 byPath[path] ||= rejected()[path] || null;
             }
             for (const [name, { value, message }] of Object.entries(checks())) {
-                if (Object.is(value, values()[name])) byPath[name] ||= message;
+                if (Object.is(value, readPath(values(), name))) byPath[name] ||= message;
             }
             return byPath;
         });
@@ -232,32 +315,36 @@ function createHuiForms(hui) {
 
         /**
          * Explains a wrong field name, which would otherwise go unnoticed.
-         * @param {keyof V} name
+         * @param {string} name
          */
         function checkName(name) {
-            if (!Object.hasOwn(values.peek(), name)) {
-                throw new Error(`hui: the form has no field "${String(name)}". Add it to "initial"`);
+            if (!hasField(values.peek(), name)) {
+                throw new Error(`hui: the form has no field "${name}". Add it to "initial"`);
             }
         }
 
         /**
          * Changes a field from the code.
-         * @template {keyof V} K
-         * @param {K} name
-         * @param {V[K]} value
+         * @template {FieldPath<V>} P
+         * @param {P} name - A field inside an object is "address.city".
+         * @param {FieldValue<V, P>} value
          */
         function set(name, value) {
             checkName(name);
-            values.update(current => ({ ...current, [name]: value }));
-            forgetRejection(String(name));
+            values.update(current => writePath(current, name, value));
+            forgetRejection(name);
         }
 
         /**
-         * Removes the message of the last save() from a field that has changed.
+         * Removes the messages of the last save() from a field that has changed, from the object that contains it and from the fields inside it.
          * @param {string} path
          */
         function forgetRejection(path) {
-            if (rejected.peek()[path]) rejected.update(current => ({ ...current, [path]: null }));
+            const isRelated = (/** @type {string} */ other) => `${other}.`.startsWith(`${path}.`) || path.startsWith(`${other}.`);
+            const messages = Object.entries(rejected.peek());
+            if (messages.some(([other, message]) => message && isRelated(other))) {
+                rejected.set(Object.fromEntries(messages.filter(([other]) => !isRelated(other))));
+            }
         }
 
         /**
@@ -277,17 +364,17 @@ function createHuiForms(hui) {
 
         /**
          * A field of the form.
-         * @param {keyof V} name
+         * @param {FieldPath<V>} name
          * @returns {Field}
          */
         function getField(name) {
             checkName(name);
             return {
-                path: String(name),
-                first: initial[name],
-                read: () => values()[name],
+                path: name,
+                first: readPath({ ...initial }, name),
+                read: () => readPath(values(), name),
                 write: value => set(name, value),
-                onLeave: () => { startCheck(String(name)); }
+                onLeave: () => { startCheck(name); }
             };
         }
 
@@ -387,11 +474,11 @@ function createHuiForms(hui) {
 
         /**
          * A list of rows, such as the lines of an order. Its initial value is an array of objects.
-         * @template {keyof V & string} K
+         * @template {ListName<V>} K
          * @param {K} listName
          */
         function list(listName) {
-            /** @typedef {RowOf<V[K]>} R */
+            /** @typedef {K extends keyof V ? RowOf<V[K]> : never} R */
             /** @typedef {{ key: number, index: number, row: R }} RowEntry */
 
             checkName(listName);
@@ -431,42 +518,42 @@ function createHuiForms(hui) {
 
                 /**
                  * Changes a field of the row from the code.
-                 * @template {keyof R} F
-                 * @param {F} name
-                 * @param {R[F]} value
+                 * @template {FieldPath<R>} P
+                 * @param {P} name
+                 * @param {FieldValue<R, P>} value
                  */
                 function setInRow(name, value) {
                     checkRowName(name);
                     updateRows((rows, keys) => rows.map((row, index) => {
                         if (keys[index] !== key) return row;
-                        const nextRow = { .../** @type {any} */ (row), [name]: value };
+                        const nextRow = writePath(row, name, value);
                         rowKeys.set(nextRow, key); // It is still the same row for the page
                         return nextRow;
                     }));
-                    forgetRejection(getRowPath(listName, key, String(name)));
+                    forgetRejection(getRowPath(listName, key, name));
                 }
 
                 /**
                  * Explains a wrong name.
-                 * @param {keyof R} name
+                 * @param {string} name
                  */
                 function checkRowName(name) {
-                    if (!Object.hasOwn(/** @type {any} */ (entry.peek().row), name)) {
-                        throw new Error(`hui: the rows of "${listName}" have no field "${String(name)}"`);
+                    if (!hasField(entry.peek().row, name)) {
+                        throw new Error(`hui: the rows of "${listName}" have no field "${name}"`);
                     }
                 }
 
                 /**
                  * A field of the row.
-                 * @param {keyof R} name
+                 * @param {FieldPath<R>} name
                  * @returns {Field}
                  */
                 function getRowField(name) {
                     checkRowName(name);
                     return {
-                        path: getRowPath(listName, key, String(name)),
-                        first: firstRows.get(key)?.[String(name)],
-                        read: () => entry().row[name],
+                        path: getRowPath(listName, key, name),
+                        first: readPath(firstRows.get(key), name),
+                        read: () => readPath(entry().row, name),
                         write: value => setInRow(name, value)
                     };
                 }
@@ -476,10 +563,26 @@ function createHuiForms(hui) {
                     updateRows((rows, keys) => rows.filter((row, index) => keys[index] !== key));
                 }
 
+                /**
+                 * Moves the row to another place, with what was written in it and its errors.
+                 * @param {number} index - From 0. Before the first place, it stays in the first one, and after the last place, in the last one.
+                 */
+                function moveTo(index) {
+                    const rows = values.peek()[listName];
+                    const from = getRowKeys(rows).indexOf(key);
+                    const to = Math.max(0, Math.min(index, rows.length - 1));
+                    if (from < 0 || from === to) return;
+                    updateRows(([...nextRows]) => {
+                        nextRows.splice(to, 0, ...nextRows.splice(from, 1));
+                        return nextRows;
+                    });
+                }
+
                 return {
                     ...createFieldMethods(getRowField),
                     set: setInRow,
                     remove,
+                    moveTo,
                     values: () => entry().row,
                     index: () => entry().index
                 };
@@ -494,11 +597,15 @@ function createHuiForms(hui) {
             }
 
             /**
-             * Adds a row at the end.
+             * Adds a row.
              * @param {R} row - All its fields, with their first values.
+             * @param {number} [index] - Its place, from 0. By default, the end.
              */
-            function add(row) {
-                updateRows(rows => [...rows, { .../** @type {any} */ (row) }]);
+            function add(row, index = Infinity) {
+                updateRows(([...nextRows]) => {
+                    nextRows.splice(Math.max(0, index), 0, { .../** @type {any} */ (row) });
+                    return nextRows;
+                });
             }
 
             return { each: eachRow, add, count: () => entries().length };
@@ -524,9 +631,9 @@ function createHuiForms(hui) {
 
         /**
          * The value of a field, for $value().
-         * @template {keyof V} K
-         * @param {K} name
-         * @returns {() => V[K]}
+         * @template {FieldPath<V>} P
+         * @param {P} name
+         * @returns {() => FieldValue<V, P>}
          */
         function value(name) {
             return getField(name).read;
@@ -540,9 +647,9 @@ function createHuiForms(hui) {
          * @returns {Promise<void> | null} Ends when there is an answer. Null if there is nothing to wait for.
          */
         function startCheck(name) {
-            const ask = check[name];
-            const currentValue = values.peek()[name];
-            if (!ask || isSame(currentValue, saved.peek()[name])) return null;
+            const ask = /** @type {Record<string, any>} */ (check)[name];
+            const currentValue = readPath(values.peek(), name);
+            if (!ask || isSame(currentValue, readPath(saved.peek(), name))) return null;
 
             const known = checks.peek()[name];
             if (known && !known.hasFailed && Object.is(known.value, currentValue)) return known.promise;
@@ -576,12 +683,12 @@ function createHuiForms(hui) {
 
         /**
          * True while the server is asked about a field.
-         * @param {keyof V} name
+         * @param {FieldPath<V>} name
          */
         function isChecking(name) {
             checkName(name);
-            const current = checks()[String(name)];
-            return Boolean(current?.isPending) && Object.is(current.value, values()[name]);
+            const current = checks()[name];
+            return Boolean(current?.isPending) && Object.is(current.value, readPath(values(), name));
         }
 
         /** Forgets what the server said, and what it is being asked. */
@@ -630,7 +737,7 @@ function createHuiForms(hui) {
                 if (pendingChecks.length > 0) {
                     await Promise.all(pendingChecks);
                     if (count !== resetCount) return false;
-                    const isRejected = Object.entries(checks.peek()).some(([name, { value, message }]) => message && Object.is(value, sent[name]));
+                    const isRejected = Object.entries(checks.peek()).some(([name, { value, message }]) => message && Object.is(value, readPath(sent, name)));
                     if (isRejected) {
                         focusFirstError();
                         return false;
@@ -645,9 +752,9 @@ function createHuiForms(hui) {
                 return true;
             } catch (/** @type {any} */ reason) {
                 report?.finished("failed", reason);
-                const hasKnownField = Object.keys(reason?.fields ?? {}).some(name => Object.hasOwn(sent, name));
-                if (hasKnownField) {
-                    rejected.set(getMessagesByPath(reason.fields, sent));
+                const messages = getMessagesByPath(reason?.fields ?? {}, sent);
+                if (Object.values(messages).some(Boolean)) {
+                    rejected.set(messages);
                     focusFirstError();
                 } else {
                     saveError.set(reason ?? new Error("It could not be saved"));

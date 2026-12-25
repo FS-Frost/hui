@@ -10,7 +10,10 @@ const DELIVERIES = [["pickup", "Pick up at the store"], ["home", "Send to an add
 function validate({ client, delivery, address, lines }) {
     return {
         client: !client.trim() && "Write the name of the client",
-        address: delivery === "home" && !address.trim() && "Write the address",
+        address: delivery === "home" && {
+            street: !address.street.trim() && "Write the street and number",
+            city: !address.city.trim() && "Write the city"
+        },
         lines: lines.length === 0 ? "Add at least one product" : lines.map(({ product, amount }) => ({
             product: !product && "Choose a product",
             amount: !(amount >= 1) && "At least 1"
@@ -22,9 +25,11 @@ function getTotal({ lines }) {
     return lines.reduce((total, { product, amount }) => total + amount * (PRODUCTS.find(({ name }) => name === product)?.price ?? 0), 0);
 }
 
-// The labels say the number of the line, which changes if a previous one is removed
-function orderLine(line) {
+// The labels say the number of the line, which changes if a previous one is removed.
+// At the ends, moving does nothing. The buttons are not disabled, because they would lose the focus of the keyboard
+function orderLine(line, count) {
     const number = () => `line ${line.index() + 1}`;
+    const iconButton = (...content) => button({ type: "button", class: "px-2 py-2 text-slate-500 hover:text-indigo-600 cursor-pointer aria-disabled:opacity-30" }, ...content);
 
     return div({ class: "flex items-start gap-2" },
         div({ class: "flex-1 min-w-0" },
@@ -40,11 +45,11 @@ function orderLine(line) {
                 .$field(line, "amount"),
             fieldError(line, "amount")
         ),
-        button({
-            type: "button",
-            "aria-label": () => `Remove ${number()}`,
-            class: "px-2 py-2 text-slate-500 hover:text-rose-600 cursor-pointer"
-        }, "✕")
+        iconButton({ "aria-label": () => `Move ${number()} up`, "aria-disabled": () => String(line.index() === 0) }, "↑")
+            .$onClick(() => line.moveTo(line.index() - 1)),
+        iconButton({ "aria-label": () => `Move ${number()} down`, "aria-disabled": () => String(line.index() === count() - 1) }, "↓")
+            .$onClick(() => line.moveTo(line.index() + 1)),
+        iconButton({ "aria-label": () => `Remove ${number()}` }, "✕")
             .$onClick(line.remove)
     );
 }
@@ -62,7 +67,7 @@ function deliveryField(order) {
 export function orderFormPage() {
     const goTo = router.navigateFromHere();
     const order = createForm({
-        initial: { client: "", delivery: "pickup", address: "", lines: [NEW_LINE], document: null },
+        initial: { client: "", delivery: "pickup", address: { street: "", city: "" }, lines: [NEW_LINE], document: null },
         validate,
         save: saveOrder,
         refresh: ["orders"],
@@ -78,10 +83,13 @@ export function orderFormPage() {
             form({ class: "space-y-4" },
                 formField(order, "client", "Client", input()),
                 deliveryField(order),
-                when(() => order.values().delivery === "home", () => formField(order, "address", "Address", input())),
+                when(() => order.values().delivery === "home", () => div({ class: "grid sm:grid-cols-2 gap-4" },
+                    formField(order, "address.street", "Street and number", input()),
+                    formField(order, "address.city", "City", input())
+                )),
                 div({ class: "space-y-3" },
                     p({ class: "text-sm font-medium" }, "Products"),
-                    lines.each(orderLine),
+                    lines.each(line => orderLine(line, lines.count)),
                     fieldError(order, "lines"),
                     secondaryButton({ type: "button" }, "Add a product").$onClick(() => lines.add(NEW_LINE))
                 ),

@@ -162,5 +162,65 @@ p({ class: "red" }).$error(member, "name").$class("bold");
 // @ts-expect-error -- it needs the form, not its error
 p().$error(member.error("name"));
 
+const order = createForm({
+    initial: { client: "", amount: 1, tags: ["a"], photo: null as File | null, address: { city: "", geo: { lat: 0 } }, lines: [{ product: "", size: { width: 1 } }] },
+    validate: ({ address, lines }) => ({
+        address: { city: !address.city && "Write a city", geo: { lat: address.geo.lat > 90 && "Too far" } },
+        lines: lines.map(({ size }) => ({ size: { width: size.width > 9 && "Too wide" } }))
+    }),
+    check: { client: async client => client.trim() && null, "address.city": async city => city.trim() && null },
+    save: async () => {}
+});
+input().$field(order, "address.geo.lat");
+input({ type: "file" }).$field(order, "photo");
+order.set("address.geo.lat", 5);
+order.value("address.city")().trim();
+const orderRows = order.list("lines");
+orderRows.add({ product: "", size: { width: 1 } }, 0);
+orderRows.each((line) => { line.moveTo(line.index() - 1); return div(input().$field(line, "size.width"), p().$error(line, "product")); });
+const formField = <F extends FormConnection>(data: F, name: FieldNameOf<F>) => div(input().$field(data, name), p().$error(data, name));
+formField(order, "address.city");
+
+// @ts-expect-error -- a wrong name
+input().$field(order, "clent");
+// @ts-expect-error -- a wrong name
+p().$error(order, "address.cty");
+// @ts-expect-error -- a wrong name
+tag("name-picker").$field(order, "clent");
+// @ts-expect-error -- a wrong name
+orderRows.each(line => div(input().$field(line, "prodct")));
+// @ts-expect-error -- a wrong name, also in a component
+formField(order, "clent");
+// @ts-expect-error -- a number
+order.set("address.geo.lat", "5");
+// @ts-expect-error -- it is not a list of rows
+order.list("client");
+// @ts-expect-error -- its items are not rows
+order.list("tags");
+
+// --- What the user writes and answers ---
+
+input().$onInput(event => event.target.value.trim());
+select().$onChange(event => event.currentTarget.value.trim());
+form().$onInput(event => event.target.name);
+// @ts-expect-error -- a wrong name
+input().$onInput(event => event.target.valeu);
+
+openDialog(close => button("Yes").$onClick(() => close(true))).then((answer) => { if (answer) users.set([]); });
+openDialog<User>(close => button("Ana").$onClick(() => close(users()[0]))).then(chosen => chosen?.name.trim());
+// @ts-expect-error -- the type of the answer is needed: openDialog<User>()
+openDialog(close => button("Ana").$onClick(() => close(users()[0]))).then(chosen => chosen.name.trim());
+// @ts-expect-error -- it is not a User
+openDialog<User>(close => button("Ana").$onClick(() => close("Ana")));
+
+const queryRouter = createRouter({ routes: {} });
+input().$bind(queryRouter.querySignal("q", ""));
+queryRouter.querySignal("page", 1).update(page => page + 1);
+queryRouter.querySignal("role", []).change(roles => roles.push("admin"));
+// @ts-expect-error -- a number
+queryRouter.querySignal("page", 1).set("2");
+// @ts-expect-error -- it does not fit in the address
+queryRouter.querySignal("user", { id: 1 });
+
 // @ts-expect-error -- only what concerns requests
 setRequestDefaults({ keepFresh: true });

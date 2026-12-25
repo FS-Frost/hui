@@ -6,7 +6,7 @@ function createHuiDialog({ effect, onCleanup, untracked, dialog }) {
     /**
      * Shows a dialog over the page, and waits until it is closed. The rest of the page does not respond meanwhile.
      * It also closes, without an answer, when the user presses Escape or goes to another screen of the router.
-     * @template [T=any]
+     * @template [T=unknown] - The type of the answer: openDialog<User>(...). Without it, the answer can only be compared, as in "if".
      * @param {(close: (answer?: T) => void) => Child} view - Returns the content, or a dialog() to give it classes. Call close(answer) in its buttons.
      * @returns {Promise<T | undefined>} The answer, or undefined if it was closed without one. It rejects if the view fails.
      */

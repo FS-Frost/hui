@@ -16,7 +16,7 @@ function activityRow(entry) {
 
 // There are 5,000 entries. They are loaded in pages, and only the ones near the visible part are drawn
 export function activityPage() {
-    const search = () => router.query().q ?? "";
+    const search = router.querySignal("q", "");
     const activity = pagedResource(search, (text, { cursor, signal }) => getActivity(text, cursor, signal), {
         keepPrevious: true,
         delay: 300
@@ -35,8 +35,7 @@ export function activityPage() {
             "aria-label": "Search the activity",
             class: `${fieldClass} mb-4`
         })
-            .$value(search)
-            .$onInput(e => router.setQuery({ q: e.target.value })),
+            .$bind(search),
         loaded(activity, () => div({ class: () => activity.isLoading() ? "opacity-60" : "" },
             virtualList(() => activity() ?? [], "id", activityRow, { rowHeight: 44, height: "60vh", resetOn: search, onEnd: activity.loadMore })
                 .$attr("aria-label", "Activity")
