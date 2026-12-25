@@ -55,10 +55,9 @@ function formField({ formData, name, text, type = "text", placeholder = "" }) {
             id,
             type,
             placeholder,
-            "aria-describedby": () => error() ? `${id}-error` : null,
             class: ["w-full", fieldClass, () => error() ? "border-rose-500" : "border-slate-300 dark:border-slate-700"]
         }).$field(formData, name), // Its value, and when to show its error
-        when(error, () => p({ id: `${id}-error`, class: "text-xs text-rose-600 dark:text-rose-400" }, error))
+        p({ class: "text-xs text-rose-600 dark:text-rose-400" }).$error(formData, name) // Hidden while there is none
     );
 }
 
@@ -108,8 +107,8 @@ function modal({ title, description, content, confirmButton, formData, close, wi
     }, contents);
 }
 
-function primaryButton(text) {
-    return button({ class: "px-5 py-2 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-medium text-sm rounded-lg shadow-sm transition cursor-pointer" }, text);
+function primaryButton(...content) {
+    return button({ class: "px-5 py-2 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-medium text-sm rounded-lg shadow-sm transition cursor-pointer" }, ...content);
 }
 
 function statusOption(formData, status, selectedClasses) {

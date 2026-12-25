@@ -1,7 +1,7 @@
 import { createForm } from "../../../src/hui-forms.module.js";
-import { button, div, form, input, label, option, p, select, span, tag, when } from "../../../src/hui.module.js";
+import { button, div, fieldset, form, input, label, legend, option, p, select, span, when } from "../../../src/hui.module.js";
 import { PRODUCTS, saveOrder } from "../api.js";
-import { card, confirmLeave, errorMessage, fieldClass, formatPrice, formField, pageTitle, primaryButton, secondaryButton, secondaryLink } from "../components.js";
+import { card, confirmLeave, errorMessage, fieldClass, fieldError, formatPrice, formField, pageTitle, primaryButton, secondaryButton, secondaryLink } from "../components.js";
 import { router } from "../router.js";
 
 const NEW_LINE = { product: "", amount: 1 };
@@ -22,24 +22,23 @@ function getTotal({ lines }) {
     return lines.reduce((total, { product, amount }) => total + amount * (PRODUCTS.find(({ name }) => name === product)?.price ?? 0), 0);
 }
 
-function fieldError(error) {
-    return p({ class: "mt-1 text-sm text-rose-700 dark:text-rose-300" }, error);
-}
-
 // The labels say the number of the line, which changes if a previous one is removed
 function orderLine(line) {
     const number = () => `line ${line.index() + 1}`;
 
     return div({ class: "flex items-start gap-2" },
         div({ class: "flex-1 min-w-0" },
-            select({ "aria-label": () => `Product of ${number()}`, class: fieldClass }, option("Choose a product").$value(""), PRODUCTS.map(({ name, price }) => option(`${name} (${formatPrice(price)})`).$value(name)))
+            select({ "aria-label": () => `Product of ${number()}`, class: fieldClass },
+                option({ value: "" }, "Choose a product"),
+                PRODUCTS.map(({ name, price }) => option({ value: name }, `${name} (${formatPrice(price)})`))
+            )
                 .$field(line, "product"),
-            fieldError(line.error("product"))
+            fieldError(line, "product")
         ),
         div({ class: "w-16 sm:w-24 shrink-0" },
             input({ type: "number", min: 1, "aria-label": () => `Amount of ${number()}`, class: fieldClass })
                 .$field(line, "amount"),
-            fieldError(line.error("amount"))
+            fieldError(line, "amount")
         ),
         button({
             type: "button",
@@ -51,10 +50,10 @@ function orderLine(line) {
 }
 
 function deliveryField(order) {
-    return tag("fieldset",
-        tag("legend", { class: "mb-1 text-sm font-medium" }, "Delivery"),
+    return fieldset(
+        legend({ class: "mb-1 text-sm font-medium" }, "Delivery"),
         DELIVERIES.map(([value, text]) => label({ class: "flex items-center gap-2 py-1 text-sm" },
-            input({ type: "radio" }).$value(value).$field(order, "delivery"),
+            input({ type: "radio", value }).$field(order, "delivery"),
             span(text)
         ))
     );
@@ -83,14 +82,14 @@ export function orderFormPage() {
                 div({ class: "space-y-3" },
                     p({ class: "text-sm font-medium" }, "Products"),
                     lines.each(orderLine),
-                    fieldError(order.error("lines")),
-                    secondaryButton("Add a product").$attr("type", "button").$onClick(() => lines.add(NEW_LINE))
+                    fieldError(order, "lines"),
+                    secondaryButton({ type: "button" }, "Add a product").$onClick(() => lines.add(NEW_LINE))
                 ),
                 formField(order, "document", "Purchase order (optional)", input({ type: "file" })),
                 p({ class: "text-lg font-bold" }, "Total: ", () => formatPrice(getTotal(order.values()))),
                 div({ class: "flex gap-2 pt-2" },
-                    primaryButton(() => order.isSaving() ? "Saving…" : "Save").$attr("disabled", order.isSaving),
-                    secondaryLink("Cancel", router.href("/orders"))
+                    primaryButton({ disabled: order.isSaving }, () => order.isSaving() ? "Saving…" : "Save"),
+                    secondaryLink({ href: router.href("/orders") }, "Cancel")
                 )
             ).$form(order)
         )

@@ -30,7 +30,7 @@ export function usersPage() {
     });
 
     return [
-        pageTitle("Users", when(canEdit, () => primaryLink("New user", router.href("/users/new")))),
+        pageTitle("Users", when(canEdit, () => primaryLink({ href: router.href("/users/new") }, "New user"))),
         input({
             type: "search",
             placeholder: "Search by name or email",

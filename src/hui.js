@@ -28,6 +28,7 @@
 
 /**
  * The classes and attributes of an element, as the first argument of its builder: div({ class: "p-4", title: "Menu" }, ...children).
+ * Several ones can go first, and they are combined: classes are added up, and in the rest the last one wins.
  * It accepts any attribute. Events, values and styles have methods, such as $onClick(), $value() and $style().
  * @typedef {{
  *     class?: ClassValue,
@@ -58,16 +59,20 @@
 /** @typedef {{ type?: AttributeValue, disabled?: AttributeValue, name?: AttributeValue, value?: AttributeValue }} ButtonAttributes */
 /** @typedef {{ novalidate?: AttributeValue, autocomplete?: AttributeValue, action?: AttributeValue, method?: AttributeValue }} FormAttributes */
 /** @typedef {{ for?: AttributeValue }} LabelAttributes */
-/** @typedef {FieldAttributes & { type?: AttributeValue, placeholder?: AttributeValue, min?: AttributeValue, max?: AttributeValue, step?: AttributeValue, minlength?: AttributeValue, maxlength?: AttributeValue, pattern?: AttributeValue, accept?: AttributeValue, multiple?: AttributeValue, readonly?: AttributeValue, autocomplete?: AttributeValue, autofocus?: AttributeValue, list?: AttributeValue }} InputAttributes */
+/** @typedef {{ type: "radio" | "checkbox" | "hidden" | "button" | "submit" | "reset", value?: AttributeValue } | { type?: AttributeValue, value?: never }} InputValue - Only what the user does not write is an attribute. For the rest, $value(). */
+/** @typedef {InputValue & { disabled?: AttributeValue, name?: AttributeValue, required?: AttributeValue, checked?: never, placeholder?: AttributeValue, min?: AttributeValue, max?: AttributeValue, step?: AttributeValue, minlength?: AttributeValue, maxlength?: AttributeValue, pattern?: AttributeValue, accept?: AttributeValue, multiple?: AttributeValue, readonly?: AttributeValue, autocomplete?: AttributeValue, autofocus?: AttributeValue, list?: AttributeValue }} InputAttributes */
 /** @typedef {FieldAttributes & { placeholder?: AttributeValue, rows?: AttributeValue, cols?: AttributeValue, minlength?: AttributeValue, maxlength?: AttributeValue, readonly?: AttributeValue, autofocus?: AttributeValue }} TextareaAttributes */
 /** @typedef {FieldAttributes & { multiple?: AttributeValue, size?: AttributeValue }} SelectAttributes */
 /** @typedef {{ value?: AttributeValue, disabled?: AttributeValue }} OptionAttributes */
+/** @typedef {{ disabled?: AttributeValue, name?: AttributeValue }} FieldsetAttributes */
+/** @typedef {{ open?: AttributeValue, name?: AttributeValue }} DetailsAttributes */
 /** @typedef {{ colspan?: AttributeValue, rowspan?: AttributeValue, scope?: AttributeValue }} CellAttributes */
 
 /**
- * What a builder receives: its classes and attributes, which are optional, and its children. A are the attributes of its own.
+ * What a builder receives: its classes and attributes, which are optional and can come in several objects, and its children.
+ * A are the attributes of its own. A component that wraps a builder can receive the same: (...content) => button({ class: "px-3" }, ...content).
  * @template [A={}]
- * @typedef {[attributes?: (Attributes & A) | Child, ...children: Child[]]} Content
+ * @typedef {[attributes: Attributes & A, ...rest: ((Attributes & A) | Child)[]] | Child[]} Content
  */
 
 /**
@@ -144,7 +149,7 @@
  * @typedef {E & M & SharedMethods<E, M>} Built
  */
 
-/** @typedef {{ connect(element: HTMLElement, name: string): void }} FormConnection */
+/** @typedef {{ connect(element: HTMLElement, name: string): void, connectError(element: HTMLElement, name: string): void }} FormConnection */
 /** @typedef {(() => any) & { set: (value: any) => void }} Writable - A signal that can be changed. */
 
 /**
@@ -155,7 +160,11 @@
  * @property {(value: any) => void} write
  * @property {string} group - The name of its radios, if they have none, to move between them with the arrows.
  */
-/** @typedef {{ $append: (...children: Child[]) => Container }} ContainerMethods */
+/**
+ * @typedef {Object} ContainerMethods
+ * @property {(...children: Child[]) => Container} $append - Adds children at the end.
+ * @property {(form: FormConnection, name: string) => Container} $error - Shows the error of a field of createForm(), and hides the element while there is none. Screen readers read it with the field.
+ */
 /** @typedef {Built<HTMLElement, ContainerMethods>} Container */
 
 /**
@@ -167,7 +176,9 @@
 
 /**
  * @template E
- * @typedef {{ $append: (...children: Child[]) => Tagged<E> }} TaggedMethods
+ * @typedef {Object} TaggedMethods
+ * @property {(...children: Child[]) => Tagged<E>} $append - Adds children at the end.
+ * @property {(form: FormConnection, name: string) => Tagged<E>} $error - Shows the error of a field of createForm(), and hides the element while there is none.
  */
 
 /**
@@ -274,7 +285,6 @@
 /**
  * @typedef {Object} OptionMethods
  * @property {(...children: Child[]) => Option} $append - Adds children at the end.
- * @property {(value: Reactive<string | number>) => Option} $value - Sets the value. With a signal, the field always shows it.
  *
  * @typedef {Built<HTMLOptionElement, OptionMethods>} Option
  */
@@ -1285,6 +1295,17 @@ function createHui() {
     }
 
     /**
+     * If something that a builder received is an object written with { }, such as its attributes, and not a node or a Date.
+     * @param {unknown} value
+     * @returns {value is Attributes}
+     */
+    function isAttributes(value) {
+        if (typeof value !== "object" || value === null) return false;
+        const prototype = Object.getPrototypeOf(value);
+        return prototype === Object.prototype || prototype === null;
+    }
+
+    /**
      * Adds children to an element. Functions and signals become a region; null, undefined and booleans are skipped.
      * @param {Element | DocumentFragment} parent
      * @param {Child[]} children
@@ -1293,8 +1314,12 @@ function createHui() {
         for (const child of children.some(Array.isArray) ? children.flat(Infinity) : children) {
             if (child === null || child === undefined || typeof child === "boolean") continue;
 
-            if (typeof child === "function") parent.appendChild(createContent(child));
-            else parent.appendChild(child instanceof Node ? child : document.createTextNode(String(child))); // Faster than append()
+            if (typeof child === "function") {
+                parent.appendChild(createContent(child));
+                continue;
+            }
+            if (isAttributes(child)) warn("hui: an object cannot be content. Classes and attributes go first: div({ class: \"p-4\" }, ...children)", child);
+            parent.appendChild(child instanceof Node ? child : document.createTextNode(String(child))); // Faster than append()
         }
     }
 
@@ -1684,6 +1709,11 @@ function createHui() {
         $append(/** @type {Child[]} */ ...children) {
             appendChildren(this, children);
             return this;
+        },
+        $error(/** @type {FormConnection} */ form, /** @type {string} */ name) {
+            if (typeof form?.connectError !== "function") throw new Error("hui: $error() needs a form of createForm(), or one of its rows");
+            form.connectError(this, name);
+            return this;
         }
     };
 
@@ -1729,13 +1759,17 @@ function createHui() {
     /** @type {Record<string, string>} */
     const ATTRIBUTE_NAMES = { className: "class", htmlFor: "for" }; // The ones that JavaScript calls differently
 
+    /** @type {unknown[]} */
+    const FIXED_TYPES = ["radio", "checkbox", "hidden", "button", "submit", "reset"]; // The user does not write the value of these inputs
+
     /**
      * Finds what to write instead of a name that is not a class or an attribute.
      * @param {string} tagName - In lower case.
      * @param {string} name
+     * @param {unknown} [type] - The one of an input.
      * @returns {string | null} Null if the name is correct.
      */
-    function findCorrection(tagName, name) {
+    function findCorrection(tagName, name, type) {
         if (Object.hasOwn(ATTRIBUTE_NAMES, name)) return `"${ATTRIBUTE_NAMES[name]}"`;
         if (name === "style") return ".$style(property, value)";
         if (name.startsWith("$")) return `"${name.slice(1)}", or .${name}() after the element,`;
@@ -1748,31 +1782,41 @@ function createHui() {
         }
 
         // As attributes, they are only the initial value: they would stop changing once the user writes
-        const isFieldValue = name === "value" && ["input", "textarea", "select"].includes(tagName);
+        const isFieldValue = name === "value" && ["input", "textarea", "select"].includes(tagName) && !FIXED_TYPES.includes(type);
         if (isFieldValue || (name === "checked" && tagName === "input")) return `${tagName}().$${name}(value)`;
         return null;
     }
 
     /**
-     * Applies the classes and attributes that a builder received, if its first argument is an object with them.
+     * Combines several objects of attributes: classes are added up, and in the rest the last one wins.
+     * @param {Attributes[]} list
+     * @returns {Attributes}
+     */
+    function mergeAttributes(list) {
+        return { ...Object.assign({}, ...list), class: list.map(attributes => attributes.class) };
+    }
+
+    /**
+     * Applies the classes and attributes that a builder received, if its first arguments are objects with them.
      * @param {UnfinishedElement} element
      * @param {Content<any>} content - What the builder received.
      * @returns {Child[]} The rest: its children.
      */
     function takeAttributes(element, content) {
-        const [attributes, ...children] = content;
-        const prototype = typeof attributes === "object" && attributes !== null ? Object.getPrototypeOf(attributes) : undefined;
-        if (prototype !== Object.prototype && prototype !== null) return content;
+        let count = 0;
+        while (isAttributes(content[count])) count++;
+        if (count === 0) return content;
 
+        const attributes = count === 1 ? content[0] : mergeAttributes(content.slice(0, count));
         const tagName = element.localName;
         for (const [name, value] of Object.entries(attributes)) {
-            const correction = findCorrection(tagName, name);
+            const correction = findCorrection(tagName, name, attributes.type);
             if (correction) throw new Error(`hui: "${name}" cannot go in the attributes of <${tagName}>. Use ${correction} instead`);
 
             if (name !== "class") element.$attr(name, value);
             else if (value) element.$class(value);
         }
-        return children;
+        return content.slice(count);
     }
 
     /**
@@ -1803,14 +1847,14 @@ function createHui() {
      * Creates an element without children, such as an input.
      * @template {UnfinishedElement} B
      * @param {keyof HTMLElementTagNameMap} tagName
-     * @param {Attributes | undefined} attributes
+     * @param {Attributes[]} attributes
      * @param {ElementMethods} methods
      * @returns {B}
      */
     function createEmpty(tagName, attributes, methods) {
         /** @type {B} */
         const element = addMethods(document.createElement(tagName), methods);
-        takeAttributes(element, [attributes]);
+        takeAttributes(element, /** @type {Content<any>} */ (attributes));
         return element;
     }
 
@@ -1911,7 +1955,7 @@ function createHui() {
 
         if (element.type === "radio") {
             if (!element.hasAttribute("value")) {
-                throw new Error('hui: give a value to the radio before connecting it: input({ type: "radio" }).$value("a").$bind(size)');
+                throw new Error('hui: give a value to the radio before connecting it: input({ type: "radio", value: "a" }).$bind(size)');
             }
             element.name ||= group;
             element.$checked(() => String(read()) === element.value);
@@ -1922,7 +1966,8 @@ function createHui() {
                 if (!value || value.length === 0) element.value = "";
             }, element);
         } else if (typeof first === "boolean") element.$checked(read);
-        else element.$value(read);
+        else if (element.localName === "select") element.$value(read);
+        else bindText(element, read); // Also a hidden input, whose $value() is an error
 
         const isChosen = element instanceof HTMLSelectElement || element.type === "radio" || element.type === "file";
         element[isChosen ? "$onChange" : "$onInput"](() => write(readField(element, first)));
@@ -1987,13 +2032,25 @@ function createHui() {
     }
 
     /**
+     * Shows a value in a field.
+     * @param {UnfinishedElement} element
+     * @param {Reactive<string | number>} value
+     */
+    function bindText(element, value) {
+        bindField(element, value, content => showText(/** @type {any} */ (element), String(content ?? "")));
+    }
+
+    /**
      * The methods of a field with text.
      * @type {ElementMethods}
      */
     const valueMethods = {
         ...connectionMethods,
         $value(/** @type {Reactive<string | number>} */ value) {
-            bindField(this, value, content => showText(/** @type {any} */ (this), String(content ?? "")));
+            if (this.localName === "input" && FIXED_TYPES.includes(this.type)) {
+                throw new Error(`hui: the user does not write the value of this field, so it is an attribute: input({ type: "${this.type}", value: "a" })`);
+            }
+            bindText(this, value);
             return this;
         }
     };
@@ -2030,9 +2087,8 @@ function createHui() {
     /** @type {ElementMethods} */
     const optionMethods = {
         ...parentMethods,
-        $value(/** @type {Reactive<string | number>} */ value) {
-            bind(this, value, (content) => { this.value = String(content); });
-            return this;
+        $value() {
+            throw new Error('hui: the value of an option is an attribute: option({ value: "a" }, "Text")');
         }
     };
 
@@ -2085,7 +2141,7 @@ function createHui() {
     /**
      * Creates any element, including SVG and web components, for the ones without a builder.
      * @template {string} N
-     * @param {N} name - For example "fieldset", "svg" or "my-element". For the SVG ones that are also HTML, "svg:a", "svg:title", "svg:style" or "svg:script".
+     * @param {N} name - For example "video", "svg" or "my-element". For the SVG ones that are also HTML, "svg:a", "svg:title", "svg:style" or "svg:script".
      * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {TagOf<N>}
      */
@@ -2277,6 +2333,69 @@ function createHui() {
     }
 
     /**
+     * Creates an article: content that makes sense on its own, such as a post.
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
+     * @returns {Container}
+     */
+    function article(...content) {
+        return createParent("article", content);
+    }
+
+    /**
+     * Creates a figure, such as an image with its figcaption().
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
+     * @returns {Container}
+     */
+    function figure(...content) {
+        return createParent("figure", content);
+    }
+
+    /**
+     * Creates the text of a figure().
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
+     * @returns {Container}
+     */
+    function figcaption(...content) {
+        return createParent("figcaption", content);
+    }
+
+    /**
+     * Creates a small print.
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
+     * @returns {Container}
+     */
+    function small(...content) {
+        return createParent("small", content);
+    }
+
+    /**
+     * Creates a text with emphasis.
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
+     * @returns {Container}
+     */
+    function em(...content) {
+        return createParent("em", content);
+    }
+
+    /**
+     * Creates a line between two topics.
+     * @param {Attributes[]} attributes - Its classes and attributes.
+     * @returns {Built<HTMLElement, {}>}
+     */
+    function hr(...attributes) {
+        return createEmpty("hr", attributes, sharedMethods);
+    }
+
+    /**
+     * Creates a line break.
+     * @param {Attributes[]} attributes - Its classes and attributes.
+     * @returns {Built<HTMLElement, {}>}
+     */
+    function br(...attributes) {
+        return createEmpty("br", attributes, sharedMethods);
+    }
+
+    /**
      * Creates a link.
      * @param {Content<AnchorAttributes>} content - Its classes and attributes, which are optional, and its children.
      * @returns {Anchor}
@@ -2287,10 +2406,10 @@ function createHui() {
 
     /**
      * Creates an image.
-     * @param {Attributes & ImgAttributes} [attributes] - Its classes and attributes.
+     * @param {(Attributes & ImgAttributes)[]} attributes - Its classes and attributes.
      * @returns {Img}
      */
-    function img(attributes) {
+    function img(...attributes) {
         return createEmpty("img", attributes, sharedMethods);
     }
 
@@ -2323,19 +2442,19 @@ function createHui() {
 
     /**
      * Creates an input field.
-     * @param {Attributes & InputAttributes} [attributes] - Its classes and attributes.
+     * @param {(Attributes & InputAttributes)[]} attributes - Its classes and attributes.
      * @returns {Input}
      */
-    function input(attributes) {
+    function input(...attributes) {
         return createEmpty("input", attributes, inputMethods);
     }
 
     /**
      * Creates a multi-line text field.
-     * @param {Attributes & TextareaAttributes} [attributes] - Its classes and attributes.
+     * @param {(Attributes & TextareaAttributes)[]} attributes - Its classes and attributes.
      * @returns {Textarea}
      */
-    function textarea(attributes) {
+    function textarea(...attributes) {
         return createEmpty("textarea", attributes, textareaMethods);
     }
 
@@ -2358,12 +2477,39 @@ function createHui() {
     }
 
     /**
+     * Creates a group of fields, such as some radios. Its first child is its legend().
+     * @param {Content<FieldsetAttributes>} content - Its classes and attributes, which are optional, and its children.
+     * @returns {Tagged<HTMLFieldSetElement>}
+     */
+    function fieldset(...content) {
+        return createParent("fieldset", content);
+    }
+
+    /**
+     * Creates the title of a fieldset().
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
+     * @returns {Container}
+     */
+    function legend(...content) {
+        return createParent("legend", content);
+    }
+
+    /**
      * Creates a table.
      * @param {Content} content - Its classes and attributes, which are optional, and its children.
      * @returns {Container}
      */
     function table(...content) {
         return createParent("table", content);
+    }
+
+    /**
+     * Creates the title of a table(). It is its first child.
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
+     * @returns {Container}
+     */
+    function caption(...content) {
+        return createParent("caption", content);
     }
 
     /**
@@ -2382,6 +2528,15 @@ function createHui() {
      */
     function tbody(...content) {
         return createParent("tbody", content);
+    }
+
+    /**
+     * Creates a table footer group.
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
+     * @returns {Container}
+     */
+    function tfoot(...content) {
+        return createParent("tfoot", content);
     }
 
     /**
@@ -2409,6 +2564,24 @@ function createHui() {
      */
     function td(...content) {
         return createParent("td", content);
+    }
+
+    /**
+     * Creates a part that the user opens and closes. Its first child is its summary().
+     * @param {Content<DetailsAttributes>} content - Its classes and attributes, which are optional, and its children.
+     * @returns {Tagged<HTMLDetailsElement>}
+     */
+    function details(...content) {
+        return createParent("details", content);
+    }
+
+    /**
+     * Creates the title of a details(), which opens and closes it.
+     * @param {Content} content - Its classes and attributes, which are optional, and its children.
+     * @returns {Container}
+     */
+    function summary(...content) {
+        return createParent("summary", content);
     }
 
     /**
@@ -2481,7 +2654,8 @@ function createHui() {
         div, header, nav, main, section, aside, footer, ul, ol,
         li, pre, code, strong, span, h1, h2, h3, h4,
         p, a, img, button, form, label, input, textarea, select,
-        option, table, thead, tbody, tr, th, td, dialog
+        option, table, thead, tbody, tr, th, td, dialog,
+        fieldset, legend, details, summary, article, figure, figcaption, small, em, hr, br, caption, tfoot
     };
 
     // Only for hui-dev.js and for the optional files that report to it, so they are not listed with the public names
@@ -2508,5 +2682,7 @@ var {
     option, table, thead, tbody, tr, th, td, dialog
 } = /** @type {ReturnType<typeof createHui>} */ (/** @type {any} */ (globalThis).hui);
 
-// Not var, so that a script can declare that name for itself
-/** @type {any} */ (globalThis).guard = /** @type {any} */ (globalThis).hui.guard;
+// Not var, so that a script can declare these names for itself
+for (const name of ["guard", "fieldset", "legend", "details", "summary", "article", "figure", "figcaption", "small", "em", "hr", "br", "caption", "tfoot"]) {
+    /** @type {any} */ (globalThis)[name] = /** @type {any} */ (globalThis).hui[name];
+}

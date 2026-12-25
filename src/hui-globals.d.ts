@@ -14,6 +14,19 @@ declare var hui: ReturnType<typeof createHui> & ReturnType<typeof createHuiData>
     & ReturnType<typeof createHuiList> & ReturnType<typeof createHuiDialog> & ReturnType<typeof createHuiElement> & ReturnType<typeof createHuiTest>;
 
 declare var guard: ReturnType<typeof createHui>["guard"];
+declare var fieldset: ReturnType<typeof createHui>["fieldset"];
+declare var legend: ReturnType<typeof createHui>["legend"];
+declare var details: ReturnType<typeof createHui>["details"];
+declare var summary: ReturnType<typeof createHui>["summary"];
+declare var article: ReturnType<typeof createHui>["article"];
+declare var figure: ReturnType<typeof createHui>["figure"];
+declare var figcaption: ReturnType<typeof createHui>["figcaption"];
+declare var small: ReturnType<typeof createHui>["small"];
+declare var em: ReturnType<typeof createHui>["em"];
+declare var hr: ReturnType<typeof createHui>["hr"];
+declare var br: ReturnType<typeof createHui>["br"];
+declare var caption: ReturnType<typeof createHui>["caption"];
+declare var tfoot: ReturnType<typeof createHui>["tfoot"];
 
 declare var refresh: ReturnType<typeof createHuiData>["refresh"];
 declare var clearCache: ReturnType<typeof createHuiData>["clearCache"];

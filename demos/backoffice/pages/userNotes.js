@@ -18,7 +18,7 @@ function noteForm(userId) {
     return form({ class: "mt-6 space-y-3" },
         errorMessage(note.saveError),
         formField(note, "text", "New note", textarea()),
-        primaryButton(() => note.isSaving() ? "Saving…" : "Add note").$attr("disabled", note.isSaving)
+        primaryButton({ disabled: note.isSaving }, () => note.isSaving() ? "Saving…" : "Add note")
     ).$form(note);
 }
 

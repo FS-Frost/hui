@@ -345,7 +345,7 @@ test("input: writing keeps the cursor", () => {
 test("select: keeps its value when the options arrive later", async () => {
     const roles = signal([]);
     const role = signal("b");
-    mount(() => select(each(roles, x => x, x => option(x).$value(x))).$value(role).$onChange(e => role.set(e.target.value)));
+    mount(() => select(each(roles, x => x, x => option({ value: x }, x))).$value(role).$onChange(e => role.set(e.target.value)));
     roles.set(["a", "b", "c"]);
     await new Promise(resolve => setTimeout(resolve));
     equal(find("select").value, "b");
@@ -666,11 +666,11 @@ test("when: its view never sees a value that does not meet the condition", () =>
 
 test("$bind: connects texts, checkboxes, numbers, lists and radios with a signal, keeping its type", () => {
     const [text, isOn, price, age, role, size] = [signal("a"), signal(false), signal(5), signal(null), signal(2), signal("s")];
-    const radio = value => input({ type: "radio" }).$value(value).$bind(size);
+    const radio = value => input({ type: "radio", value }).$bind(size);
     mount(() => div(
         input({ id: "text" }).$bind(text), input({ id: "on", type: "checkbox" }).$bind(isOn),
         input({ id: "price", type: "number" }).$bind(price), input({ id: "age", type: "number" }).$bind(age),
-        select(option("One").$value(1), option("Two").$value(2)).$bind(role), textarea().$bind(text), radio("s"), radio("m")
+        select(option({ value: 1 }, "One"), option({ value: 2 }, "Two")).$bind(role), textarea().$bind(text), radio("s"), radio("m")
     ));
     const [small, medium] = sandbox.querySelectorAll("[type=radio]");
     equal([find("#text").value, find("textarea").value, find("#price").value, find("#age").value, find("select").value, small.checked], ["a", "a", "5", "", "2", true]);
@@ -1977,7 +1977,7 @@ function mountForm(member) {
         p(member.error("mail")).$attr("id", "mail-error"),
         input({ type: "number" }).$field(member, "age").$attr("id", "age"),
         input({ type: "checkbox" }).$field(member, "isActive").$attr("id", "active"),
-        select(option("A").$value("a"), option("B").$value("b")).$field(member, "role"),
+        select(option({ value: "a" }, "A"), option({ value: "b" }, "B")).$field(member, "role"),
         button("Save")
     ).$onSubmit(member.submit));
 }
@@ -2229,9 +2229,71 @@ test("form: onSaved does not run if saving fails", async () => {
     equal([await member.submit(), runs, member.saveError().message], [false, 0, "no"]);
 });
 
+test("form: $error() shows the error of a field, and describes the field with it", async () => {
+    const member = createTestForm({ initial: { name: "", mail: "" } });
+    const isShown = signal(true);
+    mount(() => div(
+        input({ id: "name", "aria-describedby": "help" }).$field(member, "name"),
+        p({ id: "help" }, "As in the passport"),
+        when(isShown, () => p({ id: "name-error", class: "red" }).$error(member, "name")),
+        small().$error(member, "mail"), // Before its field, and without an ID
+        input({ id: "mail" }).$field(member, "mail")
+    ));
+    const read = () => [find("#name-error").hidden, find("#name-error").textContent, find("#name").getAttribute("aria-describedby"), find("#mail").getAttribute("aria-describedby")];
+    equal([read(), find("small").hidden], [[true, "", "help", null], true]);
+
+    await member.submit();
+    flushUpdates();
+    equal(read(), [false, "Write a name", "help name-error", find("small").id]);
+    equal([find("small").hidden, find("small").textContent, find("small").id !== ""], [false, "Invalid email", true]);
+
+    isShown.set(false);
+    flushUpdates();
+    equal(find("#name").getAttribute("aria-describedby"), "help");
+    isShown.set(true);
+    flushUpdates();
+    equal(find("#name").getAttribute("aria-describedby"), "help name-error");
+
+    write("#name", "Ana");
+    write("#mail", "a@b.c");
+    equal(read(), [true, "", "help", null]);
+    throws(() => p().$error(member, "phone"), 'the form has no field "phone"');
+    throws(() => p().$error({}, "name"), "needs a form of createForm()");
+});
+
+test("form: $error() works in rows, and for a whole list", async () => {
+    const order = createForm({
+        initial: { lines: [{ product: "" }, { product: "Pen" }] },
+        validate: ({ lines }) => ({ lines: lines.length === 0 ? "Add a line" : lines.map(({ product }) => ({ product: !product && "Choose" })) }),
+        save: () => {}
+    });
+    const lines = order.list("lines");
+    let first;
+    mount(() => div(
+        lines.each((line) => {
+            first ??= line;
+            return div({ class: "line" }, input().$field(line, "product"), p().$error(line, "product"));
+        }),
+        p({ id: "list-error" }).$error(order, "lines")
+    ));
+    await order.submit();
+    flushUpdates();
+    const read = () => [...sandbox.querySelectorAll(".line")].map(row => [row.lastChild.textContent, row.lastChild.hidden, row.firstChild.getAttribute("aria-describedby") === row.lastChild.id]);
+    equal([read(), find("#list-error").hidden], [[["Choose", false, true], ["", true, false]], true]);
+    first.remove();
+    flushUpdates();
+    equal(read(), [["", true, false]]);
+    mount(() => p({ id: "list-error" }).$error(order, "lines"));
+    order.set("lines", []);
+    flushUpdates();
+    await order.submit();
+    flushUpdates();
+    equal([find("#list-error").textContent, find("#list-error").hidden], ["Add a line", false]);
+});
+
 test("form: radios choose one value, and form a group", () => {
     const contact = createForm({ initial: { size: "m", level: 1 }, save: () => {} });
-    const radio = (name, value) => input({ type: "radio" }).$value(value).$field(contact, name);
+    const radio = (name, value) => input({ type: "radio", value }).$field(contact, name);
     mount(() => div(radio("size", "s"), radio("size", "m"), radio("level", 1), radio("level", 2)));
     const [small, medium, one, two] = sandbox.querySelectorAll("input");
     equal([small.checked, medium.checked, one.checked, small.name === medium.name, small.name === one.name], [false, true, true, true, false]);
@@ -3047,7 +3109,7 @@ function contactForm(save) {
     return form(
         line("Name", "name", input()),
         line("Email", "mail", input()),
-        line("Role", "role", select(option("Admin").$value("a"), option("Guest").$value("g"))),
+        line("Role", "role", select(option({ value: "a" }, "Admin"), option({ value: "g" }, "Guest"))),
         button("Save").$attr("disabled", contact.isSaving),
         p(contact.result)
     ).$onSubmit(contact.submit);
@@ -3361,11 +3423,15 @@ test("documentation: every public name appears in docs/docsApp.js", async () => 
 
     const names = [
         ...Object.keys(hui),
-        ...elements.flatMap(element => Object.keys(element).filter(name => name.startsWith("$"))),
+        ...elements.flatMap((element) => {
+            const all = [];
+            for (const name in element) all.push(name); // The methods are in the prototype
+            return all.filter(name => name.startsWith("$"));
+        }),
         ...[router, contact, data, pages, action(() => {}), screen].flatMap(object => Object.keys(object)).filter(name => name !== "toString"),
         ...Object.keys(signal(0))
     ];
-    const internal = ["connect"]; // Only $field() uses it
+    const internal = ["connect", "connectError"]; // Only $field() and $error() use them
     const isDocumented = (name) => new RegExp(`(^|[^\\w$])${name.replace("$", "\\$")}($|[^\\w])`).test(docs);
     equal([...new Set(names)].filter(name => !internal.includes(name) && !isDocumented(name)), []);
 });
@@ -3730,8 +3796,8 @@ test("attributes: tag() receives them after the name", () => {
 test("attributes: they are set before the children and the value", () => {
     const report = createForm({ initial: { size: "b", tags: "x" }, save: () => {} });
     mount(() => form(
-        input({ type: "radio" }).$value("a").$field(report, "size"),
-        input({ type: "radio" }).$value("b").$field(report, "size"),
+        input({ type: "radio", value: "a" }).$field(report, "size"),
+        input({ type: "radio", value: "b" }).$field(report, "size"),
         select({ id: "tags" }, option({ value: "y" }, "Y"), option({ value: "x" }, "X")).$field(report, "tags")
     ));
     equal([[...sandbox.querySelectorAll("[type=radio]")].map(radio => radio.checked), find("#tags").value], [[false, true], "x"]);
@@ -3755,10 +3821,66 @@ test("attributes: what is not a class or an attribute is explained, and a handle
     equal([runs, button({ value: "a" }).value, option({ value: "a" }).value], [0, "a", "a"]);
 });
 
-test("attributes: only the first argument can have them", () => {
+test("attributes: after the content, they are not attributes, and hui warns", () => {
     mount(() => [div("a", { id: "x" }), div([{ id: "x" }]), div(new Date(0)).$class("date")]);
     equal([find("#x"), sandbox.children[0].textContent, sandbox.children[1].textContent], [null, "a[object Object]", "[object Object]"]);
+    equal([loggedWarnings.length, loggedWarnings[0][0].includes("Classes and attributes go first")], [2, true]);
     equal(find(".date").textContent, String(new Date(0)));
+});
+
+test("attributes: several objects are combined, so that components can wrap a builder", () => {
+    const isWide = signal(true);
+    const isSaving = signal(false);
+    const base = (...content) => button({ class: "base", type: "button", title: "Base", name: "b" }, ...content);
+    const danger = (...content) => base({ class: ["danger", null], title: "Danger" }, ...content);
+    mount(() => div(
+        danger({ id: "all", class: () => isWide() && "wide", disabled: isSaving, name: null }, "Save ", strong("now")),
+        danger("Only content").$attr("id", "content"),
+        base().$attr("id", "empty"),
+        input({ class: "a" }, { class: "b", id: "field", placeholder: "x" }),
+        tag("section", { class: "a" }, { id: "tagged" }, "x")
+    ));
+    const all = find("#all");
+    equal([all.className, all.title, all.type, all.name, all.disabled, all.textContent], ["base danger wide", "Danger", "button", "", false, "Save now"]);
+    equal([find("#content").className, find("#content").textContent, find("#empty").className], ["base danger", "Only content", "base"]);
+    equal([find("#field").className, find("#field").placeholder, find("#tagged").className, find("#tagged").textContent], ["a b", "x", "a", "x"]);
+    isWide.set(false);
+    isSaving.set(true);
+    flushUpdates();
+    equal([all.className, all.disabled], ["base danger", true]);
+    throws(() => base({ onclick: () => {} }, "x"), "Use .$onClick(handler) instead");
+});
+
+test("attributes: the value that the user does not write goes in the object", () => {
+    const code = signal("a");
+    mount(() => div(
+        input({ type: "hidden", value: code, id: "hidden" }),
+        input({ value: "yes", type: "checkbox", id: "checkbox" }),
+        input({ type: "submit", value: "Send", id: "submit" }),
+        select({ id: "select" }, option({ value: code }, "First"), option("Second")),
+        input({ type: "hidden", id: "bound" }).$bind(code)
+    ));
+    equal(["#hidden", "#checkbox", "#submit", "#select", "#bound"].map(id => find(id).value), ["a", "yes", "Send", "a", "a"]);
+    code.set("b");
+    flushUpdates();
+    equal([find("#hidden").value, find("#select").value, find("#bound").value], ["b", "b", "b"]);
+    throws(() => input({ type: "radio" }).$value("a"), 'input({ type: "radio", value: "a" })');
+    throws(() => option("A").$value("a"), 'option({ value: "a" }, "Text")');
+    throws(() => input({ type: "text", value: "a" }), "Use input().$value(value) instead");
+});
+
+test("builders: groups of fields, parts that open, figures and the rest of a table", () => {
+    const isLocked = signal(true);
+    mount(() => article(
+        fieldset({ disabled: isLocked }, legend("Size"), input()),
+        details({ open: true }, summary("More"), small("a", br(), em("b"))),
+        hr({ class: "line" }),
+        figure(img(), figcaption("Text")),
+        table(caption("Team"), tbody(tr(td("1"))), tfoot(tr(td("Total"))))
+    ));
+    const names = [...sandbox.querySelectorAll("*")].map(element => element.localName);
+    equal(names, ["article", "fieldset", "legend", "input", "details", "summary", "small", "br", "em", "hr", "figure", "img", "figcaption", "table", "caption", "tbody", "tr", "td", "tfoot", "tr", "td"]);
+    equal([find("fieldset").disabled, find("details").open, find("hr").className], [true, true, "line"]);
 });
 
 // --- Runner ---

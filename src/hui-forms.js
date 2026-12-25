@@ -36,12 +36,13 @@
  * }} hui - With refresh() only if the page also loads hui-data.js.
  */
 function createHuiForms(hui) {
-    const { signal, computed, untracked, each, getInspector, readField } = hui;
+    const { signal, computed, effect, onCleanup, untracked, each, getInspector, readField } = hui;
 
     // The click on a button first takes the focus away from the field. If its error appeared at that moment,
     // it could move the button before the click ends, and the click would be lost
     let isPointerDown = false;
     let formCount = 0;
+    let errorCount = 0;
     document.addEventListener("pointerdown", () => { isPointerDown = true; }, true);
     for (const event of ["pointerup", "pointercancel"]) {
         document.addEventListener(event, () => { isPointerDown = false; }, true);
@@ -150,6 +151,7 @@ function createHuiForms(hui) {
         const checks = signal(/** @type {Record<string, CheckResult>} */ ({}));
         /** @type {Map<string, HTMLElement>} */
         const elements = new Map();
+        const errorIds = signal(/** @type {Record<string, string[]>} */ ({})); // The ID of the elements that show the error of each field
 
         const isSaving = signal(false);
         const saveError = signal(/** @type {any} */ (null));
@@ -339,6 +341,36 @@ function createHuiForms(hui) {
                 });
             } else element.$on("blur", handleBlur);
             element.$attr("aria-invalid", () => createErrorReader(field)() ? "true" : null);
+
+            /** @type {string[]} */
+            let current = [];
+            effect(() => {
+                const next = createErrorReader(field)() ? errorIds()[field.path] ?? [] : [];
+                if (next.length === 0 && current.length === 0) return;
+
+                // The field may have a description of its own, such as a help text
+                const own = (element.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(id => id && !current.includes(id));
+                element.$attr("aria-describedby", [...own, ...next].join(" ") || null);
+                current = next;
+            });
+        }
+
+        /**
+         * Shows the error of a field in an element, which screen readers will read with the field.
+         * @param {UnfinishedElement} element
+         * @param {Field} field
+         */
+        function connectError(element, field) {
+            const { path } = field;
+            const error = createErrorReader(field);
+            element.id ||= `hui-error-${++errorCount}`;
+            element.$attr("hidden", () => error() === null).$append(error);
+
+            const { id } = element;
+            effect(() => {
+                errorIds.update(ids => ({ ...ids, [path]: [...ids[path] ?? [], id] }));
+                onCleanup(() => errorIds.update(ids => ({ ...ids, [path]: ids[path].filter(other => other !== id) })));
+            });
         }
 
         /** Focuses the first wrong field, in the order of the page. */
@@ -484,7 +516,9 @@ function createHuiForms(hui) {
                 onInput: (/** @type {N} */ name) => createInputHandler(findField(name)),
                 onBlur: (/** @type {N} */ name) => createBlurHandler(findField(name)),
                 /** Used by $field(). */
-                connect: (/** @type {UnfinishedElement} */ element, /** @type {N & string} */ name) => connectField(element, findField(name))
+                connect: (/** @type {UnfinishedElement} */ element, /** @type {N & string} */ name) => connectField(element, findField(name)),
+                /** Used by $error(). */
+                connectError: (/** @type {UnfinishedElement} */ element, /** @type {N & string} */ name) => connectError(element, findField(name))
             };
         }
 

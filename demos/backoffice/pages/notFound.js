@@ -7,7 +7,7 @@ export function notFoundPage({ path }) {
         pageTitle("Page not found"),
         card(
             p({ class: `${mutedClass} mb-4` }, `There is no screen at ${path}.`),
-            primaryLink("Go home", router.href("/"))
+            primaryLink({ href: router.href("/") }, "Go home")
         )
     ];
 }

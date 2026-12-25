@@ -31,8 +31,8 @@ export function userLayout({ id }, view) {
     return [
         pageTitle(
             () => user()?.name ?? `User ${id}`,
-            secondaryLink("All users", router.href("/users")),
-            when(() => user() && canEdit(), () => primaryLink("Edit", router.href(`/users/${id}/edit`)))
+            secondaryLink({ href: router.href("/users") }, "All users"),
+            when(() => user() && canEdit(), () => primaryLink({ href: router.href(`/users/${id}/edit`) }, "Edit"))
         ),
         nav({
             "aria-label": "Sections of the user",

@@ -48,9 +48,10 @@ Reactive HTML UI framework for simple web applications.
 - Maintain JSDoc annotations for element builder functions in `hui.js`.
 - Every function in `src/` has a `/** */` comment, and every public name appears in `docs/docsApp.js`: a test checks it. The documentation shows those comments.
 - Element builders follow the fluent interface pattern (`element.$method(...)` returning `element`).
-- Classes and attributes go first, in an optional object: `div({ class: "p-4", "aria-label": "Menu" }, ...children)`. `$class()` and `$attr()` are for adding something to an element already created.
+- Classes and attributes go first, in an optional object: `div({ class: "p-4", "aria-label": "Menu" }, ...children)`. Several objects can go first, and they are combined: classes are added up, and in the rest the last one wins. So a component that wraps a builder receives `...content` and accepts the same as it: `button({ class: primaryClass }, ...content)`. `$class()` and `$attr()` are for adding something to an element already created.
 - That object only accepts classes and attributes. Events, values, fields, styles and animations are `$` methods, and putting events or field values in the object throws an error that names the method to use.
-- There is only one way to do each thing: what is an attribute goes in the object, without a `$` method of its own such as `$href()`.
+- There is only one way to do each thing: what is an attribute goes in the object, without a `$` method of its own such as `$href()`. The fixed `value` of an `option()` or a radio is an attribute; `$value()` is only for what the user can change.
+- The error of a field is shown with `$error(form, name)`, which also connects it with the field for screen readers.
 - The API must be easy to use and work well with TypeScript: a common mistake must be an error of `bun check`, and if the types cannot see it, hui warns or the documentation says so.
 - To remove nodes from a region of the page, use `removeNodes()`, not `remove()`: it waits for `$animate()`. Nodes in `leavingNodes` are still in the page, but are not content.
 - Bun is only for developing hui: server, tests, types and lint. It is the only tool, without npm dependencies or Node.js. Using hui never needs it: the files of `src/` run in the browser as they are, with a plain `<script>`.

@@ -24,7 +24,7 @@ export function homePage() {
         pageTitle(() => `Hello, ${session().name}`),
         card(
             p({ class: `${mutedClass} mb-4` }, "Open a user, reload the page or share its address: you come back to the same screen."),
-            primaryLink("See the users", router.href("/users"))
+            primaryLink({ href: router.href("/users") }, "See the users")
         ),
         sessionCard()
     ];

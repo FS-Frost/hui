@@ -171,12 +171,22 @@ function orderLine(line) {
         input({ "aria-label": "Product", class: "w-32 px-2 py-1 border rounded-lg bg-transparent" }).$field(line, "product"),
         input({ type: "number", "aria-label": "Amount", class: "w-20 px-2 py-1 border rounded-lg bg-transparent" }).$field(line, "amount"),
         button({ type: "button" }, "Remove").$onClick(line.remove),
-        span({ class: "text-rose-600 dark:text-rose-400" }, line.error("product"))
+        span({ class: "text-rose-600 dark:text-rose-400" }).$error(line, "product")
     );
 }
 
+const plan = signal("free");
+
+function planOption(value, text) {
+    return label({ class: "mr-4" }, input({ type: "radio", value }).$bind(plan), " ", text);
+}
+
 function sizeOption(value, text) {
-    return label({ class: "mr-4" }, input({ type: "radio" }).$value(value).$field(order, "size"), " ", text);
+    return label({ class: "mr-4" }, input({ type: "radio", value }).$field(order, "size"), " ", text);
+}
+
+function primaryButton(...content) {
+    return button({ class: "px-3 py-1.5 rounded-lg bg-indigo-600 text-white disabled:opacity-50" }, ...content);
 }
 
 function loadPage(source, { cursor = 1 }) {
@@ -211,7 +221,7 @@ function field(text, name, control) {
     return label({ class: "block mb-2" },
         text,
         control.$field(contact, name).$class("block w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"),
-        when(contact.error(name), () => p({ class: "text-rose-600 dark:text-rose-400" }, contact.error(name)))
+        p({ class: "text-rose-600 dark:text-rose-400" }).$error(contact, name)
     );
 }
 
@@ -254,7 +264,7 @@ const NAV_GROUPS = [
             { id: "api-paged", text: "pagedResource()", terms: "pagedResource hui-data load more infinite scroll pages cursor hasMore" },
             { id: "api-stored", text: "storedSignal()", terms: "storedSignal hui-data localStorage sessionStorage persist tabs" },
             { id: "api-live", text: "liveSignal()", terms: "liveSignal hui-data WebSocket EventSource SSE real time server sent push" },
-            { id: "api-forms", text: "createForm(), $field(), $form()", terms: "createForm $field $form onSaved refresh hui-forms validate errors submit reset isDirty isSaving form" },
+            { id: "api-forms", text: "createForm(), $field(), $error()", terms: "createForm $field $form $error describedby onSaved refresh hui-forms validate errors submit reset isDirty isSaving form" },
             { id: "api-form-rows", text: "Rows, radios, files & checks", terms: "list each add remove rows radio file upload check isChecking async validation server createForm hui-forms" },
             { id: "api-list", text: "virtualList()", terms: "virtualList hui-list long lists rows scroll performance" },
             { id: "api-open-dialog", text: "openDialog()", terms: "openDialog hui-dialog modal confirm ask answer escape" },
@@ -262,15 +272,15 @@ const NAV_GROUPS = [
             { id: "api-lazy", text: "lazy()", terms: "lazy hui-router import download on demand isLoading" },
             { id: "api-test", text: "mountTest()", terms: "mountTest hui-test testing click type waitFor find field" },
             { id: "api-core", text: "newApp()", terms: "newApp core mount" },
-            { id: "api-attributes", text: "{ class, ...attributes }", terms: "class attributes object first argument aria id disabled" },
+            { id: "api-attributes", text: "{ class, ...attributes }", terms: "class attributes object first argument aria id disabled combine wrap component props spread" },
             { id: "api-shared", text: "$class, $attr, $onClick...", terms: "$class $style $attr $on $onClick $onInput $onChange $onKeyDown events shared methods" },
             { id: "api-animate", text: "$animate()", terms: "$animate animation transition enter move leave sort reorder slide flip fade css motion" },
-            { id: "api-tag", text: "tag(name, ...children)", terms: "tag svg fieldset custom elements any" },
+            { id: "api-tag", text: "tag(name, ...children)", terms: "tag svg custom elements any" },
             { id: "api-web-components", text: "Web components, $prop()", terms: "$prop web components custom elements properties objects library $bind $field cdn" },
             { id: "api-div", text: "div(...children)", terms: "div" },
-            { id: "api-containers", text: "section, header, nav...", terms: "section header nav main aside footer containers" },
+            { id: "api-containers", text: "section, header, nav...", terms: "section header nav main aside footer article figure figcaption containers" },
             { id: "api-span", text: "span(content)", terms: "span" },
-            { id: "api-typography", text: "h1(text), p(text)", terms: "h1 h2 h3 h4 p typography" },
+            { id: "api-typography", text: "h1(text), p(text)...", terms: "h1 h2 h3 h4 p small em hr br typography" },
             { id: "api-lists", text: "ul, ol, li", terms: "ul ol li lists" },
             { id: "api-code", text: "code, pre, strong", terms: "code pre strong" },
             { id: "api-a", text: "a(text)", terms: "a link" },
@@ -278,9 +288,11 @@ const NAV_GROUPS = [
             { id: "api-input", text: "input(), $bind()", terms: "input $bind $value $checked two-way" },
             { id: "api-select", text: "select, option, textarea", terms: "select option textarea" },
             { id: "api-form", text: "form(...children)", terms: "form submit" },
+            { id: "api-fieldset", text: "fieldset, legend", terms: "fieldset legend group radios fields" },
+            { id: "api-details", text: "details, summary", terms: "details summary accordion collapse open close" },
             { id: "api-img", text: "img()", terms: "img image" },
             { id: "api-dialog", text: "dialog(...children)", terms: "dialog modal" },
-            { id: "api-table", text: "table, thead, tbody, tr, td", terms: "table thead tbody tr th td" },
+            { id: "api-table", text: "table, thead, tbody, tr, td", terms: "table caption thead tbody tfoot tr th td" },
             { id: "api-label", text: "label(text)", terms: "label" }
         ]
     },
@@ -642,7 +654,8 @@ const API_ITEMS = [
         methods: [
             ["`input().$field(contact, \"mail\")`", "Connects an `input()`, `textarea()`, or `select()` with a field. A field that starts with a boolean is a checkbox, and one that starts with a number stays a number, or `null` if it is empty. If it starts with `null`, `type: \"number\"` decides. For lists of rows, radios, and files, see the next section."],
             ["`validate(values)`", "Returns the message of each wrong field."],
-            ["`contact.error(\"mail\")`", "A function that returns the error to show, or `null`."],
+            ["`p().$error(contact, \"mail\")`", "Shows the error of the field, and hides the element with the attribute `hidden` while there is none. Screen readers read the error with its field. A class that changes `display`, such as `flex`, would show the element even without an error: put it in an element inside or around it."],
+            ["`contact.error(\"mail\")`", "A function that returns the error to show, or `null`, for anything else: `input({ class: () => contact.error(\"mail\")() && \"border-rose-500\" })`."],
             ["`form(...).$form(contact)`", "Sending the form saves it: with its button, or with Enter in a field. The messages of the browser are not shown, because the form has its own."],
             ["`{ onSaved: saved => goTo(\"/users\") }`", "Runs after saving, with what `save` returned."],
             ["`{ refresh: [\"users\"] }`", "After saving, loads again the cached data with those names. It needs `hui-data.js`."],
@@ -680,11 +693,11 @@ const API_ITEMS = [
             ["`const lines = order.list(\"lines\")`", "A field whose value is an array of objects. A list cannot contain other lists."],
             ["`lines.each(view)`", "Shows an element for each row, which keeps it when others are added or removed. The view receives the row and connects its fields: `input().$field(line, \"product\")`."],
             ["`lines.add(row)`, `lines.count()`", "Adds a row at the end, with all its fields, and tells how many there are."],
-            ["`line.remove()`, `line.index()`, `line.values()`", "Removes the row, and tells its position, from 0, and its values. It also has `error(name)` and `set(name, value)`, like the form."],
-            ["Errors of the rows", "`validate`, and the `fields` that the server rejects, use an array with the messages of each row, or a text for the whole list: `order.error(\"lines\")`."],
+            ["`line.remove()`, `line.index()`, `line.values()`", "Removes the row, and tells its position, from 0, and its values. It also has `error(name)` and `set(name, value)`, like the form, and shows its errors in the same way: `p().$error(line, \"product\")`."],
+            ["Errors of the rows", "`validate`, and the `fields` that the server rejects, use an array with the messages of each row, or a text for the whole list, which `p().$error(order, \"lines\")` shows."],
             ["`check: { mail: async (mail, { signal }) => ... }`", "Asks the server when the user leaves the field, and returns the message or nothing. Saving waits for the answer. If it cannot be asked, saving is not blocked, so the server must check it again."],
             ["`order.isChecking(\"mail\")`", "Tells if the server is being asked."],
-            ["`input({ type: \"radio\" }).$value(\"m\").$field(order, \"size\")`", "One radio for each value. Write `$value()` before `$field()`."],
+            ["`input({ type: \"radio\", value: \"m\" }).$field(order, \"size\")`", "One radio for each value."],
             ["`input({ type: \"file\" }).$field(order, \"photo\")`", "Keeps the `File`, or `null`. If its first value is `[]`, it keeps an array: add the attribute `multiple: true`. Upload it in `save`, for example with `FormData`."]
         ],
         example: {
@@ -693,9 +706,10 @@ const API_ITEMS = [
                 form(
                     sizeOption("s", "Small"), sizeOption("m", "Medium"),
                     label({ class: "block my-2" }, "Email (try ana@example.com) ", input({ class: "block w-full px-2 py-1 border rounded-lg bg-transparent" }).$field(order, "mail")),
-                    p({ class: "mb-2" }, () => order.isChecking("mail") ? "Checking..." : order.error("mail")()),
+                    p({ class: "mb-2" }, () => order.isChecking("mail") && "Checking..."),
+                    p({ class: "mb-2" }).$error(order, "mail"),
                     orderLines.each(orderLine),
-                    p(order.error("lines")),
+                    p().$error(order, "lines"),
                     button({ type: "button", class: "mr-4 underline" }, "Add a line").$onClick(() => orderLines.add({ product: "", amount: 1 })),
                     button({ class: "px-3 py-1.5 rounded-lg bg-indigo-600 text-white" }, "Save"),
                     p({ class: "mt-2" }, () => order.result() && `Saved ${order.result().lines.length} lines`)
@@ -846,27 +860,27 @@ const API_ITEMS = [
         id: "api-attributes",
         title: "div({ class, ...attributes }, ...children)",
         tag: "All builders",
-        intro: "Every builder accepts its classes and attributes in an object before its children, as in HTML. It is optional, and only counts as the first argument. In `tag()`, it goes after the name.",
+        intro: "Every builder accepts its classes and attributes in an object before its children, as in HTML. It is optional, and always goes before them. In `tag()`, it goes after the name.",
         methodsTitle: "What it accepts",
         methods: [
             ["`class`", "The classes, separated by spaces, or a list with several parts: `[\"p-4\", () => isOpen() && \"shadow\"]`. What is `false` or `null` is skipped."],
             ["Any attribute", "With its HTML name: `id`, `href`, `for`, `\"aria-label\"`. `true` leaves it empty, and `false`, `null`, and `undefined` remove it."],
             ["Values that change", "A signal or a function: `{ disabled: isSaving, hidden: () => !isOpen() }`."],
             ["Everything else", "Events, the value of a field, styles, and animations are methods, such as `.$onClick()`, `.$value()`, `.$style()`, and `.$animate()`. Writing them in the object throws an error that names the method to use."],
+            ["Several objects", "They are combined if they go together at the start: the classes are added up, and in the rest the last one wins, also `null` to remove an attribute. If two classes contradict each other, such as `p-2` and `p-4`, the CSS decides, not their order."],
+            ["Your own components", "Receive `...content` and pass it on, as `primaryButton` does below: the component accepts the same as the builder, attributes included. In TypeScript, it is `...content: Parameters<typeof button>`."],
             ["Later", "To add something to the element that a component returns, use `.$class()` and `.$attr()`: `userCard(user).$class(\"mt-4\")`."]
         ],
         example: {
-            setup: ["const isUrgent = signal(false);"],
+            setup: ["const isUrgent = signal(false);", primaryButton],
             view: () =>
                 section({
                     "aria-label": "Report",
                     class: ["p-4 rounded-xl border", () => isUrgent() ? "border-rose-500" : "border-slate-300"]
                 },
                     p({ class: "mb-2 font-bold" }, "Monthly report"),
-                    button({
-                        "aria-pressed": () => String(isUrgent()),
-                        class: "px-3 py-1.5 rounded-lg bg-indigo-600 text-white"
-                    }, "Urgent").$onClick(() => isUrgent.update(value => !value))
+                    primaryButton({ "aria-pressed": () => String(isUrgent()), class: "font-bold" }, "Urgent")
+                        .$onClick(() => isUrgent.update(value => !value))
                 )
         }
     },
@@ -876,7 +890,7 @@ const API_ITEMS = [
         tag: "All builders",
         intro: "Every builder has these methods. Their values can be fixed, a signal, or a function.",
         methods: [
-            ["`.$class(classes)`", "Adds classes to an element already created, for example by a component. Otherwise, use the first argument."],
+            ["`.$class(classes)`", "Adds classes to an element already created, for example by a component. Otherwise, write them in the object."],
             ["`.$attr(name, value)`", "Sets any attribute of an element already created. `false`, `null`, and `undefined` remove it."],
             ["`.$style(property, value)`", "Sets an inline CSS property, including variables such as `--gap`."],
             ["`.$prop(name, value)`", "Sets a property, for what is not text: `tag(\"video\").$prop(\"srcObject\", stream)`. Most of all, it gives objects and lists to web components."],
@@ -932,14 +946,13 @@ const API_ITEMS = [
         tag: "Any element",
         intro: "Creates any element without a builder of its own, including SVG and web components. It has the shared methods and `.$append()`.",
         methods: [
-            ["`tag(\"fieldset\", ...children)`", "Creates a `<fieldset>`. Its attributes go after the name: `tag(\"fieldset\", { disabled: true }, ...children)`."],
+            ["`tag(\"video\", ...children)`", "Creates a `<video>`. Its attributes go after the name: `tag(\"video\", { controls: true }, ...children)`."],
             ["`tag(\"svg:a\", ...children)`", "Four elements exist in both HTML and SVG: `a`, `title`, `style`, and `script`. Inside an `<svg>`, write them with `svg:`."]
         ],
         example: {
             setup: ["const radius = signal(20);"],
             view: () =>
-                tag("fieldset",
-                    tag("legend", "Size"),
+                div(
                     input({ type: "range", "aria-label": "Size", max: 40 }).$bind(radius),
                     tag("svg", { viewBox: "0 0 80 80", class: "w-20 h-20 fill-indigo-600" }, tag("circle", { cx: 40, cy: 40, r: radius }))
                 )
@@ -993,7 +1006,7 @@ const API_ITEMS = [
     },
     {
         id: "api-containers",
-        title: "section, header, nav, main, aside, footer",
+        title: "section, article, header, nav, main, aside, footer, figure, figcaption",
         tag: "Container",
         intro: "Semantic containers. They work like `div()`.",
         methods: [
@@ -1002,9 +1015,13 @@ const API_ITEMS = [
         ],
         example: {
             view: () =>
-                section({ id: "release-notes", class: "space-y-2" },
+                article({ id: "release-notes", class: "space-y-2" },
                     header(h2({ class: "font-bold" }, "Release notes")),
                     p("Semantic elements help screen readers and search engines."),
+                    figure(
+                        pre({ class: "font-mono text-xs" }, "count.set(1);"),
+                        figcaption({ class: "text-xs" }, "A figure is an image, or code, with its text")
+                    ),
                     footer({ class: "text-xs text-slate-500 dark:text-slate-400" }, "Updated today")
                 )
         }
@@ -1025,17 +1042,21 @@ const API_ITEMS = [
     },
     {
         id: "api-typography",
-        title: "h1(text), h2(text), h3(text), h4(text), p(text)",
+        title: "h1, h2, h3, h4, p, small, em, hr, br",
         tag: "Typography",
         intro: "Creates heading `<h1>` to `<h4>` and paragraph `<p>` text elements.",
         methods: [
+            ["`small(...children)`, `em(...children)`", "A small print, and a text with emphasis."],
+            ["`hr()`, `br()`", "A line between two topics, and a line break. They have no children."],
             ["`.$class(classes)`", "Appends styling classes."]
         ],
         example: {
             view: () =>
                 div(
                     h1({ class: "text-3xl font-bold text-slate-900 dark:text-white" }, "Dashboard Overview"),
-                    p({ class: "text-slate-500 dark:text-slate-400 text-sm" }, "Welcome back to your workspace.")
+                    p({ class: "text-slate-500 dark:text-slate-400 text-sm" }, "Welcome back ", em("again"), " to your workspace."),
+                    hr({ class: "my-2 border-slate-200 dark:border-slate-700" }),
+                    small("Updated today", br(), "Next update tomorrow")
                 )
         }
     },
@@ -1114,11 +1135,12 @@ const API_ITEMS = [
         id: "api-input",
         title: "input()",
         tag: "Form Field",
-        intro: "Creates an `<input>` element . Its type, placeholder, and other attributes go in the object.",
+        intro: "Creates an `<input>` element. Its type, placeholder, and other attributes go in the object.",
         methods: [
-            ["`.$bind(signal)`", "Connects it with a signal in both directions: the field shows it, and what the user writes changes it. It keeps the type of the signal: a boolean is a checkbox, and a number stays a number, or `null` if the field is empty. It also works with radios: `input({ type: \"radio\" }).$value(\"m\").$bind(size)`."],
+            ["`.$bind(signal)`", "Connects it with a signal in both directions: the field shows it, and what the user writes changes it. It keeps the type of the signal: a boolean is a checkbox, and a number stays a number, or `null` if the field is empty. It also works with radios: `input({ type: \"radio\", value: \"m\" }).$bind(size)`."],
             ["`.$value(string)`", "Only shows a value, for example one that is changed in another way: `.$value(search).$onInput(e => router.setQuery({ q: e.target.value }))`. With a signal, the field always shows it: if a handler rejects what was typed, the field goes back."],
             ["`.$checked(boolean)`", "The same for a checkbox."],
+            ["`{ type: \"radio\", value: \"m\" }`", "The value that the user does not write is an attribute, next to its type: in radios, checkboxes, hidden fields, and buttons."],
             ["`.$onInput(handler)`, `.$onChange(handler)`", "Run while the user writes, and when they finish."]
         ],
         example: {
@@ -1136,12 +1158,13 @@ const API_ITEMS = [
     },
     {
         id: "api-select",
-        title: "select(...children), option(text), textarea()",
+        title: "select(...children), option(...children), textarea()",
         tag: "Form Field",
         intro: "Creates drop-down lists `<select>` with `<option>` children, and multi-line fields `<textarea>`.",
         methods: [
             ["`.$bind(signal)`", "Connects it with a signal in both directions, as in `input()`. It also works if the options are added later."],
-            ["`.$value(string)`", "Sets the selected option or the text, or the value of an `option()`."]
+            ["`.$value(string)`", "Sets the selected option or the text."],
+            ["`option({ value: \"design\" }, \"Design\")`", "The value of each option is an attribute. Without it, the value is its text."]
         ],
         example: {
             setup: ["const role = signal(\"design\");\nconst notes = signal(\"\");"],
@@ -1151,8 +1174,8 @@ const API_ITEMS = [
                         "aria-label": "Role",
                         class: "px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg"
                     },
-                        option("Engineering").$value("engineering"),
-                        option("Design").$value("design")
+                        option({ value: "engineering" }, "Engineering"),
+                        option({ value: "design" }, "Design")
                     ).$bind(role),
                     textarea({
                         placeholder: "Notes...",
@@ -1184,6 +1207,44 @@ const API_ITEMS = [
                     button({ class: "ml-2 px-3 py-2 rounded-lg bg-indigo-600 text-white" }, "Send"),
                     p({ class: "mt-2" }, "Sent: ", sentMessage)
                 ).$onSubmit(e => sentMessage.set(new FormData(e.target).get("message")))
+        }
+    },
+    {
+        id: "api-fieldset",
+        title: "fieldset(...children), legend(...children)",
+        tag: "Form Group",
+        intro: "Groups the fields that answer the same question, such as some radios. Screen readers read the `legend()` with them.",
+        methodsTitle: "Attributes",
+        methods: [
+            ["`{ disabled }`", "Disables all its fields at once: `fieldset({ disabled: isSaving }, ...children)`."]
+        ],
+        example: {
+            setup: ["const plan = signal(\"free\");", planOption],
+            view: () =>
+                fieldset(
+                    legend({ class: "font-bold" }, "Plan"),
+                    planOption("free", "Free"),
+                    planOption("team", "Team"),
+                    p({ class: "mt-2" }, "Chosen: ", plan)
+                )
+        }
+    },
+    {
+        id: "api-details",
+        title: "details(...children), summary(...children)",
+        tag: "Disclosure",
+        intro: "A part that the user opens and closes with its `summary()`, without code.",
+        methods: [
+            ["`{ open: true }`", "An attribute that shows it open."],
+            ["`{ name: \"faq\" }`", "An attribute: of those with the same name, only one is open at a time."],
+            ["`.$on(\"toggle\", handler)`", "Runs when it opens or closes. `event.target.open` tells which."]
+        ],
+        example: {
+            view: () =>
+                details(
+                    summary({ class: "cursor-pointer font-bold" }, "Does it need a build step?"),
+                    p({ class: "mt-1" }, "No. Load one file and write your app.")
+                )
         }
     },
     {
@@ -1229,13 +1290,14 @@ const API_ITEMS = [
     },
     {
         id: "api-table",
-        title: "table, thead, tbody, tr, th, td",
+        title: "table, caption, thead, tbody, tfoot, tr, th, td",
         tag: "Tabular Data",
         intro: "Complete set of builders for semantic HTML tables.",
         methodsTitle: "Functions",
         methods: [
             ["`table(...children)`", "Wraps table structure."],
-            ["`thead(...children)` & `tbody(...children)`", "Table partitions."],
+            ["`caption(...children)`", "The title of the table. It is its first child."],
+            ["`thead(...children)`, `tbody(...children)`, `tfoot(...children)`", "Table partitions."],
             ["`tr(...children)`", "Table rows."],
             ["`th(text)`", "Header cell."],
             ["`td(...children)`", "Content cell accepting multiple elements or text. `td({ colspan: 3 }, ...children)` takes several columns."]
@@ -1243,12 +1305,16 @@ const API_ITEMS = [
         example: {
             view: () =>
                 table({ class: "w-full text-left border-collapse" },
+                    caption({ class: "text-left font-bold" }, "Team"),
                     thead(
                         tr(th("ID"), th("Name"), th("Role"))
                     ),
                     tbody(
                         tr(td("1"), td("Alice"), td("Engineering")),
                         tr(td("2"), td("Bob"), td("Design"))
+                    ),
+                    tfoot(
+                        tr(td({ colspan: 3 }, "2 members"))
                     )
                 )
         }
@@ -1925,8 +1991,8 @@ function functionList(file) {
     const isOpen = signal(false);
     const functions = resource(() => isOpen() && file, readFunctions);
 
-    return tag("details", { class: `p-4 ${CARD} ${CARD_BORDER}` },
-        tag("summary", { class: "cursor-pointer font-mono text-sm font-bold text-slate-700 dark:text-slate-200" }, file),
+    return details({ class: `p-4 ${CARD} ${CARD_BORDER}` },
+        summary({ class: "cursor-pointer font-mono text-sm font-bold text-slate-700 dark:text-slate-200" }, file),
         p({ class: "mt-2 text-sm text-slate-500 dark:text-slate-400" }, () => functions.error() ? `It could not be read: ${functions.error().message}` : functions.isLoading() && "Loading..."),
         ul({ class: "mt-2 text-xs text-slate-700 dark:text-slate-300 break-words space-y-1.5 pl-3 border-l-2 border-indigo-200 dark:border-indigo-900/60" }, each(() => functions() ?? [], "name", item => li(
             code({ class: "font-bold" }, item.name, "()"), " — ", span({ class: "whitespace-pre-line" }, item.text)
@@ -1998,7 +2064,7 @@ function apiReference() {
     return section({ id: "api-reference", class: "scroll-mt-24 space-y-12" },
         div({ class: "border-b border-slate-200 dark:border-slate-800 pb-6" },
             sectionTitle("API Reference", "Element Builders & Methods"),
-            p({ class: "text-sm text-slate-500 dark:text-slate-400 mt-2" }, "Every builder returns a real DOM element with methods that return the element itself. It receives its classes and attributes first, which are optional, and then its children."),
+            p({ class: "text-sm text-slate-500 dark:text-slate-400 mt-2" }, "Every builder returns a real DOM element with methods that return the element itself. It receives its classes and attributes first, which are optional, and then its children. Your own components can do the same."),
             p({ class: "text-sm text-slate-500 dark:text-slate-400 mt-2" }, withCode("All builders have the shared methods below. All except `input()`, `textarea()`, and `img()` have `.$append()`. Children can be elements, text, numbers, arrays, signals, or functions; `null`, `undefined`, and booleans are skipped."))
         ),
         API_ITEMS.map(apiCard)
@@ -2165,7 +2231,7 @@ function highlightCode(raw) {
         { type: 'tag',  regex: /<!DOCTYPE\s+\w+>|<\/?[a-zA-Z][\w-]*(?:\s+[^>]*?)?\/?>/ },
         { type: 'kw',   regex: /\b(?:function|return|let|const|var|if|else|for|typeof|new|async|await|import|export|from)\b/ },
         { type: 'num',  regex: /\b\d+\b/ },
-        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup|tag|resource|action|createRouter|guard|refresh|clearCache|createForm|virtualList|openDialog|lazy|pagedResource|storedSignal|liveSignal|whenLoaded|onRequestError|setRequestDefaults|mountTest)\b|\$(?:class|append|style|attr|on|animate|onClick|onSubmit|onInput|onChange|onKeyDown|bind|field|form|value|checked)\b/ }
+        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|fieldset|legend|details|summary|article|figure|figcaption|small|em|hr|br|caption|tfoot|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup|tag|resource|action|createRouter|guard|refresh|clearCache|createForm|virtualList|openDialog|lazy|pagedResource|storedSignal|liveSignal|whenLoaded|onRequestError|setRequestDefaults|mountTest)\b|\$(?:class|append|style|attr|on|animate|onClick|onSubmit|onInput|onChange|onKeyDown|bind|field|form|error|prop|value|checked)\b/ }
     ];
 
     const masterRegex = new RegExp(tokens.map(t => "(" + t.regex.source + ")").join("|"), "g");

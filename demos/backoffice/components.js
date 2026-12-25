@@ -16,21 +16,11 @@ export const mutedClass = "text-sm text-slate-500 dark:text-slate-400";
 const priceFormat = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 export const formatPrice = (price) => priceFormat.format(price);
 
-export function primaryButton(text) {
-    return button({ class: primaryClass }, text);
-}
-
-export function secondaryButton(text) {
-    return button({ class: secondaryClass }, text);
-}
-
-export function primaryLink(text, url) {
-    return a({ href: url, class: primaryClass }, text);
-}
-
-export function secondaryLink(text, url) {
-    return a({ href: url, class: secondaryClass }, text);
-}
+// They accept the same as the builder that they wrap: primaryButton({ disabled: true }, "Save")
+export const primaryButton = (...content) => button({ class: primaryClass }, ...content);
+export const secondaryButton = (...content) => button({ class: secondaryClass }, ...content);
+export const primaryLink = (...content) => a({ class: primaryClass }, ...content);
+export const secondaryLink = (...content) => a({ class: secondaryClass }, ...content);
 
 // The heading of a screen, which is also the title of the page
 export function pageTitle(text, ...actions) {
@@ -42,9 +32,10 @@ export function pageTitle(text, ...actions) {
     );
 }
 
-export function card(...children) {
-    return div({ class: "p-6 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800" }, ...children);
-}
+export const card = (...content) => div({ class: "p-6 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800" }, ...content);
+
+// The error of a field, of a row or of a whole list. It is hidden while there is none
+export const fieldError = (form, name) => p({ class: "mt-1 text-sm text-rose-700 dark:text-rose-300" }).$error(form, name);
 
 export function errorMessage(getError, ...actions) {
     return when(getError, error => div({ class: "flex flex-wrap items-center justify-between gap-3 mb-4 px-4 py-3 text-sm rounded-lg text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50" },
@@ -75,16 +66,13 @@ export function confirmLeave(form) {
 
 // A field of a form made with createForm(), with its error below
 export function formField(form, name, text, control) {
-    const errorId = `${name}-error`;
-    const error = form.error(name);
-
     return div(
         label({ class: "block" },
             span({ class: "block mb-1 text-sm font-medium" }, text),
-            control.$field(form, name).$attr("aria-describedby", () => error() ? errorId : null).$class(fieldClass)
+            control.$field(form, name).$class(fieldClass)
         ),
         p({ role: "status", class: mutedClass }, () => form.isChecking(name) && "Checking…"),
-        when(error, () => p({ id: errorId, class: "mt-1 text-sm text-rose-700 dark:text-rose-300" }, error))
+        fieldError(form, name)
     );
 }
 

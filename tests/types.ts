@@ -52,6 +52,33 @@ input().$bind(computed(() => 1));
 // @ts-expect-error -- it is an attribute: a({ href: "/" })
 a("Home").$href("/");
 
+const primary = (...content: Parameters<typeof button>) => button({ class: "px-3" }, ...content);
+const danger = (...content: Parameters<typeof button>) => primary({ class: "bg-red-600" }, ...content);
+danger({ disabled: () => users().length > 0 }, "Delete ", strong("now")).$onClick(event => event.clientX);
+danger("Delete");
+div({ class: "a" }, { id: "b" }, "x", ...["y"].map(text => p(text)));
+input({ class: "a" }, { type: "radio", value: "a" }).$bind(signal("a"));
+input({ type: "hidden", value: () => users().length });
+select(option({ value: 1 }, "One"), option("Two"));
+fieldset({ disabled: true }, legend("Size")).disabled.valueOf();
+details({ open: true, name: "faq" }, summary("More")).$on("toggle", () => {}).open.valueOf();
+figure(img({ class: "a" }, { alt: "" }), figcaption("x", br({ class: "b" })), hr());
+
+// @ts-expect-error -- it is a method: $onClick()
+danger({ onclick: () => {} }, "Delete");
+// @ts-expect-error -- it is a method: $style()
+div({ class: "a" }, { style: "color: red" }, "x");
+// @ts-expect-error -- attributes go before the content
+div("x", { id: "a" });
+// @ts-expect-error -- the user writes it: $value()
+input({ type: "text", value: "a" });
+// @ts-expect-error -- the user writes it: $value()
+input({ value: "a" });
+// @ts-expect-error -- it is an attribute: option({ value: "a" }, "A")
+option("A").$value("a");
+// @ts-expect-error -- it has no content
+br("x");
+
 // --- Changing a signal ---
 
 users.change((list) => { list[0].name = "Eva"; list.push({ id: 2, name: "Ana", length: 1, active: true, boss: null }); });
@@ -130,6 +157,10 @@ const member = createForm({
 });
 form(input().$field(member, "name"), tag("name-picker").$field(member, "name", { event: "pick" })).$form(member);
 setRequestDefaults({ retries: 2, shouldRetry: error => error.name === "TimeoutError" });
+
+p({ class: "red" }).$error(member, "name").$class("bold");
+// @ts-expect-error -- it needs the form, not its error
+p().$error(member.error("name"));
 
 // @ts-expect-error -- only what concerns requests
 setRequestDefaults({ keepFresh: true });

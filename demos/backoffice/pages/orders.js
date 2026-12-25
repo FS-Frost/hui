@@ -26,7 +26,7 @@ export function ordersPage() {
     });
 
     return [
-        pageTitle("Orders", when(canEdit, () => primaryLink("New order", router.href("/orders/new")))),
+        pageTitle("Orders", when(canEdit, () => primaryLink({ href: router.href("/orders/new") }, "New order"))),
         loaded(orders, () => ul({ class: "bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-200 dark:divide-slate-800" }, each(orders, "id", orderRow)))
     ];
 }
