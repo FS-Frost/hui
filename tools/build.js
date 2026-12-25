@@ -3,7 +3,7 @@
 import path from "node:path";
 
 const SOURCE = path.join(import.meta.dir, "../src");
-const APP_FILES = ["hui", "hui-data", "hui-router", "hui-forms", "hui-list", "hui-dialog", "hui-element"]; // Without the ones for tests and development
+const APP_FILES = ["hui", "hui-data", "hui-router", "hui-forms", "hui-list", "hui-dialog", "hui-popover", "hui-element"]; // Without the ones for tests and development
 const LICENSE = "// hui: https://github.com/FS-Frost/hui\n";
 
 // Compresses some code that imports the files of src/

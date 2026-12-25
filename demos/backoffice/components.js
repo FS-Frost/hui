@@ -2,6 +2,7 @@
 import { a, button, dialog, div, h1, h2, label, onCleanup, p, signal, span, when } from "../../src/hui.module.js";
 import { whenLoaded } from "../../src/hui-data.module.js";
 import { openDialog } from "../../src/hui-dialog.module.js";
+import { menu, popover } from "../../src/hui-popover.module.js";
 import { router } from "./router.js";
 
 const LOADING_DELAY = 200; // Milliseconds
@@ -43,6 +44,18 @@ export function errorMessage(getError, ...actions) {
         ...actions
     ));
 }
+
+// What opens next to a button. Its margin is the distance to it
+const floatingClass = "m-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 shadow-lg";
+const itemClass = "block w-full px-4 py-2 text-sm text-left cursor-pointer focus:outline-none focus:bg-slate-100 dark:focus:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800";
+
+export const menuItem = (...content) => button({ class: itemClass }, ...content);
+
+export function actionsMenu(opener, ...items) {
+    return menu(opener, () => div({ class: `${floatingClass} min-w-48 py-1` }, ...items.map(item => item())), { align: "end" });
+}
+
+export const panel = (opener, view) => popover(opener, close => div({ class: `${floatingClass} p-4` }, view(close)), { align: "end" });
 
 // Asks before something that cannot be undone. Returns true if the user accepts
 export function confirmDialog(title, text, acceptText) {

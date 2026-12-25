@@ -7,13 +7,16 @@
 /// <reference path="./hui-forms.js" />
 /// <reference path="./hui-list.js" />
 /// <reference path="./hui-dialog.js" />
+/// <reference path="./hui-popover.js" />
 /// <reference path="./hui-element.js" />
 /// <reference path="./hui-test.js" />
 
 declare var hui: ReturnType<typeof createHui> & ReturnType<typeof createHuiData> & ReturnType<typeof createHuiRouter> & ReturnType<typeof createHuiForms>
-    & ReturnType<typeof createHuiList> & ReturnType<typeof createHuiDialog> & ReturnType<typeof createHuiElement> & ReturnType<typeof createHuiTest>;
+    & ReturnType<typeof createHuiList> & ReturnType<typeof createHuiDialog> & ReturnType<typeof createHuiPopover> & ReturnType<typeof createHuiElement> & ReturnType<typeof createHuiTest>;
 
 declare var guard: ReturnType<typeof createHui>["guard"];
+declare var listen: ReturnType<typeof createHui>["listen"];
+declare var mediaSignal: ReturnType<typeof createHui>["mediaSignal"];
 declare var fieldset: ReturnType<typeof createHui>["fieldset"];
 declare var legend: ReturnType<typeof createHui>["legend"];
 declare var details: ReturnType<typeof createHui>["details"];
@@ -41,5 +44,7 @@ declare var lazy: ReturnType<typeof createHuiRouter>["lazy"];
 declare var createForm: ReturnType<typeof createHuiForms>["createForm"];
 declare var virtualList: ReturnType<typeof createHuiList>["virtualList"];
 declare var openDialog: ReturnType<typeof createHuiDialog>["openDialog"];
+declare var menu: ReturnType<typeof createHuiPopover>["menu"];
+declare var popover: ReturnType<typeof createHuiPopover>["popover"];
 declare var defineElement: ReturnType<typeof createHuiElement>["defineElement"];
 declare var mountTest: ReturnType<typeof createHuiTest>["mountTest"];

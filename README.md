@@ -14,7 +14,7 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 - **Fluent DOM Builder API**: Compose UIs declaratively with classes and attributes first, then the children, and chained methods for the rest (`.$onClick()`, `.$value()`, etc.).
 - **Signals**: Keep your state in `signal()` and only the parts of the page that read it change. Focus, scroll, and open dialogs are kept.
 - **Scripts or modules**: Load `hui.js` with a plain `<script>`, or import from `hui.module.js` in larger apps.
-- **Ready to grow**: Optional files add routes with clean addresses (`hui-router.js`), data loading (`hui-data.js`), forms (`hui-forms.js`), long lists (`hui-list.js`), dialogs (`hui-dialog.js`), and your own HTML tags (`hui-element.js`), also on static hosts such as GitHub Pages.
+- **Ready to grow**: Optional files add routes with clean addresses (`hui-router.js`), data loading (`hui-data.js`), forms (`hui-forms.js`), long lists (`hui-list.js`), dialogs (`hui-dialog.js`), menus and panels (`hui-popover.js`), and your own HTML tags (`hui-element.js`), also on static hosts such as GitHub Pages.
 - **Tools included**: Test your components with `hui-test.js`, and see what changes in the page with the panel of `hui-dev.js`.
 - **Typed**: JSDoc types give autocompletion and error checking in the editor, without TypeScript files.
 - **Zero Dependencies**: Core framework has no external dependencies. Demos use Tailwind CSS (via Tailwind Play CDN) for styling.
@@ -29,6 +29,8 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 | `computed(calculate)` | A value calculated from signals. |
 | `effect(run)` | Runs now, and again when the signals it reads change. Returns a function that stops it. |
 | `onCleanup(cleanup)` | Runs when the component is removed, or before the effect runs again. |
+| `listen(window, "keydown", handler)` | Listens to `window`, `document`, or anything else that is not an element of the component, and stops when the component is removed. Returns a function that stops it before. |
+| `mediaSignal("(max-width: 600px)")` | A signal that is `true` while the page meets a media query. |
 | `untracked(read)` | Reads signals without subscribing. |
 | `flushUpdates()` | Applies pending changes now instead of right after the current code. |
 
@@ -78,6 +80,15 @@ The demos and the [documentation](https://fs-frost.github.io/hui/docs.html) are 
 | Function | Description |
 |---|---|
 | `openDialog(view)` | Opens a dialog and waits for its answer: `if (await openDialog(close => ...)) remove.run(id)`. Escape, or leaving the screen, answers `undefined`. The texts and styles are yours. |
+
+### Menus and panels (`hui-popover.js`)
+
+| Function | Description |
+|---|---|
+| `menu(button("Actions"), view, { align })` | Makes a button open a list of actions, which closes when one is chosen: `menu(button("Actions"), () => [button("Edit").$onClick(edit), button("Delete").$onClick(remove)])`. The arrows move through it. |
+| `popover(button("Filters"), close => view, { align })` | Makes a button open a panel with any content, which stays open while it is used. |
+
+Both return the same button, and close with Escape, a click outside, or when the screen changes. The styles are yours. They need Chrome or Edge 114, Safari 17, or Firefox 125.
 
 ### Web components (`hui-element.js`)
 

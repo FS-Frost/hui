@@ -137,6 +137,18 @@
  */
 
 /**
+ * The type of an event, from what sends it and its name. Those of custom events are not known.
+ * @template T, K
+ * @typedef {T extends Window ? EventOf<WindowEventMap, K> : T extends Document ? EventOf<DocumentEventMap, K> : T extends MediaQueryList ? EventOf<MediaQueryListEventMap, K> : T extends HTMLElement ? EventOf<HTMLElementEventMap, K> : any} EventFrom
+ */
+
+/**
+ * The type of an event, from the list of events of what sends it.
+ * @template M, K
+ * @typedef {K extends keyof M ? M[K] : any} EventOf
+ */
+
+/**
  * The animations of an element. The classes are yours, and hui only decides when to add and remove them.
  * @typedef {Object} AnimationClasses
  * @property {string} [enter] - Added when it appears, and removed when its animation ends.
@@ -691,6 +703,38 @@ function createHui() {
     function onCleanup(cleanup) {
         if (!currentOwner) throw new Error("hui: onCleanup() must be called inside a component or an effect");
         currentOwner.cleanups.push(cleanup);
+    }
+
+    /**
+     * Listens to something that is not an element of the component, such as window or document. For an element, use $on().
+     * In a component or an effect, it stops with it. Anywhere else, also after an "await", it listens until the returned function is called.
+     * @template {EventTarget} T
+     * @template {string} K
+     * @param {T} target
+     * @param {K} event - Such as "keydown" or "resize".
+     * @param {(event: EventFrom<T, K>) => void} handler
+     * @param {AddEventListenerOptions} [options] - The ones of addEventListener().
+     * @returns {() => void} Stops listening.
+     */
+    function listen(target, event, handler, options) {
+        const listener = /** @type {EventListener} */ (handler);
+        target.addEventListener(event, listener, options);
+        const stop = () => target.removeEventListener(event, listener, options);
+        currentOwner?.cleanups.push(stop);
+        return stop;
+    }
+
+    /**
+     * A signal that tells if the page meets a media query, such as a narrow window or the dark theme of the system.
+     * @param {string} query - As in CSS, with its parentheses: "(max-width: 600px)".
+     * @returns {ReadonlySignal<boolean>}
+     */
+    function mediaSignal(query) {
+        const media = window.matchMedia(query);
+        if (media.media === "not all" && query.trim() !== "not all") warn(`hui: mediaSignal("${query}") is not a valid query, so it is always false. It needs parentheses, such as "(max-width: 600px)"`);
+        const matches = signal(media.matches);
+        listen(media, "change", () => matches.set(media.matches));
+        return computed(matches);
     }
 
     /**
@@ -2662,7 +2706,7 @@ function createHui() {
 
     const publicNames = {
         signal, computed, effect, onCleanup, untracked, flushUpdates, each, when, newApp,
-        tag, guard,
+        tag, guard, listen, mediaSignal,
         div, header, nav, main, section, aside, footer, ul, ol,
         li, pre, code, strong, span, h1, h2, h3, h4,
         p, a, img, button, form, label, input, textarea, select,
@@ -2695,6 +2739,6 @@ var {
 } = /** @type {ReturnType<typeof createHui>} */ (/** @type {any} */ (globalThis).hui);
 
 // Not var, so that a script can declare these names for itself
-for (const name of ["guard", "fieldset", "legend", "details", "summary", "article", "figure", "figcaption", "small", "em", "hr", "br", "caption", "tfoot"]) {
+for (const name of ["guard", "listen", "mediaSignal", "fieldset", "legend", "details", "summary", "article", "figure", "figcaption", "small", "em", "hr", "br", "caption", "tfoot"]) {
     /** @type {any} */ (globalThis)[name] = /** @type {any} */ (globalThis).hui[name];
 }

@@ -12,7 +12,7 @@
             document.documentElement.classList.toggle("dark", theme === "dark" || (theme === "system" && prefersDark));
         </script>
         <script type="module">
-            // The panel of hui-dev.js is only for this demo: its button is in the top bar
+            // The panel of hui-dev.js is only for this demo: its button is in the menu of the account
             await import("../devMode.js");
             if (globalThis.devMode.isOn) await import("../../src/hui-dev.module.js");
             import("./main.js");

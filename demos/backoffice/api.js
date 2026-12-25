@@ -83,9 +83,12 @@ async function send(getResult, abortSignal) {
     return structuredClone(getResult());
 }
 
-export function searchUsers(text, abortSignal) {
+// With no roles, users of any role
+export function searchUsers({ text, roles }, abortSignal) {
     const query = text.trim().toLowerCase();
-    return send(() => users.filter(({ name, mail }) => `${name} ${mail}`.toLowerCase().includes(query)), abortSignal);
+    return send(() => users.filter(({ name, mail, role }) =>
+        `${name} ${mail}`.toLowerCase().includes(query) && (roles.length === 0 || roles.includes(role))
+    ), abortSignal);
 }
 
 export function getUser(id, abortSignal) {

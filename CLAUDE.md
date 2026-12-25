@@ -16,6 +16,7 @@ Reactive HTML UI framework for simple web applications.
 - `src/hui-forms.js`: Optional. `createForm()`, connected with `.$field(form, name)`: values, errors, saving, lists of rows and checks with the server.
 - `src/hui-list.js`: Optional. `virtualList()`, for lists of thousands of rows of the same height.
 - `src/hui-dialog.js`: Optional. `openDialog()`: opens a dialog and waits for its answer. `hui-router.js` sends the event `hui-navigate` to close it when the screen changes.
+- `src/hui-popover.js`: Optional. `menu()` and `popover()`: a button that opens a list of actions, or a panel, next to it. They also close with `hui-navigate`.
 - `src/hui-element.js`: Optional. `defineElement()`: turns a component into an HTML tag (web component) for any page.
 - `src/hui-test.js`: Optional. `mountTest()`, to test components as a person would use them.
 - `src/hui-dev.js`: Only for development. A panel with what changes in the page. It only shows what happens: it never changes how the app behaves. The core and the optional files report to it through `setInspector()`, without new public names, and must cost nothing without it.
@@ -75,6 +76,8 @@ Reactive HTML UI framework for simple web applications.
 - Pass signals or functions to builders (`p(count)`), not their values (`p(count())`), when they must update.
 - Web components: attributes go in the object, as in any element, and objects and lists go with `$prop(name, value)`. The ones created with hui (`defineElement()`, in the optional `src/hui-element.js`) use the styles of the page, unless they ask for `{ shadow: true }`.
 - Types check the params of the routes, but not the addresses of `router.href()` and `router.navigate()`, which are plain text.
+- What floats next to a button wraps it, and returns the same button: `menu(button("Actions"), view)` for a list of actions, `popover(button("Filters"), view)` for any other content. They use the popover of the browser, not a `z-index`, and the app writes their design.
+- To listen to `window` or `document`, use `listen(target, event, handler)`, which stops with its component. In an element, `$on()`.
 
 ## Assistant Rules
 - NEVER scan `node_modules`, `build` or `.git`.

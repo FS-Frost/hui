@@ -1,9 +1,9 @@
 // A small system with several screens, built with hui and its optional files. Its API is simulated in api.js.
-import { a, button, div, header, main, nav, newApp, span, strong, when } from "../../src/hui.module.js";
+import { a, button, div, header, main, nav, newApp, strong, when } from "../../src/hui.module.js";
 import { onRequestError, setRequestDefaults } from "../../src/hui-data.module.js";
 import { isSessionError, isTemporary } from "./api.js";
-import { loadingBar } from "./components.js";
-import { devModeButton } from "./devModeButton.js";
+import { actionsMenu, loadingBar, menuItem } from "./components.js";
+import { devModeItem } from "./devModeItem.js";
 import { router } from "./router.js";
 import { logOut, session } from "./session.js";
 
@@ -22,17 +22,21 @@ function demosLink() {
     }, "All demos");
 }
 
+function accountMenu() {
+    return actionsMenu(
+        button({ class: `${linkClass} cursor-pointer` }, () => session()?.name, " ▾"),
+        devModeItem,
+        () => menuItem("Log out").$onClick(() => logOut())
+    );
+}
+
 function topBar() {
     return header({ class: "flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800" },
         div({ class: "flex flex-wrap items-center gap-x-6 gap-y-2" },
             strong("hui backoffice"),
             nav({ class: "flex flex-wrap gap-x-4 gap-y-2" }, navLink("Home", "/"), navLink("Users", "/users"), navLink("Orders", "/orders"), navLink("Activity", "/activity"), demosLink())
         ),
-        div({ class: "flex flex-wrap items-center gap-x-4 gap-y-2" },
-            devModeButton(linkClass),
-            span({ class: "text-sm font-medium" }, () => session()?.name),
-            button({ class: `${linkClass} cursor-pointer text-slate-500 dark:text-slate-400` }, "Log out").$onClick(() => logOut())
-        )
+        accountMenu()
     );
 }
 

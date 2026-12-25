@@ -44,6 +44,34 @@ defineElement("like-button", { likes: 0, label: "Like" }, ({ likes, label }, hos
 const isUrgent = signal(false);
 const isLocked = signal(false);
 
+const lastAction = signal("none");
+const sizes = signal({ small: true, large: false });
+
+function actionButton(text) {
+    return button({ class: "px-3 py-1.5 text-left rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 focus:bg-slate-100 dark:focus:bg-slate-700" }, text)
+        .$onClick(() => lastAction.set(text));
+}
+
+function sizeFilter(name) {
+    return label({ class: "flex gap-2" },
+        input({ type: "checkbox" })
+            .$checked(() => sizes()[name])
+            .$onChange(event => sizes.change(draft => { draft[name] = event.target.checked; })),
+        name
+    );
+}
+
+const pressedKey = signal("none");
+
+function keyboardStatus() {
+    const isNarrow = mediaSignal("(max-width: 640px)");
+    listen(window, "keydown", event => pressedKey.set(event.key));
+
+    return p("Last key: ", pressedKey, ". The window is ", () => isNarrow() ? "narrow" : "wide");
+}
+
+const isListening = signal(false);
+
 // The example of web components. Without a connection, their elements stay empty
 const LIBRARY = "https://cdn.jsdelivr.net/npm/@awesome.me/webawesome@3.16.0/dist-cdn/components";
 for (const file of ["rating/rating.js", "color-picker/color-picker.js"]) import(`${LIBRARY}/${file}`).catch(console.warn);
@@ -255,6 +283,7 @@ const NAV_GROUPS = [
         links: [
             { id: "api-signal", text: "signal(), computed()", terms: "signal computed peek set update untracked" },
             { id: "api-effect", text: "effect(), onCleanup()", terms: "effect onCleanup flushUpdates" },
+            { id: "api-listen", text: "listen(), mediaSignal()", terms: "listen mediaSignal window document keydown resize scroll online shortcut media query responsive dark addEventListener events" },
             { id: "api-each", text: "each(), when()", terms: "each when lists conditions" },
             { id: "api-guard", text: "guard()", terms: "guard errors fallback retry" },
             { id: "api-resource", text: "resource(), refresh()", terms: "resource hui-data timeout load fetch isLoading isRetrying error reload cache retries refresh clearCache setRequestDefaults defaults" },
@@ -269,6 +298,7 @@ const NAV_GROUPS = [
             { id: "api-form-rows", text: "Rows, radios, files & checks", terms: "list each add moveTo reorder remove rows radio file upload check isChecking async validation server createForm hui-forms" },
             { id: "api-list", text: "virtualList()", terms: "virtualList hui-list long lists rows scroll performance" },
             { id: "api-open-dialog", text: "openDialog()", terms: "openDialog hui-dialog modal confirm ask answer escape" },
+            { id: "api-popover", text: "menu(), popover()", terms: "menu popover hui-popover dropdown panel filters actions floating align escape arrows" },
             { id: "api-define-element", text: "defineElement()", terms: "defineElement hui-element web components custom elements tag shadow slot react wordpress embed" },
             { id: "api-lazy", text: "lazy()", terms: "lazy hui-router import download on demand isLoading" },
             { id: "api-test", text: "mountTest()", terms: "mountTest hui-test testing click type waitFor find field" },
@@ -343,7 +373,7 @@ const API_ITEMS = [
         tag: "Side effects",
         tagClasses: CORE_TAG,
         borderClasses: CORE_BORDER,
-        intro: "Use an effect for work outside the page content, such as saving to `localStorage`. Use `onCleanup()` to stop timers and listeners.",
+        intro: "Use an effect for work outside the page content, such as saving to `localStorage`. Use `onCleanup()` to stop timers and connections.",
         methodsTitle: "Functions",
         methods: [
             ["`effect(run)`", "Runs now, and again when the signals it reads change. Returns a function that stops it."],
@@ -358,6 +388,30 @@ const API_ITEMS = [
                     button({ class: "px-3 py-1.5 rounded-lg bg-indigo-600 text-white" }, () => isClockVisible() ? "Stop" : "Start")
                         .$onClick(() => isClockVisible.update(isVisible => !isVisible)),
                     when(isClockVisible, clock)
+                )
+        }
+    },
+    {
+        id: "api-listen",
+        title: "listen(target, event, handler), mediaSignal(query)",
+        tag: "Events of the page",
+        tagClasses: CORE_TAG,
+        borderClasses: CORE_BORDER,
+        intro: "For what happens outside your elements: keys, the size of the window, or the connection. They stop on their own when the component is removed. In an element, use its methods, such as `.$onClick()` or `.$on()`.",
+        methodsTitle: "Functions",
+        methods: [
+            ["`listen(window, \"keydown\", handler)`", "Listens to `window`, `document`, or anything else that sends events. It returns a function that stops it before."],
+            ["`{ capture, passive, once }`", "The options of `addEventListener()`, as the fourth value."],
+            ["`mediaSignal(\"(max-width: 600px)\")`", "A signal that is `true` while the page meets a media query of CSS: `when(isNarrow, menuButton, sidebar)`. For a change of styles, CSS is enough."],
+            ["`Where to call them`", "In the component. In your main file they last as long as the page. After an `await`, or in a click, they have no component: `listen()` goes on until you call what it returned."]
+        ],
+        example: {
+            setup: ["const pressedKey = signal(\"none\");", keyboardStatus, "const isListening = signal(false);"],
+            view: () =>
+                div(
+                    button({ class: "px-3 py-1.5 rounded-lg bg-indigo-600 text-white" }, () => isListening() ? "Stop" : "Listen to the keyboard")
+                        .$onClick(() => isListening.update(value => !value)),
+                    when(isListening, keyboardStatus)
                 )
         }
     },
@@ -762,6 +816,47 @@ const API_ITEMS = [
                 div(
                     button({ class: "px-3 py-1.5 rounded-lg bg-rose-600 text-white" }, "Delete").$onClick(askToDelete),
                     p({ class: "mt-2" }, "Last answer: ", lastAnswer)
+                )
+        }
+    },
+    {
+        id: "api-popover",
+        title: "menu(button, view, options), popover(button, view, options)",
+        tag: "hui-popover.js",
+        tagClasses: CORE_TAG,
+        borderClasses: CORE_BORDER,
+        intro: "They make a button open something next to it, over the page, and return the same button. `menu()` is for a list of actions, and `popover()` for any other content, such as filters. hui adds no texts or styles: they are yours. Load `hui-popover.js` after `hui.js` to use them.",
+        methodsTitle: "How to use them",
+        methods: [
+            ["`menu(button, view)`", "Its buttons and links are the actions. It closes when one is chosen. The arrows, Home, and End move through them, and the arrow down opens it. An action with `\"aria-disabled\": \"true\"` does not close it."],
+            ["`popover(button, close => ...)`", "It stays open while it is used, and Tab moves through it. Call `close()` to close it from the inside. To choose where the focus starts: `input({ autofocus: true })`."],
+            ["`view`", "Returns the content, or a `div()` with its classes. It runs each time that it opens: what must last goes in a signal outside."],
+            ["What closes them", "Their button, Escape, a click outside, removing the component of the button, and going to another screen of the router. If the focus was inside, it goes back to the button."],
+            ["Their place", "Below the button, or above if there is more room, and always inside the window. `{ align: \"end\" }` aligns them with the end of the button. Their margin is the distance to it: `class: \"m-1\"`."],
+            ["Their name", "Screen readers use the text of the button. To give another one: `div({ \"aria-label\": \"Filters\" }, ...)`."],
+            ["Inside a dialog", "They work, and the dialog stays open."],
+            ["Styles of the browser", "It gives them a border, some padding, and a background, which your classes replace. They do not need a `z-index`."],
+            ["Browsers", "They need Chrome or Edge 114, Safari 17, or Firefox 125. The rest of hui also works in older ones."]
+        ],
+        example: {
+            setup: ["const lastAction = signal(\"none\");\nconst sizes = signal({ small: true, large: false });", actionButton, sizeFilter],
+            view: () =>
+                div(
+                    div({ class: "flex gap-2" },
+                        menu(button({ class: "px-3 py-1.5 rounded-lg bg-indigo-600 text-white" }, "Actions"), () =>
+                            div({ class: "m-1 p-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 shadow-lg" },
+                                div({ role: "none", class: "flex flex-col w-36" }, actionButton("Edit"), actionButton("Duplicate"), actionButton("Delete"))
+                            )
+                        ),
+                        popover(button({ class: "px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600" }, "Sizes"), close =>
+                            div({ class: "m-1 p-3 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 shadow-lg" },
+                                sizeFilter("small"),
+                                sizeFilter("large"),
+                                button({ class: "mt-2 text-indigo-600 dark:text-indigo-400 underline" }, "Done").$onClick(close)
+                            )
+                        )
+                    ),
+                    p({ class: "mt-2" }, "Last action: ", lastAction, ". Sizes: ", () => Object.keys(sizes()).filter(name => sizes()[name]).join(", ") || "none")
                 )
         }
     },
@@ -1440,7 +1535,7 @@ const THEMES = {
 const apiFilter = signal("");
 const activeSectionId = signal("introduction");
 const theme = signal(readTheme());
-const isSystemDark = signal(false);
+const isSystemDark = mediaSignal("(prefers-color-scheme: dark)");
 
 function readTheme() {
     const saved = localStorage.getItem(THEME_KEY);
@@ -1975,7 +2070,7 @@ import { newApp } from "./hui.module.js";`, "main.js")),
     );
 }
 
-const SOURCE_FILES = ["hui.js", "hui-data.js", "hui-router.js", "hui-forms.js", "hui-list.js", "hui-dialog.js", "hui-element.js", "hui-test.js", "hui-dev.js"];
+const SOURCE_FILES = ["hui.js", "hui-data.js", "hui-router.js", "hui-forms.js", "hui-list.js", "hui-dialog.js", "hui-popover.js", "hui-element.js", "hui-test.js", "hui-dev.js"];
 
 // The comment above each function of a file, without its @param and similar lines
 async function readFunctions(file) {
@@ -2236,7 +2331,7 @@ function highlightCode(raw) {
         { type: 'tag',  regex: /<!DOCTYPE\s+\w+>|<\/?[a-zA-Z][\w-]*(?:\s+[^>]*?)?\/?>/ },
         { type: 'kw',   regex: /\b(?:function|return|let|const|var|if|else|for|typeof|new|async|await|import|export|from)\b/ },
         { type: 'num',  regex: /\b\d+\b/ },
-        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|fieldset|legend|details|summary|article|figure|figcaption|small|em|hr|br|caption|tfoot|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup|tag|resource|action|createRouter|guard|refresh|clearCache|createForm|virtualList|openDialog|lazy|pagedResource|storedSignal|liveSignal|whenLoaded|onRequestError|setRequestDefaults|mountTest)\b|\$(?:class|append|style|attr|on|animate|onClick|onSubmit|onInput|onChange|onKeyDown|bind|field|form|error|prop|value|checked)\b/ }
+        { type: 'hui',  regex: /\b(?:div|h1|p|header|nav|main|section|aside|footer|ul|ol|li|h2|h3|h4|pre|code|strong|a|button|input|table|thead|tbody|tr|th|td|label|span|dialog|img|fieldset|legend|details|summary|article|figure|figcaption|small|em|hr|br|caption|tfoot|form|textarea|select|option|newApp|signal|computed|effect|each|when|onCleanup|tag|resource|action|createRouter|guard|refresh|clearCache|createForm|virtualList|openDialog|menu|popover|listen|mediaSignal|lazy|pagedResource|storedSignal|liveSignal|whenLoaded|onRequestError|setRequestDefaults|mountTest)\b|\$(?:class|append|style|attr|on|animate|onClick|onSubmit|onInput|onChange|onKeyDown|bind|field|form|error|prop|value|checked)\b/ }
     ];
 
     const masterRegex = new RegExp(tokens.map(t => "(" + t.regex.source + ")").join("|"), "g");
@@ -2272,12 +2367,9 @@ function highlightTag(text) {
 // Start clean at the top, or at the linked section
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 
-const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
-isSystemDark.set(systemDark.matches);
-systemDark.addEventListener("change", () => isSystemDark.set(systemDark.matches));
-window.addEventListener("scroll", updateActiveSection, { passive: true });
-document.addEventListener("click", scrollToAnchor);
-window.addEventListener("load", scrollToLinkedSection);
+listen(window, "scroll", updateActiveSection, { passive: true });
+listen(document, "click", scrollToAnchor);
+listen(window, "load", scrollToLinkedSection);
 
 newApp(docsApp, "#app");
 newApp(clicker, "#clicker"); // Example of the newApp() section, mounted inside the page

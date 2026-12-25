@@ -213,6 +213,21 @@ openDialog(close => button("Ana").$onClick(() => close(users()[0]))).then(chosen
 // @ts-expect-error -- it is not a User
 openDialog<User>(close => button("Ana").$onClick(() => close("Ana")));
 
+// --- Menus, panels, and events of the page ---
+
+menu(button("Actions"), () => [button("Edit"), a({ href: "/new" }, "New")], { align: "end" }).$class("p-2").disabled = true;
+popover(button("Filters"), close => button("Done").$onClick(close));
+// @ts-expect-error -- it is "start" or "end"
+menu(button("Actions"), () => button("Edit"), { align: "right" });
+listen(window, "keydown", event => event.key.trim());
+listen(document, "visibilitychange", () => {})();
+listen(document, "my-event", event => event.detail);
+// @ts-expect-error -- a wrong name
+listen(document, "keydown", event => event.kye);
+when(mediaSignal("(max-width: 600px)"), () => p("Narrow"));
+// @ts-expect-error -- the browser decides it
+mediaSignal("(max-width: 600px)").set(true);
+
 const queryRouter = createRouter({ routes: {} });
 input().$bind(queryRouter.querySignal("q", ""));
 queryRouter.querySignal("page", 1).update(page => page + 1);

@@ -59,7 +59,33 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
         function remove() {
             removeApp();
             root.remove();
+            for (const popover of getPopovers()) popover.hidePopover();
             for (const dialog of getDialogs()) dialog.close();
+        }
+
+        /**
+         * The menus and panels of hui-popover.js that are open, from the first to the last.
+         * @returns {HTMLElement[]}
+         */
+        function getPopovers() {
+            const popovers = /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("[popover]"));
+            return [...popovers].filter(popover => popover.matches(":popover-open"));
+        }
+
+        /** The component, and what is open over the page: dialogs, menus and panels. */
+        function getAreas() {
+            const areas = [root, ...getDialogs(), ...getPopovers()];
+            return areas.filter(area => !areas.some(other => other !== area && other.contains(area)));
+        }
+
+        /**
+         * Closes the menus and panels that a click closes: the ones that do not contain it. Their button closes them on its own.
+         * @param {Element} element - What is clicked.
+         */
+        function closePopovers(element) {
+            for (const popover of getPopovers().reverse()) {
+                if (!popover.contains(element) && !element.closest(`[aria-controls="${popover.id}"]`)) popover.hidePopover();
+            }
         }
 
         /**
@@ -72,11 +98,11 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
         }
 
         /**
-         * The text of the component and of its open dialogs.
+         * The text of the component and of what is open over it.
          * @returns {string}
          */
         function readAll() {
-            return [root, ...getDialogs()].map(readText).filter(Boolean).join(" ");
+            return getAreas().map(readText).filter(Boolean).join(" ");
         }
 
         /**
@@ -87,7 +113,7 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
          */
         function findAll(selector, text = "") {
             update();
-            return [root, ...getDialogs()].flatMap(area => [...area.querySelectorAll(selector)]).filter(element => readText(element).includes(text) && !element.closest("[inert]"));
+            return getAreas().flatMap(area => [...area.querySelectorAll(selector)]).filter(element => readText(element).includes(text) && !element.closest("[inert]"));
         }
 
         /**
@@ -134,6 +160,7 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
             const mustFocus = element.dispatchEvent(new MouseEvent("mousedown", options));
             if (mustFocus) moveFocus(element);
             element.dispatchEvent(new PointerEvent("pointerup", options));
+            closePopovers(element);
             element.dispatchEvent(new MouseEvent("mouseup", options));
             element.click();
             await settle();
@@ -170,13 +197,16 @@ function createHuiTest({ newApp, guard, flushUpdates }) {
             const isAllowed = element.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
             const isSending = key === "Enter" && element instanceof HTMLInputElement;
             if (isAllowed && isSending) element.form?.requestSubmit();
-            if (isAllowed && key === "Escape") await closeLastDialog();
+            if (isAllowed && key === "Escape") await closeLast();
             element.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true }));
             await settle();
         }
 
-        /** What the browser does with Escape: closes the dialog in front, unless it prevents it. */
-        async function closeLastDialog() {
+        /** What the browser does with Escape: closes the menu, panel or dialog in front, unless the dialog prevents it. */
+        async function closeLast() {
+            const popover = getPopovers().at(-1);
+            if (popover) return popover.hidePopover();
+
             const dialog = getDialogs().at(-1);
             if (!dialog?.dispatchEvent(new Event("cancel", { cancelable: true }))) return;
 

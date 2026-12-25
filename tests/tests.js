@@ -893,8 +893,59 @@ test("onCleanup: explains where it can be used", () => {
     throws(() => onCleanup(() => {}), "inside a component or an effect");
 });
 
+test("listen: stops with its component, or when it is asked to", () => {
+    const keys = [];
+    const unmount = mount(() => {
+        listen(window, "keydown", event => keys.push(event.key));
+        return p("Page");
+    });
+    const send = (key) => window.dispatchEvent(new KeyboardEvent("keydown", { key }));
+    send("a");
+    unmount();
+    send("b");
+    const stop = listen(window, "keydown", event => keys.push(event.key)); // Outside a component
+    send("c");
+    stop();
+    send("d");
+    equal(keys, ["a", "c"]);
+});
+
+test("mediaSignal: follows a media query, and explains a wrong one", () => {
+    const { matchMedia } = window;
+    const media = Object.assign(new EventTarget(), { matches: false, media: "(max-width: 600px)" });
+    let listenerCount = 0;
+    media.addEventListener = (...args) => { listenerCount++; EventTarget.prototype.addEventListener.apply(media, args); };
+    media.removeEventListener = (...args) => { listenerCount--; EventTarget.prototype.removeEventListener.apply(media, args); };
+    window.matchMedia = () => media;
+    try {
+        const unmount = mount(() => {
+            const isNarrow = mediaSignal("(max-width: 600px)");
+            return p(() => isNarrow() ? "narrow" : "wide");
+        });
+        equal(sandbox.textContent, "wide");
+        media.matches = true;
+        media.dispatchEvent(new Event("change"));
+        flushUpdates();
+        equal([sandbox.textContent, listenerCount], ["narrow", 1]);
+        unmount();
+        equal(listenerCount, 0);
+    } finally {
+        window.matchMedia = matchMedia;
+    }
+
+    const { warn } = console;
+    const messages = [];
+    console.warn = (message) => messages.push(message);
+    try {
+        equal([mediaSignal("(min-width: 1px)")(), mediaSignal("max-width: 600px")()], [true, false]);
+    } finally {
+        console.warn = warn;
+    }
+    equal([messages.length, messages[0].includes("needs parentheses")], [1, true]);
+});
+
 test("module: shares its signals with the script", async () => {
-    const files = ["../src/hui.module.js", "../src/hui-data.module.js", "../src/hui-router.module.js", "../src/hui-forms.module.js", "../src/hui-list.module.js", "../src/hui-dialog.module.js", "../src/hui-element.module.js", "../src/hui-test.module.js"];
+    const files = ["../src/hui.module.js", "../src/hui-data.module.js", "../src/hui-router.module.js", "../src/hui-forms.module.js", "../src/hui-list.module.js", "../src/hui-dialog.module.js", "../src/hui-popover.module.js", "../src/hui-element.module.js", "../src/hui-test.module.js"];
     const modules = Object.assign({}, ...await Promise.all(files.map(file => import(file))));
     const missing = Object.keys(hui).filter(name => modules[name] !== hui[name]);
     equal(missing, []);
@@ -3121,6 +3172,205 @@ test("mountTest: uses the dialogs that a component opens", async () => {
     screen.remove();
 });
 
+// --- hui-popover ---
+
+const getPopover = () => document.querySelector("[popover]:popover-open");
+const isRemoved = () => document.querySelector("[popover]") === null; // A moment after it closes
+const press = (key) => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+const focusedText = () => document.activeElement.textContent;
+
+// A menu with what was chosen, and how many times its view was cleaned up
+function createTestMenu(options) {
+    const log = [];
+    const choose = (name) => () => log.push(name);
+    const opener = menu(button("Actions"), () => {
+        onCleanup(() => log.push("cleanup"));
+        return div({ class: "box" }, button("Edit").$onClick(choose("edit")), button({ disabled: true }, "Copy"), hr(), a({ href: "#deleted" }, "Delete").$onClick((event) => { event.preventDefault(); log.push("delete"); }));
+    }, options);
+    return { opener, log };
+}
+
+test("menu: opens next to its button, with the roles and the focus of a menu", async () => {
+    const { opener, log } = createTestMenu();
+    mount(() => form(opener).$onSubmit(() => log.push("sent")));
+    equal([opener.type, opener.ariaExpanded, opener.getAttribute("aria-haspopup"), getPopover()], ["button", "false", "menu", null]);
+
+    opener.click();
+    const element = getPopover();
+    equal([element.matches(":popover-open"), element.className, element.role, opener.ariaExpanded, opener.getAttribute("aria-controls") === element.id, element.getAttribute("aria-labelledby") === opener.id], [true, "box", "menu", "true", true, true]);
+    equal([focusedText(), [...element.querySelectorAll("button, a")].map(item => [item.role, item.tabIndex])], ["Edit", [["menuitem", -1], ["menuitem", -1], ["menuitem", -1]]]);
+
+    opener.click(); // The same button closes it
+    equal([opener.ariaExpanded, opener.hasAttribute("aria-controls"), document.activeElement === opener], ["false", false, true]);
+    await settle(20);
+    equal([isRemoved(), log], [true, ["cleanup"]]);
+});
+
+test("menu: the keyboard opens it and moves through its actions, without the disabled ones", async () => {
+    const { opener, log } = createTestMenu();
+    mount(() => opener);
+    opener.focus();
+    press("ArrowUp");
+    const visited = [focusedText()];
+    for (const key of ["ArrowDown", "ArrowDown", "ArrowUp", "Home", "End"]) {
+        press(key);
+        visited.push(focusedText());
+    }
+    equal(visited, ["Delete", "Edit", "Delete", "Edit", "Edit", "Delete"]);
+    press(" "); // Browsers only do it on their own in buttons
+    equal([log, document.activeElement === opener], [["delete"], true]);
+    await settle(20);
+
+    press("ArrowDown");
+    equal(focusedText(), "Edit");
+    press("Tab");
+    equal([opener.ariaExpanded, document.activeElement === opener], ["false", true]);
+});
+
+test("menu: choosing an action closes it, and a dialog that it opens gives the focus back to the button", async () => {
+    let answer;
+    const opener = menu(button("Actions"), () => [
+        button({ "aria-disabled": "true" }, "Locked"),
+        button("Delete").$onClick(() => { answer = openDialog(close => button("Yes").$onClick(() => close(true))); })
+    ]);
+    mount(() => opener);
+    opener.click();
+    const [locked, remove] = getPopover().querySelectorAll("button");
+    locked.click();
+    equal(opener.ariaExpanded, "true");
+    remove.click();
+    equal([opener.ariaExpanded, getDialog().contains(document.activeElement)], ["false", true]);
+    getDialog().querySelector("button").click();
+    equal([await answer, document.activeElement === opener], [true, true]);
+});
+
+test("menu: a link of the menu works, also outside the router, and its content is reactive", async () => {
+    const canDelete = signal(false);
+    mount(() => menu(button("Actions"), () => [a({ href: "#from-menu" }, "Go"), when(canDelete, () => button("Delete"))]));
+    find("button").click();
+    canDelete.set(true);
+    flushUpdates();
+    await settle();
+    equal(getPopover().querySelector("button").role, "menuitem");
+    getPopover().querySelector("a").click();
+    equal(location.hash, "#from-menu");
+    history.replaceState(null, "", location.pathname + location.search);
+});
+
+test("popover: stays open while it is used, and closes with close(), with its component, or when the focus leaves", async () => {
+    const name = signal("");
+    let cleanupCount = 0;
+    const unmount = mount(() => [
+        popover(button("Filters"), close => {
+            onCleanup(() => cleanupCount++);
+            return div({ "aria-label": "Filters" }, input().$bind(name), p(name), button("Done").$onClick(close));
+        }),
+        button("Next")
+    ]);
+    const [opener, next] = sandbox.querySelectorAll("button");
+    const open = async () => {
+        await settle(20);
+        opener.click();
+        return getPopover();
+    };
+    const element = await open();
+    equal([element.role, element.hasAttribute("aria-labelledby"), document.activeElement === element.firstChild], ["dialog", false, true]);
+    element.firstChild.value = "Ana";
+    element.firstChild.dispatchEvent(new Event("input"));
+    flushUpdates();
+    element.children[1].click();
+    equal([element.children[1].textContent, opener.ariaExpanded], ["Ana", "true"]);
+    element.lastChild.click();
+    equal([opener.ariaExpanded, document.activeElement === opener], ["false", true]);
+
+    await open();
+    next.focus();
+    equal([opener.ariaExpanded, document.activeElement === next], ["false", true]);
+
+    await open();
+    unmount();
+    equal([isRemoved(), cleanupCount], [true, 3]);
+});
+
+test("popover: works inside a dialog, and a menu inside a panel does not close it", async () => {
+    const answer = openDialog(() => popover(button("Filters"), () => div(menu(button("Order"), () => button("By name")))));
+    getDialog().querySelector("button").click();
+    const panel = getPopover();
+    panel.querySelector("button").click();
+    const inner = panel.querySelector("[popover]");
+    equal([getDialog().contains(panel), panel.matches(":popover-open"), inner.matches(":popover-open"), focusedText()], [true, true, true, "By name"]);
+    inner.querySelector("button").click();
+    equal([panel.matches(":popover-open"), inner.matches(":popover-open"), focusedText()], [true, false, "Order"]);
+    getDialog().close();
+    await answer;
+    equal(getPopover(), null);
+});
+
+test("popover: is placed below, above, or where it fits, always inside the window", async () => {
+    const place = async (styles, size, options) => {
+        const opener = button("Open").$style("cssText", `position: fixed; width: 80px; height: 20px; padding: 0; ${styles}`);
+        const unmount = mount(() => popover(opener, () => div(div().$style("height", `${size[1]}px`))
+            .$style("cssText", `margin: 4px; padding: 0; border: 0; width: ${size[0]}px`), options));
+        opener.click();
+        const boxes = [getPopover().getBoundingClientRect(), opener.getBoundingClientRect()];
+        unmount();
+        return boxes;
+    };
+    const { clientWidth, clientHeight } = document.documentElement;
+    let [box, near] = await place("left: 100px; top: 50px", [120, 60]);
+    equal([box.left, box.top], [near.left, near.bottom + 4]);
+    [box, near] = await place("left: 100px; top: 50px", [120, 60], { align: "end" });
+    equal([box.right, box.top], [near.right, near.bottom + 4]);
+    [box, near] = await place("left: 100px; top: 50px; direction: rtl", [120, 60]);
+    equal(box.right, near.right);
+    [box, near] = await place("right: 0; bottom: 10px", [120, 60]);
+    equal([box.right, box.bottom], [clientWidth - 4, near.top - 4]);
+    [box] = await place("left: 0; top: 50px", [120, 60], { align: "end" });
+    equal(box.left, 4);
+    [box, near] = await place("left: 0; top: 50px", [120, 9000]);
+    equal([box.top, box.bottom], [near.bottom + 4, clientHeight - 4]);
+});
+
+test("popover: closes when the screen changes, but not with the query", async () => {
+    await withRouter("/", { routes: { "/": () => p("Home"), "/users": () => p("Users") } }, async (router) => {
+        const opener = popover(button("Filters"), () => p("Role"));
+        document.body.append(opener);
+        opener.click();
+        router.setQuery({ q: "a" });
+        flushUpdates();
+        equal(opener.ariaExpanded, "true");
+        await router.navigate("/users");
+        equal(opener.ariaExpanded, "false");
+        opener.remove();
+    });
+});
+
+test("popover: an error of its view leaves nothing open", () => {
+    let failure;
+    const stop = listen(window, "error", (event) => { event.preventDefault(); failure = event.error.message; });
+    const opener = popover(button("Filters"), () => { throw new Error("broken"); });
+    mount(() => opener);
+    opener.click();
+    stop();
+    equal([failure, getPopover(), opener.ariaExpanded], ["broken", null, "false"]);
+});
+
+test("mountTest: uses menus and panels, and closes them with Escape or a click outside", async () => {
+    const chosen = signal("nothing");
+    const screen = mountTest(() => div(menu(button("Actions"), () => button("Edit").$onClick(() => chosen.set("edit"))), p(chosen)));
+    await screen.click(screen.find("button", "Actions"));
+    equal(screen.text(), "Actionsnothing Edit");
+    await screen.press("Escape");
+    equal(screen.text(), "Actionsnothing");
+    await screen.click(screen.find("button", "Actions"));
+    await screen.click("p");
+    equal(screen.findAll("[role=menuitem]").length, 0);
+    await screen.click(screen.find("button", "Actions"));
+    await screen.click(screen.find("button", "Edit"));
+    equal(screen.text(), "Actionsedit");
+    screen.remove();
+});
+
 // --- hui-list ---
 
 const createItems = (count) => Array.from({ length: count }, (_, id) => ({ id, name: `row ${id}` }));
@@ -3528,7 +3778,7 @@ test("types: hui-globals.d.ts declares every global function", async () => {
 
 // --- Documentation ---
 
-const SOURCE_FILES = ["hui.js", "hui-data.js", "hui-router.js", "hui-forms.js", "hui-list.js", "hui-dialog.js", "hui-element.js", "hui-test.js", "hui-dev.js"];
+const SOURCE_FILES = ["hui.js", "hui-data.js", "hui-router.js", "hui-forms.js", "hui-list.js", "hui-dialog.js", "hui-popover.js", "hui-element.js", "hui-test.js", "hui-dev.js"];
 const readFile = async (path) => (await fetch(path)).text();
 
 test("documentation: every function and method of the source has an explanation", async () => {

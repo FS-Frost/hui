@@ -1,7 +1,7 @@
-import { a, div, each, input, li, p, span, ul, when } from "../../../src/hui.module.js";
+import { a, div, each, fieldset, input, label, legend, li, listen, p, span, ul, when } from "../../../src/hui.module.js";
 import { resource } from "../../../src/hui-data.module.js";
-import { searchUsers } from "../api.js";
-import { fieldClass, loaded, mutedClass, pageTitle, primaryLink } from "../components.js";
+import { ROLES, searchUsers } from "../api.js";
+import { fieldClass, loaded, mutedClass, pageTitle, panel, primaryLink, secondaryButton } from "../components.js";
 import { router } from "../router.js";
 import { canEdit } from "../session.js";
 
@@ -17,10 +17,45 @@ function userRow(user) {
     );
 }
 
+function roleOption(roles, role) {
+    return label({ class: "flex items-center gap-2 text-sm cursor-pointer" },
+        input({ type: "checkbox" })
+            .$checked(() => roles().includes(role))
+            .$onChange(({ target }) => roles.update(list => target.checked ? [...list, role] : list.filter(other => other !== role))),
+        role
+    );
+}
+
+function roleFilter(roles) {
+    const text = () => roles().length > 0 ? `Roles (${roles().length})` : "Roles";
+
+    return panel(secondaryButton({ class: "shrink-0" }, text), close => [
+        fieldset({ class: "space-y-2 mb-4" },
+            legend({ class: "mb-2 text-sm font-medium" }, "Show only"),
+            ROLES.map(role => roleOption(roles, role))
+        ),
+        div({ class: "flex gap-2" },
+            secondaryButton("Clear").$onClick(() => roles.set([])),
+            secondaryButton("Done").$onClick(close)
+        )
+    ]);
+}
+
+// The key "/" goes to the search, as in many sites, unless the user is writing or in a dialog or menu
+function focusWithSlash(field) {
+    listen(document, "keydown", (event) => {
+        if (event.key !== "/" || event.target.closest("input, textarea, select, dialog, [popover]")) return;
+        event.preventDefault(); // Or it would be written in the field
+        field.focus();
+    });
+    return field;
+}
+
 export function usersPage() {
-    // The search lives in the address: it can be shared, and Back returns to it
+    // The filters live in the address: they can be shared, and Back returns to them
     const search = router.querySignal("q", "");
-    const users = resource(search, (text, { signal }) => searchUsers(text, signal), {
+    const roles = router.querySignal("role", []);
+    const users = resource(() => ({ text: search(), roles: roles() }), (filters, { signal }) => searchUsers(filters, signal), {
         cache: "users",
         delay: 300, // Milliseconds without typing before searching
         keepPrevious: true,
@@ -31,13 +66,16 @@ export function usersPage() {
 
     return [
         pageTitle("Users", when(canEdit, () => primaryLink({ href: router.href("/users/new") }, "New user"))),
-        input({
-            type: "search",
-            placeholder: "Search by name or email",
-            "aria-label": "Search users",
-            class: `${fieldClass} mb-4`
-        })
-            .$bind(search),
+        div({ class: "flex gap-2 mb-4" },
+            focusWithSlash(input({
+                type: "search",
+                placeholder: "Search by name or email (press /)",
+                "aria-label": "Search users",
+                class: fieldClass
+            })
+                .$bind(search)),
+            roleFilter(roles)
+        ),
         loaded(users, () => div({ class: () => users.isLoading() ? "opacity-60" : "" },
             ul({ class: "bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-200 dark:divide-slate-800 overflow-hidden" }, each(users, "id", userRow)),
             p({ class: `${mutedClass} mt-3` }, () => users().length === 0 && "No users found.")

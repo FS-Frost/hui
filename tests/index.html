@@ -24,7 +24,7 @@
             const isMin = new URLSearchParams(location.search).has("min");
             const files = isMin
                 ? ["../dist/hui.min.js"]
-                : ["hui", "hui-data", "hui-router", "hui-forms", "hui-list", "hui-dialog", "hui-element"].map(name => `../src/${name}.js`);
+                : ["hui", "hui-data", "hui-router", "hui-forms", "hui-list", "hui-dialog", "hui-popover", "hui-element"].map(name => `../src/${name}.js`);
             for (const file of [...files, "../src/hui-test.js"]) document.write(`<script src="${file}"><\/script>`);
         </script>
     </head>
