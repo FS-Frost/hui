@@ -738,6 +738,23 @@ test("class: a list joins its parts, and only updates the ones that change", () 
 });
 
 
+test("builders: the methods are shared, and the elements are still the ones of the browser", () => {
+    const first = div();
+    const second = div();
+    equal([first.$class === second.$class, Object.keys(first), first instanceof HTMLDivElement, first.constructor === HTMLDivElement], [true, [], true, true]);
+    equal(["$bind" in input(), "$append" in input(), "$bind" in first, "$checked" in textarea(), "$onSubmit" in form(), "$class" in document.createElement("div")], [true, false, false, false, true, false]);
+});
+
+test("each: new rows go in their place, among the ones that stay and the ones that move", () => {
+    const list = signal([1, 2, 3].map(id => ({ id })));
+    mount(() => div(p("before"), each(list, "id", item => li(item.id)), p("after")));
+    const [one, two, three] = sandbox.querySelectorAll("li");
+    list.set([8, 9, 3, 7, 1, 6, 5].map(id => ({ id })));
+    flushUpdates();
+    equal(find("div").textContent, "before8937165after");
+    equal([sandbox.querySelectorAll("li")[2] === three, sandbox.querySelectorAll("li")[4] === one, two.isConnected], [true, true, false]);
+});
+
 test("each: moves only the rows that are needed, whatever the new order is", async () => {
     const list = signal([]);
     mount(() => ul(each(list, "id", item => li(item.id))));
@@ -1126,7 +1143,8 @@ test("router: asks before leaving with unsaved changes", async () => {
         answers.push(false, false);
         equal([await router.navigate("/"), address(), find("input").value], [false, "/edit", "draft"]);
         await goBack();
-        await settle(100);
+        for (let i = 0; i < 200 && address() !== "/edit"; i++) await settle(10); // The browser goes forward again when it can
+        await settle(20);
         equal([address(), find("input").value, questions], ["/edit", "draft", 2]);
 
         router.setQuery({ tab: 1 });

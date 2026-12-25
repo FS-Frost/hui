@@ -6,10 +6,9 @@ import { startServer } from "../tools/server.js";
 const TIMEOUT = 60_000; // Milliseconds
 const SPEED_TEST = /^performance:/;
 
-await using server = startServer();
-
-// Opens the page of the tests and returns their results
+// Opens the page of the tests and returns their results. Each page has its own server: with the same one, they would share localStorage
 async function runPage(address) {
+    await using server = startServer();
     await using view = new Bun.WebView({
         width: 1280,
         height: 720,
