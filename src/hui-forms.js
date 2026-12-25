@@ -216,7 +216,13 @@ function createHuiForms(hui) {
         const creator = {}; // Tells hui-dev.js where the form was created
         getInspector()?.created(creator);
         const saved = signal({ ...initial }); // To know if there are changes
-        const values = signal({ ...initial });
+        // Rows are replaced when they change, so each one passes its key to the next
+        /** @type {WeakMap<object, number>} */
+        const rowKeys = new WeakMap();
+        /** @type {Map<number, Record<string, unknown>>} */
+        const firstRows = new Map(); // By key, to keep the type of its fields
+        let nextRowKey = 0;
+        const values = signal(separateAllRows(initial));
 
         // The next ones are kept by the path of each field
         const visited = signal(/** @type {Record<string, boolean>} */ ({})); // Fields whose errors are shown
@@ -233,12 +239,30 @@ function createHuiForms(hui) {
         const checkControllers = new Map();
         let resetCount = 0;
 
-        // Rows are replaced when they change, so each one passes its key to the next
-        /** @type {WeakMap<object, number>} */
-        const rowKeys = new WeakMap();
-        /** @type {Map<number, Record<string, unknown>>} */
-        const firstRows = new Map(); // By key, to keep the type of its fields
-        let nextRowKey = 0;
+        /**
+         * Copies the rows that are twice in a list, also as an earlier version of another, so that each one has its own key.
+         * @param {any} value - Of any field. If nothing is repeated, it is returned as it is.
+         */
+        function separateRows(value) {
+            if (!isRowList(value)) return value;
+            const used = new Set();
+            const rows = value.map((/** @type {object} */ row) => {
+                const id = rowKeys.get(row) ?? row;
+                if (used.has(id)) return { ...row };
+                used.add(id);
+                return row;
+            });
+            return used.size === rows.length ? value : rows;
+        }
+
+        /**
+         * A copy of the values of a form, without repeated rows in its lists.
+         * @param {V} source
+         * @returns {V}
+         */
+        function separateAllRows(source) {
+            return /** @type {V} */ (Object.fromEntries(Object.entries(source).map(([name, value]) => [name, separateRows(value)])));
+        }
 
         /**
          * The keys of some rows, which stay the same while the user edits, adds and removes.
@@ -246,13 +270,13 @@ function createHuiForms(hui) {
          * @returns {number[]}
          */
         function getRowKeys(rows) {
-            const used = new Set();
             return rows.map((row) => {
                 let key = rowKeys.get(row);
-                if (key === undefined || used.has(key)) key = nextRowKey++; // The same object can be twice in the list
-                if (!rowKeys.has(row)) rowKeys.set(row, key);
-                if (!firstRows.has(key)) firstRows.set(key, row);
-                used.add(key);
+                if (key === undefined) {
+                    key = nextRowKey++;
+                    rowKeys.set(row, key);
+                    firstRows.set(key, row);
+                }
                 return key;
             });
         }
@@ -331,7 +355,7 @@ function createHuiForms(hui) {
          */
         function set(name, value) {
             checkName(name);
-            values.update(current => writePath(current, name, value));
+            values.update(current => writePath(current, name, separateRows(value)));
             forgetRejection(name);
         }
 
@@ -774,7 +798,7 @@ function createHuiForms(hui) {
         function reset(nextValues = initial) {
             resetCount++;
             saved.set({ ...nextValues });
-            values.set({ ...nextValues });
+            values.set(separateAllRows(nextValues));
             visited.set({});
             rejected.set({});
             clearChecks();

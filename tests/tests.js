@@ -2346,6 +2346,53 @@ test("form: moveTo() moves a row with its content, its error and the focus, and 
     equal([read().map(([name]) => name), rows.length], [["a", "b", "c", "", "z"], 5]);
 });
 
+test("form: a row that is twice in a list is edited, moved and removed on its own", async () => {
+    const ROW = { name: "" };
+    const order = createForm({
+        initial: { lines: [ROW, ROW] },
+        validate: ({ lines }) => ({ lines: lines.map(({ name }) => ({ name: !name && "Empty" })) }),
+        save: () => {}
+    });
+    const rows = [];
+    mount(() => div({ id: "rows" }, order.list("lines").each((line) => {
+        rows.push(line);
+        return div(input().$field(line, "name"), p().$error(line, "name"));
+    })));
+    const elements = () => [...find("#rows").children];
+    const read = () => elements().map(row => [row.children[0].value, row.children[1].textContent]);
+    const [first, second] = elements();
+    equal(order.isDirty(), false);
+    await order.submit();
+    flushUpdates();
+    equal(read(), [["", "Empty"], ["", "Empty"]]);
+
+    second.firstChild.focus();
+    write("#rows > :nth-child(2) input", "b");
+    equal([read(), order.values().lines, document.activeElement === second.firstChild], [[["", "Empty"], ["b", ""]], [{ name: "" }, { name: "b" }], true]);
+    equal([ROW, elements()[0] === first, elements()[1] === second, rows.length], [{ name: "" }, true, true, 2]);
+
+    order.reset();
+    flushUpdates();
+    rows.at(-1).moveTo(0);
+    flushUpdates();
+    rows.at(-1).set("name", "last");
+    flushUpdates();
+    equal(read().map(([name]) => name), ["last", ""]);
+    rows.at(-1).remove();
+    flushUpdates();
+    equal(read().map(([name]) => name), [""]);
+
+    // An earlier version of a row, next to the current one
+    order.set("lines", [ROW]);
+    flushUpdates();
+    const [before] = order.values().lines;
+    write("#rows input", "now");
+    order.set("lines", [...order.values().lines, before]);
+    flushUpdates();
+    write("#rows > :nth-child(2) input", "copy");
+    equal([read().map(([name]) => name), order.values().lines], [["now", "copy"], [{ name: "now" }, { name: "copy" }]]);
+});
+
 test("form: $error() shows the error of a field, and describes the field with it", async () => {
     const member = createTestForm({ initial: { name: "", mail: "" } });
     const isShown = signal(true);
